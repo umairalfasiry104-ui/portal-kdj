@@ -938,7 +938,11 @@ if (nextStep) {
                                             <option value="Fiqh wa Ushuluhu">Fiqh wa Ushuluhu</option>
                                             <option value="Syariah">Syariah</option>
                                             <option value="Aqidah">Aqidah</option>
+                                            <option value="Umum">Rumpun Umum (dikonfirmasi Admin Konsultan)</option>
                                         </select>
+                                        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                                            Jika memilih rumpun Umum, Admin Konsultan akan menghubungi Anda untuk mengonfirmasi pilihan jurusan dan kampus yang sesuai.
+                                        </p>
                                     </div>
                                 </div>
 
