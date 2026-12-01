@@ -2,7 +2,7 @@
 
 - **Change ID:** CR-KDJ-PORTAL-GENERAL-STUDY-TRACK-2026-12-01
 - **Date:** 1 December 2026
-- **Status:** Implemented locally; awaiting Portal UAT
+- **Status:** Source committed and pushed as Portal commit `3eb86ce`; live Portal UAT pending.
 - **Scope:** Registration form dropdown, server-side major allowlist, regression contract test
 - **Business approval:** User instruction in conversation on 1 December 2026
 
@@ -48,6 +48,6 @@ The Portal registration form must allow a prospective student to select either a
 - Targeted ESLint (`app/page.js`, `lib/security.js`, and the new contract test): PASS.
 - `npm run build` (Next.js 16.4.6): PASS; optimized production build completed, TypeScript passed, and all 28 static pages generated.
 - Live Portal UAT: pending.
-- Git commit/push and deployment: not performed.
+- Git commit/push: source committed and pushed to GitHub `main` as commit `3eb86ce` on 1 December 2026.
+- Deployment: not performed.
 - Production data/schema mutation: not performed.
-\n
