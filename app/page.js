@@ -956,7 +956,7 @@ if (nextStep) {
                                             className="mt-0.5 h-4 w-4 accent-[#06315b]"
                                         />
                                         <span className="text-xs leading-relaxed text-slate-700">
-                                            Saya bersedia menerima pesan tindak lanjut terkait pertanyaan, konsultasi, atau proses pendaftaran KDJ melalui WhatsApp. Saya dapat menarik persetujuan kapan saja.
+                                            Saya setuju menerima maksimal 3 pesan tindak lanjut WhatsApp dari Kuliah di Jordan (KDJ) terkait pertanyaan saya sebelumnya, pada sekitar H+1, H+3, dan H+7 setelah percakapan. Saya dapat menghentikannya kapan saja dengan membalas STOP.
                                             <span className="block text-[10px] text-slate-500 mt-1">Opsional. Tidak dicentang secara default dan tidak memengaruhi proses pendaftaran.</span>
                                         </span>
                                     </label>
