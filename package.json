@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "npm run test:upload-document-schema-contract && npm run test:major-choice && npm run test:qualification && npm run test:daily-report && npm run test:otp && npm run test:payment-account && npm run test:registration-payment-progress && npm run test:admin-daily-report-recovery && node scripts/test-departure-payments-contract.mjs && npm run test:departure-batches && npm run test:departure-h45-followup && npm run test:admin-password-contract",
+    "test": "npm run test:monthly-knowledge-contract && npm run test:upload-document-schema-contract && npm run test:major-choice && npm run test:qualification && npm run test:daily-report && npm run test:otp && npm run test:payment-account && npm run test:registration-payment-progress && npm run test:admin-daily-report-recovery && node scripts/test-departure-payments-contract.mjs && npm run test:departure-batches && npm run test:departure-h45-followup && npm run test:admin-password-contract",
     "test:upload-document-schema-contract": "node scripts/test-upload-document-schema-contract.mjs",
     "test:major-choice": "node scripts/test-major-choice-contract.mjs",
     "test:qualification": "node scripts/test-lead-qualification-contract.mjs && node scripts/test-followup-idle-final-contract.mjs",
@@ -18,7 +18,8 @@
     "test:admin-daily-report-recovery": "node scripts/test-admin-daily-report-recovery.mjs",
     "test:departure-batches": "node scripts/test-departure-batches-contract.mjs",
     "test:departure-h45-followup": "node scripts/test-departure-h45-followup-contract.mjs",
-    "test:admin-password-contract": "node scripts/test-admin-password-contract.mjs"
+    "test:admin-password-contract": "node scripts/test-admin-password-contract.mjs",
+    "test:monthly-knowledge-contract": "node scripts/test-monthly-knowledge-contract.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
