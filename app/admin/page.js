@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import AdminSystemPanel from './components/AdminSystemPanel';
+import AdminMonthlyKnowledgePanel from './components/AdminMonthlyKnowledgePanel';
 import AdminFollowupsPanel from './components/AdminFollowupsPanel';
 import AdminLeadQualificationPanel from './components/AdminLeadQualificationPanel';
 import AdminDailyReportPanel from './components/AdminDailyReportPanel';
@@ -770,6 +771,7 @@ useEffect(() => {
     jadwal: { title: 'Jadwal Konsultasi', section: 'Operasional', description: 'Kelola jadwal konsultasi dan status konfirmasi.' },
     admins: { title: 'Tim Admin', section: 'Administrasi', description: 'Lihat direktori akun dan peran tim Admin.' },
     system: { title: 'Monitoring Sistem', section: 'Monitoring', description: 'Pantau kondisi layanan dan komponen sistem KDJ.' },
+    'monthly-knowledge': { title: 'Promo Bulanan Minje', section: 'Knowledge', description: 'Kelola materi promo berdasarkan masa berlaku tanpa mengubah knowledge permanen.' },
     'lead-qualification': { title: 'Kualifikasi Lead', section: 'Operasional', description: 'Tinjau rekomendasi Bot dan keputusan klasifikasi Admin.' },
     followups: { title: 'Follow Up', section: 'Monitoring', description: 'Pantau antrean dan status proses follow up.' },
     'daily-report': { title: 'Laporan Harian Bot', section: 'Laporan', description: 'Tinjau ringkasan aktivitas Bot dan laporan harian.' }
@@ -789,6 +791,12 @@ useEffect(() => {
       items: [
         ...(adminUser?.role === 'Super Admin' ? [{ id: 'departure-batches', label: 'Gelombang Keberangkatan', icon: '⇢' }] : []),
         ...(canViewDeparturePayments(adminUser?.role) ? [{ id: 'departure-followups', label: 'Monitoring Pelunasan', icon: '◫' }] : [])
+      ]
+    },
+    {
+      title: 'Knowledge',
+      items: [
+        ...(adminUser?.role === 'Super Admin' ? [{ id: 'monthly-knowledge', label: 'Promo Bulanan', icon: '✦' }] : [])
       ]
     },
     {
@@ -1921,6 +1929,7 @@ useEffect(() => {
             )}
 
             {activeTab === 'system' && adminUser.role === 'Super Admin' && <AdminSystemPanel />}
+            {activeTab === 'monthly-knowledge' && adminUser.role === 'Super Admin' && <AdminMonthlyKnowledgePanel />}
             {activeTab === 'followups' && adminUser.role === 'Super Admin' && <AdminFollowupsPanel />}
             {activeTab === 'lead-qualification' && canAccessLeadQualificationTab(adminUser.role) && <AdminLeadQualificationPanel isReadOnly={adminUser.role === 'Admin Viewer'} />}
             {activeTab === 'daily-report' && ['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(adminUser.role) && <AdminDailyReportPanel isSuperAdmin={adminUser.role === 'Super Admin'} />}
