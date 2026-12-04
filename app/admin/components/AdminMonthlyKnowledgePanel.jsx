@@ -76,7 +76,29 @@ export default function AdminMonthlyKnowledgePanel() {
         }
     }, []);
 
-    useEffect(() => { void refresh(); }, [refresh]);
+    useEffect(() => {
+        let cancelled = false;
+
+        const loadInitialKnowledge = async () => {
+            try {
+                const response = await fetch('/api/admin/monthly-knowledge', { cache: 'no-store' });
+                const result = await response.json().catch(() => null);
+                if (!response.ok || !result?.success) {
+                    throw new Error(result?.message || 'Gagal memuat promo bulanan.');
+                }
+                if (cancelled) return;
+                setKnowledge(Array.isArray(result.knowledge) ? result.knowledge : []);
+                setEvents(Array.isArray(result.events) ? result.events : []);
+            } catch (err) {
+                if (!cancelled) setError(err.message || 'Gagal memuat promo bulanan.');
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        };
+
+        void loadInitialKnowledge();
+        return () => { cancelled = true; };
+    }, []);
 
     const activeCount = useMemo(
         () => knowledge.filter((item) => item.effective_status === 'ACTIVE').length,
