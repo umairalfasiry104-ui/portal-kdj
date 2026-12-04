@@ -7,8 +7,8 @@ import {
 
 
 
-const CONSENT_TEXT_VERSION = 'KDJ-WA-FU-1.0';
-const CONSENT_TEXT = 'Saya bersedia menerima pesan tindak lanjut terkait pertanyaan, konsultasi, atau proses pendaftaran KDJ melalui WhatsApp. Saya dapat menarik persetujuan kapan saja.';
+const CONSENT_TEXT_VERSION = 'KDJ-WA-FU-2.0';
+const CONSENT_TEXT = 'Saya setuju menerima maksimal 3 pesan tindak lanjut WhatsApp dari Kuliah di Jordan (KDJ) terkait pertanyaan saya sebelumnya, pada sekitar H+1, H+3, dan H+7 setelah percakapan. Saya dapat menghentikannya kapan saja dengan membalas STOP.';
 
 export async function GET(req) {
   const session = await getUserSession(req);
@@ -28,7 +28,7 @@ export async function GET(req) {
 
     return NextResponse.json({
       success: true,
-      consented: Boolean(data?.consent_granted && !data?.opted_out_at),
+      consented: Boolean(data?.consent_granted && !data?.opted_out_at && data?.consent_text_version === CONSENT_TEXT_VERSION),
       consented_at: data?.consented_at || null,
       text_version: data?.consent_text_version || null
     }, { headers: { 'Cache-Control': 'no-store' } });
