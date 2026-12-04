@@ -143,13 +143,13 @@ Variabel environment yang dibutuhkan (nilai rahasia tidak pernah disimpan di Git
 - META_WA_APP_SECRET
 - META_WA_WEBHOOK_VERIFY_TOKEN
 - META_WA_PHONE_NUMBER_ID
-- META_WA_GRAPH_API_VERSION
+- META_WA_GRAPH_API_VERSION (default source code: v27.0)
 - META_WA_TEMPLATE_LANGUAGE
 - META_WA_TEMPLATE_H1
 - META_WA_TEMPLATE_H3
 - META_WA_TEMPLATE_H7
 
-Worker tetap nonaktif apabila feature flag false atau konfigurasi wajib tidak lengkap.
+Worker tetap nonaktif apabila feature flag false atau konfigurasi wajib tidak lengkap. Graph API default v27.0 mengikuti versi terbaru Meta saat 5 Desember 2026. Panduan onboarding, callback, dan tiga isi template disediakan di docs/operations/WHATSAPP_CLOUD_API_FOLLOWUP_SETUP.md.
 
 ## 6. Dampak / Change Impact Review
 
@@ -210,13 +210,13 @@ Worker tetap nonaktif apabila feature flag false atau konfigurasi wajib tidak le
 
 ## 10. Status dan Prasyarat Belum Tersedia
 
-Perubahan source, migration dan UI telah disiapkan pada branch implementasi. **Production dispatch belum diaktifkan.**
+Perubahan source, migration, UI, dan runbook onboarding Meta telah masuk main. **Production dispatch belum diaktifkan.**
 
 Prasyarat eksternal untuk aktivasi final:
 - Dedicated WhatsApp Business Cloud API sender number yang terpisah dari nomor Bot Web.js.
 - Access token, Phone Number ID, App Secret dan Webhook Verify Token Meta.
-- Template H+1, H+3 dan H+7 berstatus APPROVED, beserta language code.
-- Callback URL Meta diverifikasi dan webhook signed POST teruji.
+- Template kdj_fu_h1, kdj_fu_h3 dan kdj_fu_h7 disetujui Meta (APPROVED), language id; teks final tersedia di docs/operations/WHATSAPP_CLOUD_API_FOLLOWUP_SETUP.md.
+- Callback https://bot.kuliahdijordan.com/webhooks/meta/whatsapp diverifikasi dan webhook signed POST teruji.
 - Bukti approval Meta/reference dan uji pilot dengan consent v2.
 
 Tidak ada token, App Secret, nomor pelanggan, maupun bukti persetujuan Meta yang diarang atau ditanam di source code.
