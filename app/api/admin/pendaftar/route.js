@@ -3,8 +3,7 @@ import {
   getSupabaseAdmin,
   requireAdminSession,
   hasAdminPermission,
-  createSignedStorageUrl,
-  callWaBotApi
+  createSignedStorageUrl
 } from '@/lib/security';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -327,7 +326,7 @@ export async function POST(req) {
       : (existing.catatan_admin || '');
 
     const { data: updatedRecord, error: updateError } = await supabase.rpc(
-      'kdj_admin_update_pendaftar_with_docs',
+      'kdj_admin_update_pendaftar_with_docs_and_notification',
       {
         p_pendaftar_id: pendaftar_id,
         p_status_pendaftaran: finalStatusRegistration,
@@ -353,37 +352,6 @@ export async function POST(req) {
       throw updateError;
     }
 
-    const registrationChanged = finalStatusRegistration !== existing.status_pendaftaran;
-    const paymentChanged = finalStatusPayment !== existing.status_pembayaran;
-    let waNotified = false;
-    let notificationAttempted = false;
-
-    if (registrationChanged || paymentChanged) {
-      notificationAttempted = true;
-      const paymentOnly = paymentChanged && !registrationChanged;
-      const statusLabel = paymentOnly
-        ? `PEMBAYARAN ${finalStatusPayment.toUpperCase()}`
-        : registrationChanged
-          ? `PENDAFTARAN ${finalStatusRegistration.replace('_', ' ').toUpperCase()}`
-          : 'STATUS PENDAFTARAN & PEMBAYARAN DIPERBARUI';
-      const notificationDetails = [];
-      if (registrationChanged) notificationDetails.push(`Status pendaftaran: ${finalStatusRegistration}.`);
-      if (paymentChanged) notificationDetails.push(`Status pembayaran: ${finalStatusPayment}.`);
-      if (finalAdminNote) notificationDetails.push(`Catatan Admin: ${finalAdminNote}`);
-
-      try {
-        const waResult = await callWaBotApi('/notify-status', {
-          phone: existing.no_wa,
-          name: existing.nama_leads || existing.nama_lengkap || 'Calon Mahasiswa',
-          status: statusLabel,
-          note: notificationDetails.join(' ').slice(0, 500)
-        });
-        waNotified = Boolean(waResult?.ok);
-      } catch (waError) {
-        console.error('[-] Gagal mengirim notifikasi WA dari admin update:', waError?.message);
-      }
-    }
-
     return NextResponse.json({
       success: true,
       user: {
@@ -392,8 +360,8 @@ export async function POST(req) {
         ...(canReadFinance ? { status_pembayaran: finalStatusPayment } : {}),
         catatan_admin: finalAdminNote
       },
-      notification_attempted: notificationAttempted,
-      wa_notified: waNotified
+      notification_enqueued: updatedRecord?.notification_enqueued === true,
+      notification_id: updatedRecord?.notification_id || null
     });
   } catch (error) {
     console.error('[-] Error /api/admin/pendaftar POST:', error?.code, error?.message);

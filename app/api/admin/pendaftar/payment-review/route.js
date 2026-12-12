@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, requireAdminSession, createSignedStorageUrl } from '@/lib/security';
+import { getSupabaseAdmin, requireAdminSession, createSignedStorageUrl, hasAdminPermission } from '@/lib/security';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -8,9 +8,9 @@ export async function GET(req) {
         const authCheck = await requireAdminSession(req);
         if (!authCheck.authorized) return authCheck.response;
 
-        if (authCheck.admin?.role !== 'Super Admin') {
+        if (!hasAdminPermission(authCheck.admin?.role, 'pendaftar.registration_payment.review')) {
             return NextResponse.json(
-                { success: false, code: 'FORBIDDEN_ROLE_PERMISSION', message: 'Akses pembayaran hanya untuk Super Admin.' },
+                { success: false, code: 'FORBIDDEN_ROLE_PERMISSION', message: 'Akses verifikasi pembayaran pendaftaran tidak diizinkan untuk peran Admin ini.' },
                 { status: 403 }
             );
         }
@@ -78,12 +78,12 @@ export async function POST(req) {
         const authCheck = await requireAdminSession(req);
         if (!authCheck.authorized) return authCheck.response;
 
-        if (authCheck.admin?.role !== 'Super Admin') {
+        if (!hasAdminPermission(authCheck.admin?.role, 'pendaftar.registration_payment.review')) {
             return NextResponse.json(
                 {
                     success: false,
                     code: 'FORBIDDEN_ROLE_PERMISSION',
-                    message: 'Verifikasi pembayaran hanya dapat dilakukan oleh Super Admin.'
+                    message: 'Verifikasi pembayaran pendaftaran tidak diizinkan untuk peran Admin ini.'
                 },
                 { status: 403 }
             );

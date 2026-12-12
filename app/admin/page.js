@@ -10,6 +10,7 @@ import AdminDailyReportPanel from './components/AdminDailyReportPanel';
 import AdminDepartureReviewPanel from './components/AdminDepartureReviewPanel';
 import AdminDepartureFollowupPanel from './components/AdminDepartureFollowupPanel';
 import AdminDepartureBatchPanel from './components/AdminDepartureBatchPanel';
+import RegistrationStatusNotificationsPanel from './components/RegistrationStatusNotificationsPanel';
 import AdminPasswordManager from './components/AdminPasswordManager';
 import { KDJLogoSquare } from './components/AdminBranding';
 import {
@@ -436,8 +437,7 @@ useEffect(() => {
       }
     }
 
-    if (adminUser?.role !== 'Super Admin') return;
-    if (isApprovedApplicant) {
+    if (adminUser?.role === 'Super Admin' && isApprovedApplicant) {
       setStudentProgressLoading(true);
       try {
         const progressResponse = await fetch(
@@ -456,6 +456,8 @@ useEffect(() => {
         setStudentProgressLoading(false);
       }
     }
+
+    if (!['Super Admin', 'Admin Verifikator'].includes(adminUser?.role)) return;
 
     setPaymentReviewLoading(true);
     try {
@@ -719,10 +721,10 @@ useEffect(() => {
           ? 'Status pendaftaran dan pembayaran'
           : 'Status pendaftaran dan dokumen akademik';
 
-        if (data.wa_notified) {
-          alert(`${updatedLabel} berhasil diperbarui, dan notifikasi WA telah terkirim.`);
+        if (data.notification_enqueued) {
+          alert(`${updatedLabel} berhasil disimpan. Notifikasi WhatsApp masuk antrean dan akan dikirim Bot saat WhatsApp siap.`);
         } else {
-          alert(`${updatedLabel} berhasil disimpan di database, namun notifikasi WA belum terkirim. Periksa status WhatsApp Bot.`);
+          alert(`${updatedLabel} berhasil disimpan. Tidak ada perubahan status yang memerlukan notifikasi WhatsApp.`);
         }
         await fetchPendaftar();
         setSelectedUser(null);
@@ -1144,7 +1146,7 @@ useEffect(() => {
                             )}
 
                             {/* PAYMENT REVIEW: NEW LEDGER + LEGACY COMPATIBILITY */}
-                            {adminUser?.role === 'Super Admin' && (
+                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
                                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                                     <label className="block text-xs font-extrabold text-[#06315b] uppercase">Verifikasi Pembayaran Pendaftaran</label>
 
@@ -1233,7 +1235,7 @@ useEffect(() => {
                                                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2">
                                                     <p className="text-xs font-bold text-amber-900">Buka Kembali / Perpanjang Tagihan</p>
                                                     <p className="text-[10px] text-amber-800">
-                                                        Super Admin menentukan deadline baru dalam WIB dan wajib mencatat alasan. Database akan menolak pembukaan tagihan yang masih aktif dan belum kedaluwarsa.
+                                                        Admin Verifikator atau Super Admin menentukan deadline baru dalam WIB dan wajib mencatat alasan. Database akan menolak pembukaan tagihan yang masih aktif dan belum kedaluwarsa.
                                                     </p>
                                                     <label className="block text-[10px] font-semibold text-slate-600">
                                                         Deadline baru (Asia/Jakarta / WIB)
@@ -1289,20 +1291,33 @@ useEffect(() => {
                                                     <span className="text-red-500 font-semibold">Belum ada bukti bayar</span>
                                                 )}
                                             </div>
-                                            <select
-                                                value={statusPembayaranBaru}
-                                                onChange={(event) => setStatusPembayaranBaru(event.target.value)}
-                                                className="w-full text-xs border border-slate-300 rounded-lg p-2 bg-white font-semibold"
-                                            >
-                                                <option value="Belum Bayar">Belum Bayar</option>
-                                                <option value="Menunggu Verifikasi">Menunggu Verifikasi</option>
-                                                <option value="Lunas">Lunas (Approved)</option>
-                                                <option value="Ditolak">Ditolak</option>
-                                            </select>
+                                            {adminUser?.role === 'Super Admin' && (
+                                                <select
+                                                    value={statusPembayaranBaru}
+                                                    onChange={(event) => setStatusPembayaranBaru(event.target.value)}
+                                                    className="w-full text-xs border border-slate-300 rounded-lg p-2 bg-white font-semibold"
+                                                >
+                                                    <option value="Belum Bayar">Belum Bayar</option>
+                                                    <option value="Menunggu Verifikasi">Menunggu Verifikasi</option>
+                                                    <option value="Lunas">Lunas (Approved)</option>
+                                                    <option value="Ditolak">Ditolak</option>
+                                                </select>
+                                            )}
+                                            {adminUser?.role === 'Admin Verifikator' && (
+                                                <p className="text-[10px] text-slate-500">
+                                                    Perubahan status pembayaran generik tetap khusus Super Admin. Untuk verifikasi, gunakan persetujuan atau penolakan bukti transfer di atas.
+                                                </p>
+                                            )}
                                         </>
                                     )}
                                 </div>
                             )}
+
+                            <RegistrationStatusNotificationsPanel
+                                key={selectedUser.id}
+                                pendaftarId={selectedUser.id}
+                                role={adminUser?.role}
+                            />
 
                             {/* PROGRES MAHASISWA DAN DOKUMEN PERJALANAN */}
                             {adminUser?.role === 'Super Admin' && String(selectedUser.status_pendaftaran || '').toLowerCase() === 'approved' && (

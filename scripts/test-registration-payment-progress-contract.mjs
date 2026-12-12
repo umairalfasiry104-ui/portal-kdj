@@ -58,11 +58,11 @@ assert.match(uploadRoute, /PAYMENT_NOT_PAID/);
 assert.match(uploadRoute, /canUseLegacyProofRevision/);
 assert.match(uploadRoute, /status_pembayaran: 'Menunggu Verifikasi'/);
 
-assert.match(paymentReviewRoute, /authCheck\.admin\?\.role !== 'Super Admin'/);
+assert.match(paymentReviewRoute, /hasAdminPermission\(authCheck\.admin\?\.role, 'pendaftar\.registration_payment\.review'\)/);
 assert.match(paymentReviewRoute, /kdj_admin_review_registration_payment/);
 assert.match(paymentReviewRoute, /effective_status/);
 assert.match(paymentReopenRoute, /kdj_admin_reopen_registration_payment/);
-assert.match(paymentReopenRoute, /authCheck\.admin\?\.role !== 'Super Admin'/);
+assert.match(paymentReopenRoute, /hasAdminPermission\(authCheck\.admin\?\.role, 'pendaftar\.registration_payment\.reopen'\)/);
 
 assert.match(adminRoute, /USE_PAYMENT_REVIEW_WORKFLOW/);
 assert.match(adminRoute, /PAYMENT_NOT_PAID/);
@@ -116,7 +116,7 @@ console.log('PASS: registration invoice and proof history have versioned databas
 console.log('PASS: overdue unpaid/revision invoices expire durably with an audited event; timely submitted proofs remain reviewable.');
 console.log('PASS: applicant final submit and academic uploads require verified PAID, with legacy compatibility preserved.');
 console.log('PASS: legacy Admin status updates cannot bypass the new payment ledger.');
-console.log('PASS: payment review and reopen paths are Super Admin only.');
+console.log('PASS: registration-fee proof review/reopen use explicit Super Admin + Admin Verifikator permissions; generic payment overrides remain Super Admin-only.');
 console.log('PASS: post-approval documents are owner-bound and Admin-only for upload.');
 console.log('PASS: the wizard order is Payment before academic-document upload.');
 console.log('PASS: Daily Report v2 uses immutable snapshots, separate delivery ledger, and UNKNOWN-safe retry semantics.');
