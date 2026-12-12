@@ -2,7 +2,7 @@
 
 **Change ID:** KDJ-ADMIN-VERIFIER-FINANCE-2026-12-12-01
 **Tanggal:** 12 Desember 2026
-**Status:** APPROVED FOR LOCAL IMPLEMENTATION; STAGING/PRODUCTION NOT DEPLOYED
+**Status:** DEPLOYED TO PRODUCTION — 12 DESEMBER 2026
 **Persetujuan owner:** Umair — “Setuju” pada 12 Desember 2026
 
 ## 1. Tujuan dan batas perubahan
@@ -54,8 +54,11 @@ Semua aksi approve/reject tetap melewati RPC ledger, menggunakan identitas Admin
 
 ## 6. Rollback
 
-Rollback deployment: kembalikan versi Portal ke deployment/commit sebelumnya. Rollback database: pulihkan dua fungsi RPC ke definisi sebelum perubahan role dan drop permission baru hanya setelah dipastikan tidak ada versi aplikasi yang masih membutuhkannya. Backup database dan definisi fungsi sebelum penerapan staging wajib dicatat pada runbook. Tidak dilakukan rollback atau perubahan database produksi pada implementasi lokal ini.
+Rollback deployment: kembalikan versi Portal ke deployment/commit sebelumnya. Rollback database: pulihkan dua fungsi RPC ke definisi sebelum perubahan role dan drop permission baru hanya setelah dipastikan tidak ada versi aplikasi yang masih membutuhkannya. Snapshot definisi fungsi sebelum perubahan dan SQL rollback tersimpan pada `docs/operations/PRODUCTION_PRECHANGE_RPC_SNAPSHOT_2026-12-12.sql` dan `docs/operations/PRODUCTION_ROLLBACK_KDJ_ADMIN_VERIFIER_AND_STATUS_OUTBOX_2026-12-12.sql`. Rollback database harus dilakukan setelah versi aplikasi dikembalikan dan dengan pemeriksaan Outbox.
 
 ## 7. Bukti dan status rilis
-
-Implementasi lokal pada branch feature/admin-verifier-finance-status-outbox-2026-12-12. Pengujian kontrak lokal disiapkan. Lingkungan Supabase staging lama sudah tidak aktif; migration belum diterapkan. **Production tidak disentuh** dan membutuhkan persetujuan deploy terpisah setelah staging UAT lulus.
+- Portal PR #12 merged ke `main`; production commit `13515c2bec891fb66ddd443dbbf380789de495d4`.
+- Vercel Production deployment `dpl_Dd847mMw8Z48JEN8iGL9FPtUAGnM` berstatus READY dan alias `pendaftaran.kuliahdijordan.com` terpasang.
+- Supabase Production project `faoxkegwhpcuubtiserj`: migration `kdj_registration_status_notification_outbox_20261212` berhasil diterapkan; tabel Outbox RLS aktif, akses anon/authenticated ditolak, dan dua RPC pembayaran menerima predicate role yang disetujui.
+- Validasi lokal: `npm test`, `npm run lint`, dan `npm run build` lulus. Smoke test Production: portal dan health HTTP 200; API finansial tanpa sesi admin mengembalikan 401.
+- Belum dilakukan browser UAT menggunakan sesi Admin Verifikator nyata. Staging Supabase lama tidak aktif; validasi role aktual melalui akun Admin khusus masih menjadi penerimaan operasional berikutnya.
