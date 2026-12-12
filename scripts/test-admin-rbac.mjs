@@ -15,9 +15,15 @@ const mapSource = security.slice(mapStart, mapEnd + 4);
 const verifierBlock = mapSource.match(/'Admin Verifikator': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
 const consultantBlock = mapSource.match(/'Admin Konsultan': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
 assert.ok(verifierBlock, 'Permission Admin Verifikator tidak ditemukan.');
-assert.doesNotMatch(verifierBlock, /finance|payment_proof|booking\./i, 'Verifikator tidak boleh mendapat izin finance/payment/booking.');
 assert.match(verifierBlock, /pendaftar\.verification\.read/);
+assert.match(verifierBlock, /pendaftar\.finance\.read/);
+assert.match(verifierBlock, /pendaftar\.registration_payment\.review/);
+assert.match(verifierBlock, /pendaftar\.registration_payment\.reopen/);
+assert.match(verifierBlock, /pendaftar\.notification\.read/);
+assert.match(verifierBlock, /pendaftar\.notification\.retry/);
+assert.match(verifierBlock, /dokumen\.payment_proof\.read/);
 assert.match(verifierBlock, /dokumen\.academic\.review/);
+assert.doesNotMatch(verifierBlock, /pendaftar\.finance\.write|pendaftar\.status\.generic\.write|booking\./i, 'Verifikator tidak mendapat override status pembayaran generik atau izin booking.');
 assert.doesNotMatch(consultantBlock, /finance|payment_proof|pendaftar\.verification/i);
 assert.match(consultantBlock, /booking\.manage/);
 assert.match(consultantBlock, /booking\.outbox\.retry_failed/);
@@ -28,6 +34,13 @@ assert.match(pendaftarRoute, /hasAdminPermission\(role, 'pendaftar\.finance\.wri
 assert.match(pendaftarRoute, /Verifikasi dan perubahan pembayaran hanya dapat dilakukan oleh Super Admin/);
 assert.doesNotMatch(pendaftarRoute, /finalCatatanPembayaran/);
 assert.match(pendaftarRoute, /p_doc_updates: docUpdates/);
+
+const paymentReviewRoute = read('app/api/admin/pendaftar/payment-review/route.js');
+const paymentReopenRoute = read('app/api/admin/pendaftar/payment-review/reopen/route.js');
+assert.match(paymentReviewRoute, /pendaftar[.]registration_payment[.]review/);
+assert.match(paymentReopenRoute, /pendaftar[.]registration_payment[.]reopen/);
+assert.doesNotMatch(paymentReviewRoute, /role !== 'Super Admin'/);
+assert.doesNotMatch(paymentReopenRoute, /role !== 'Super Admin'/);
 
 const uploadRoute = read('app/api/upload-dokumen/route.js');
 assert.match(uploadRoute, /hasAdminPermission\(adminRole, 'dokumen\.academic\.read'\)/);
@@ -52,7 +65,9 @@ assert.match(passwordManager, /createPortal\([\s\S]*document\.body/, 'Password m
 assert.match(passwordManager, /portalReady/, 'Password modal portal must wait for client mount to avoid SSR document access.');
 assert.match(passwordManager, /document\.body\.style\.overflow = 'hidden'/, 'Password modal must lock background page scrolling.');
 assert.match(passwordManager, /max-h-\[calc\(100dvh-2rem\)\]/, 'Password modal must fit short viewports and keep content scrollable.');
-assert.match(adminPage, /adminUser\?\.role === 'Super Admin' && \(/, 'Panel pembayaran harus Super Admin-only.');
+assert.match(adminPage, /\['Super Admin', 'Admin Verifikator'\]\.includes\(adminUser\?\.role\) && \(/, 'Panel verifikasi biaya pendaftaran harus tersedia untuk Super Admin dan Admin Verifikator.');
+assert.match(adminPage, /adminUser\?\.role === 'Super Admin' && \(\s*<select[\s\S]*?statusPembayaranBaru/, 'Legacy generic payment override must remain Super Admin-only.');
+assert.match(adminPage, /RegistrationStatusNotificationsPanel/);
 assert.match(adminPage, /if \(role === 'Super Admin' && paymentReview === null\) \{\s*\/\/ Legacy records without the new payment ledger keep the old compatibility path\.\s*payload\.status_pembayaran = statusPembayaranBaru;/, 'Payload status pembayaran generik hanya boleh dipakai Super Admin untuk record legacy tanpa payment ledger.');
 assert.match(adminPage, /x-idempotency-key/, 'CREATE jadwal manual wajib mengirim idempotency key.');
 assert.match(adminPage, /manualBookingRequest\?\.fingerprint === requestFingerprint/, 'Retry payload identik harus memakai idempotency key yang sama.');
@@ -67,8 +82,8 @@ assert.match(adminPage, /isSidebarOpen \? 'translate-x-0' : '-translate-x-full'/
 assert.match(adminPage, /lg:pl-\[280px\]/, 'Konten desktop harus memberi ruang untuk sidebar.');
 assert.match(adminPage, /onClick=\{\(\) => handleNavigateTab\(item\.id\)\}/, 'Navigasi sidebar harus mengubah tab aktif.');
 
-console.log('[PASS] Three-role RBAC: payment authority is Super Admin-only.');
-console.log('[PASS] Verifikator is limited to academic verification.');
+console.log('[PASS] Registration fee proof review/reopen is available to Super Admin and Admin Verifikator.');
+console.log('[PASS] Generic payment-state overrides remain Super Admin-only; departure-payment RBAC is unchanged.');
 console.log('[PASS] Konsultan has booking control but cannot resolve UNKNOWN Outbox.');
 console.log('[PASS] Manual Admin booking uses the HMAC-attested transactional database wrapper.');
 console.log('[PASS] Portal UI and API enforce the same permission boundaries.');

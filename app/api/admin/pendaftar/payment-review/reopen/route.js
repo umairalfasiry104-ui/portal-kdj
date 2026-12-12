@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
+import { getSupabaseAdmin, requireAdminSession, hasAdminPermission } from '@/lib/security';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -8,9 +8,9 @@ export async function POST(req) {
         const authCheck = await requireAdminSession(req);
         if (!authCheck.authorized) return authCheck.response;
 
-        if (authCheck.admin?.role !== 'Super Admin') {
+        if (!hasAdminPermission(authCheck.admin?.role, 'pendaftar.registration_payment.reopen')) {
             return NextResponse.json(
-                { success: false, message: 'Pembukaan kembali tagihan hanya dapat dilakukan oleh Super Admin.' },
+                { success: false, message: 'Pembukaan kembali tagihan pembayaran pendaftaran tidak diizinkan untuk peran Admin ini.' },
                 { status: 403 }
             );
         }
