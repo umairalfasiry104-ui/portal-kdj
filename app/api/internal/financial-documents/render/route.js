@@ -74,13 +74,16 @@ export async function POST(request) {
     } catch (error) {
         const message = String(error?.message || 'FINANCIAL_DOCUMENT_RENDER_FAILED');
         const signatureNotConfigured = message.includes('KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED');
-        const status = signatureNotConfigured ? 503 : 500;
+        const assetVersionMismatch = message.includes('KDJ_ISSUER_SIGNATURE_HASH_MISMATCH') || message.includes('KDJ_LOGO_ASSET_HASH_MISMATCH');
+        const status = signatureNotConfigured ? 503 : assetVersionMismatch ? 409 : 500;
         return NextResponse.json({
             success: false,
             code: message.split(/[\s:]/)[0].slice(0, 100),
             message: signatureNotConfigured
                 ? 'Tanda tangan penerbit belum dikonfigurasi di server.'
-                : 'Dokumen belum dapat disiapkan.'
+                : assetVersionMismatch
+                    ? 'Aset penerbit pada snapshot berbeda dari versi yang tersedia.'
+                    : 'Dokumen belum dapat disiapkan.'
         }, {
             status,
             headers: { 'Cache-Control': 'no-store, private' }

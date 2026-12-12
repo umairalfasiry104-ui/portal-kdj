@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import dotenv from 'dotenv';
 dotenv.config({ path: '.env.local', override: false });
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { renderFinancialDocumentPdf } from '../lib/financial-document-pdf.mjs';
 
 const logoBuffer = await readFile(new URL('../public/kdj-logo.png', import.meta.url));
-// Use a generic image as a test-only stand-in; the real issuer signature stays in a server secret.
-const testSignatureBuffer = logoBuffer;
+// Use the configured server-only signature when available; otherwise use a test-only image fixture.
+const testSignatureBuffer = process.env.KDJ_ISSUER_SIGNATURE_BASE64
+    ? Buffer.from(process.env.KDJ_ISSUER_SIGNATURE_BASE64.replace(/\s+/g, ''), 'base64')
+    : logoBuffer;
+const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
 const issuer = {
     display_name: 'KULIAH DI JORDAN',
@@ -19,7 +23,9 @@ const issuer = {
     bank_name: 'BANK CONTOH',
     bank_account_number: '0000000000',
     payment_warning: 'CONTOH SAJA - GUNAKAN REKENING RESMI YANG TERCANTUM',
-    signatory_name: 'Nama Penandatangan'
+    signatory_name: 'Nama Penandatangan',
+    logo_sha256: sha256(logoBuffer),
+    signature_sha256: sha256(testSignatureBuffer)
 };
 
 const invoice = {
@@ -132,10 +138,35 @@ await assert.rejects(
     /PNG or JPEG/
 );
 
+await assert.rejects(
+    () => renderFinancialDocumentPdf({
+        ...invoice,
+        document_snapshot: {
+            ...invoice.document_snapshot,
+            issuer: { ...issuer, signature_sha256: '0'.repeat(64) }
+        }
+    }, { logoBuffer, signatureBuffer: testSignatureBuffer }),
+    /KDJ_ISSUER_SIGNATURE_HASH_MISMATCH/
+);
+await assert.rejects(
+    () => renderFinancialDocumentPdf({
+        ...invoice,
+        document_snapshot: {
+            ...invoice.document_snapshot,
+            issuer: { ...issuer, logo_sha256: '0'.repeat(64) }
+        }
+    }, { logoBuffer, signatureBuffer: testSignatureBuffer }),
+    /KDJ_LOGO_ASSET_HASH_MISMATCH/
+);
+await assert.rejects(
+    () => renderFinancialDocumentPdf(invoice, { logoBuffer, signatureBuffer: null }),
+    /KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED/
+);
+
 console.log('[PASS] Invoice example renders to a valid A4 PDF with KDJ branding and immutable snapshot data.');
 console.log('[PASS] Receipt example renders payment rows, package totals, paid subtotal, and remaining balance.');
 console.log('[PASS] The logo and a generic test image are embedded in both PDF types.');
-console.log('[PASS] Document type, amount, issuer metadata, and image assets are validated before rendering.');
+console.log('[PASS] Document type, amount, issuer metadata, image signatures, and immutable logo/signature hashes are validated before rendering.');
 
 if (process.env.KDJ_PDFKIT_PREVIEW_DIR) {
     await mkdir(process.env.KDJ_PDFKIT_PREVIEW_DIR, { recursive: true });

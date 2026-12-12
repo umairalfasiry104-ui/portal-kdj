@@ -44,18 +44,18 @@
 | Incident ledger | New recurrence semantics | Advisory lock; atomic update+event insert; service_role-only function |
 | GitHub/Vercel | Manual release gate source | External branch/environment/Vercel settings remain owner tasks until verified |
 | Existing production data | No changes | No payment/document/outbox/session rows were edited |
-| WhatsApp customer delivery | No messages sent | Owner authorization is confirmed and the signature secret is stored Production-only; worker remains disabled pending UAT and explicit release approval |
+| WhatsApp customer delivery | No messages sent | Owner authorization is confirmed; signature secret is Sensitive in Production and branch-scoped Preview; worker remains disabled pending authenticated UAT and explicit release approval |
 
 ## 3. Detailed safety requirements
 
 1. All document reads are owner-scoped or Super Admin-authorized.
 2. Rendering requires the authoritative issuer signature configuration `KDJ_ISSUER_SIGNATURE_BASE64`. If absent, API returns 503 and a safe operator message; no unsigned official PDF is generated.
-3. The owner-provided signature asset is stored through protected Vercel Production secret `KDJ_ISSUER_SIGNATURE_BASE64`; never paste the value into chat or commit it to Git.
+3. The owner-provided signature asset is stored as a Sensitive Vercel secret `KDJ_ISSUER_SIGNATURE_BASE64` in Production and branch-scoped Preview only. Exact lossless alpha-preserving PNG SHA-256: `eb3b78ea4b4efd8c439ddd93c386e902e9da9eb27539b979c53f9617f4dfb835`. Never paste the value into chat or commit it to Git.
 4. Worker configuration stays disabled until the signature, endpoint credentials, test recipient consent, UAT and release approval exist.
 5. Never deliver to a real customer during testing. Use an explicit consenting test number only after separate approval.
 6. Existing Pending Outbox rows are held; do not infer whether a prior send occurred without provider evidence.
 7. Incident evidence must exclude customer message content, phone numbers, credentials, cookies and raw stack traces.
-8. Migration source changes are verified via isolated PGlite tests; applied Production versions must not be re-run manually.
+8. Migration source changes are verified via isolated PGlite tests; applied Production versions must not be re-run manually. The new issuer-signature migration updates only the hash used by future document snapshots. The three existing Production snapshots retain historical hash `82b765625730ec6ab70e9bc0f093ad1c40c3d0d4f643074e22596c9e07ba4c51`; no local copy of that old asset was found, so they must not be regenerated with the new signature. They require the historical asset or a formal replacement-document flow.
 
 ## 4. Validation evidence
 
@@ -72,8 +72,8 @@
 **No Production deployment is authorized by this draft. The signatory authorization has been confirmed; this does not replace a separate release approval.**
 
 Before a release:
-1. Owner has supplied the official issuer signature image and confirmed it is authorized for the issuer signatory name `Cyntia Nabila`. The cropped transparent PNG has been stored as Vercel Sensitive/secret `KDJ_ISSUER_SIGNATURE_BASE64` for Production only. No value is stored in Git.
-2. Complete Portal UAT for customer owner-scoping, Admin controls, PDF contents, checksum and download.
+1. Owner has supplied the official issuer signature image and confirmed it is authorized for the issuer signatory name `Cyntia Nabila`. The lossless alpha-preserving PNG (SHA-256 `eb3b78ea4b4efd8c439ddd93c386e902e9da9eb27539b979c53f9617f4dfb835`) is stored as Vercel Sensitive secret `KDJ_ISSUER_SIGNATURE_BASE64` in Production and branch-scoped Preview only. No value is stored in Git.
+2. Complete authenticated Portal UAT for customer owner-scoping, Admin controls, PDF storage metadata, checksum and download. Synthetic local PDF rendering has passed; full Preview API UAT is blocked because Preview has no isolated Supabase database/configuration.
 3. Complete worker tests with a consenting non-customer test number and prove no duplicate/ambiguous sends.
 4. Confirm GitHub branch rules and production reviewer settings; disable/guard Vercel automatic Production promotion.
 5. Review/apply the incident recurrence migration through the manual exact-SHA release gate after backup.
@@ -89,13 +89,14 @@ Rollback:
 ## 6. Acceptance criteria
 
 - [x] Owner confirms the supplied signature is authorized for the immutable issuer signatory name `Cyntia Nabila` (confirmation received 12 Dec 2026).
-- [ ] Portal UAT passed using a designated test applicant.
+- [ ] Authenticated Portal UAT passed using a designated test applicant. Preview health is HTTP 503 because an isolated Supabase test target is not configured; Production credentials were not copied into Preview.
 - [ ] No unauthorized document access; owner isolation verified.
-- [ ] PDF SHA-256 and private storage metadata verified.
+- [x] Synthetic PDF UAT passed with the exact Vercel signature bytes; invoice PDF SHA-256 `cacd1597110a0528f641e9f5483f44e3895b39cd2a81956891ab53281ca225e1`; receipt PDF SHA-256 `51ce978bb2395fa60b40b2206003d045720b43dcd7a0c4ece06ec340f5986294`.
+- [ ] Authenticated Preview/Portal storage metadata and owner/Admin access UAT verified; Preview Supabase health is currently 503 because no isolated test database is configured.
 - [ ] Outbox worker is tested with a consented test recipient and stays disabled until explicit release.
 - [ ] Incident recurrence migration applied via reviewed release and occurrence count/event verified.
 - [ ] GitHub ruleset/branch protection and Environment reviewer tested.
 - [ ] Vercel Production no longer deploys automatically from unreviewed `main`.
 - [ ] Exact SHA, production approval, backup checksum, deployment ID, health and rollback evidence recorded.
 
-**Approval:** Pending KDJ owner review.
+**Approval:** Pending KDJ owner review. Local synthetic PDF UAT is passed; authenticated Preview/API/storage UAT is still blocked by missing isolated Preview Supabase configuration. Historical Production documents remain blocked by the missing historical signature asset and must not be rendered with the new signature.

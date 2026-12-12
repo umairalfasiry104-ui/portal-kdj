@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const root = new URL('../', import.meta.url);
@@ -12,10 +12,12 @@ assert.ok(downloadRoute.includes('getUserSession'));
 assert.ok(downloadRoute.includes("query = query.eq('pendaftar_id', ownerId)"));
 assert.ok(downloadRoute.includes('actualHash !== rendered.sha256'));
 assert.ok(downloadRoute.includes('ISSUER_SIGNATURE_NOT_CONFIGURED'));
+assert.ok(downloadRoute.includes('ISSUER_ASSET_VERSION_MISMATCH'));
+assert.ok(downloadRoute.includes('status: 409'));
 assert.ok(downloadRoute.includes('status: 503'));
 assert.ok(internalRoute.includes('timingSafeEqual'));
 assert.ok(internalRoute.includes('KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED'));
-assert.ok(internalRoute.includes('signatureNotConfigured ? 503 : 500'));
+assert.ok(internalRoute.includes('signatureNotConfigured ? 503 : assetVersionMismatch ? 409 : 500'));
 assert.ok(list.includes('/api/financial-documents'));
 assert.ok(list.includes('download'));
 assert.ok(!list.includes('ΓÇö') && !list.includes('ΓÇó'));

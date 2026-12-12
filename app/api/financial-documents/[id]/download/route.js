@@ -69,6 +69,10 @@ export async function GET(req, context) {
         });
     } catch (error) {
         const code = String(error?.message || '');
+        if (code === 'KDJ_ISSUER_SIGNATURE_HASH_MISMATCH' || code === 'KDJ_LOGO_ASSET_HASH_MISMATCH') {
+            console.warn('[FIN-DOC] Immutable issuer asset hash does not match this document snapshot.');
+            return NextResponse.json({ success: false, code: 'ISSUER_ASSET_VERSION_MISMATCH', message: 'Aset tanda tangan/identitas penerbit untuk dokumen ini berbeda dari versi saat diterbitkan. Hubungi Admin KDJ.' }, { status: 409, headers: { 'Cache-Control': 'private, no-store' } });
+        }
         if (code === 'KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED') {
             console.warn('[FIN-DOC] PDF generation is blocked until the verified issuer signature is configured.');
             return NextResponse.json({ success: false, code: 'ISSUER_SIGNATURE_NOT_CONFIGURED', message: 'Dokumen resmi belum siap. Hubungi Admin KDJ.' }, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });

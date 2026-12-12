@@ -10,6 +10,11 @@ const migration = fs.readFileSync(
     'utf8'
 );
 
+const issuerSignatureMigration = fs.readFileSync(
+    path.join(root, 'supabase', 'migrations', '20261212140000_kdj_financial_document_issuer_signature_v2.sql'),
+    'utf8'
+);
+
 const db = new PGlite();
 
 async function rows(sql, params = []) {
@@ -118,6 +123,7 @@ CREATE TABLE public.kdj_departure_payment_events (
 try {
     await db.exec(bootstrap);
 await db.exec(migration);
+await db.exec(issuerSignatureMigration);
 
     assert.equal(await scalar("SELECT public.kdj_normalize_financial_document_phone('+62 812-3456-7890') AS value"), '+6281234567890');
     assert.equal(await scalar("SELECT public.kdj_normalize_financial_document_phone('08 1234 567890') AS value"), '+6281234567890');
@@ -230,7 +236,7 @@ await db.exec(migration);
     assert.equal(registrationReceiptSnapshot.remaining_amount_idr, 0);
     assert.equal(registrationReceiptSnapshot.issuer.legal_name, 'Yayasan Generasi Cerdas Akhlakul Karimah');
     assert.equal(registrationReceiptSnapshot.issuer.logo_sha256, 'f767d1b60983722435769d59654b8693a4dbe4524f52249486e99bacbad15b6b');
-    assert.equal(registrationReceiptSnapshot.issuer.signature_sha256, '82b765625730ec6ab70e9bc0f093ad1c40c3d0d4f643074e22596c9e07ba4c51');
+    assert.equal(registrationReceiptSnapshot.issuer.signature_sha256, 'eb3b78ea4b4efd8c439ddd93c386e902e9da9eb27539b979c53f9617f4dfb835');
     assert.equal(docs.filter((d) => d.document_type === 'INVOICE' && d.status === 'PAID').length, 1);
 
     // Departure package selection creates the initial package invoice.

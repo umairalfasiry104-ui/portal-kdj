@@ -55,3 +55,13 @@ Migration sebelumnya `20261109133525_kdj_lead_qualification_fu_final_20261109.sq
 ## New migration in this change
 
 `20261212143200_system_incident_recurrence.sql` menambah increment occurrence_count dan event `INCIDENT_REOCCURRED` ke RPC incident yang sudah ada. Migration ini **belum applied** ke Production; jalankan hanya melalui release gate setelah review PR, backup dan validasi test.
+
+
+## Issuer signature asset version reconciliation
+
+- Historical issuer snapshots currently in Production bind to signature hash `82b765625730ec6ab70e9bc0f093ad1c40c3d0d4f643074e22596c9e07ba4c51`.
+- Owner-authorized replacement asset for signatory Cyntia Nabila is stored in Vercel Sensitive secrets (Production and branch-scoped Preview only), SHA-256 `eb3b78ea4b4efd8c439ddd93c386e902e9da9eb27539b979c53f9617f4dfb835`.
+- All available local/repository image assets (78 files scanned) were checked; no exact match for the historical hash was found.
+- New forward migration `20261212140000_kdj_financial_document_issuer_signature_v2.sql` updates only the issuer signature hash constant used by future `kdj_create_financial_document` snapshots. Existing immutable documents are not updated.
+- Renderer validates both `logo_sha256` and `signature_sha256`. A mismatch returns a controlled 409; the renderer does not silently substitute another signature.
+- Existing three Production documents still have the historical hash and no rendered storage path. They remain unrendered until the original historical asset is recovered or a formal, linked replacement-document process is approved.
