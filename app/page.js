@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import DeparturePaymentSection from './components/DeparturePaymentSection';
+import FinancialDocumentsList from './components/FinancialDocumentsList';
 
 // Komponen Logo Header Navbar (Auto-crop ruang kosong putih agar tampil besar & proporsional)
 function KDJLogoHeader() {
@@ -643,6 +644,12 @@ if (nextStep) {
                                     </div>
                                 )}
                             </div>
+                        )}
+
+                        {user?.id && (
+                            <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                                <FinancialDocumentsList title="Invoice & Kwitansi Pembayaran" description="Invoice tagihan dan kwitansi setelah pembayaran diverifikasi Admin KDJ." compact />
+                            </section>
                         )}
 
                         {/* WIZARD NAVIGATION (4 LANGKAH) */}

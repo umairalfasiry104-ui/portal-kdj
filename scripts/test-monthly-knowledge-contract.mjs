@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8').replace(/\r\n?/g, '\n');
 
-const migration = read('supabase', 'migrations', '20261204150000_kdj_monthly_knowledge_v1.sql');
+const migration = read('supabase', 'migrations', '20261204141447_kdj_monthly_knowledge_v1.sql');
 const route = read('app', 'api', 'admin', 'monthly-knowledge', 'route.js');
 const panel = read('app', 'admin', 'components', 'AdminMonthlyKnowledgePanel.jsx');
 const security = read('lib', 'security.js');
