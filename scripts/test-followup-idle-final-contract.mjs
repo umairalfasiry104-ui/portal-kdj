@@ -42,6 +42,7 @@ assert.match(api,/heartbeat\?\.details\?\.template_h1/);
 assert.match(api,/gate\.approved_templates\?\.H1/);
 assert.match(api,/workerApprovalMatches/);
 assert.match(api,/KDJ-WA-FU-2\.0/);
+assert.match(api,/KDJ-WA-FU-3\.0/);
 const cloudMigration=fs.readFileSync(new URL('../supabase/migrations/20261204180446_kdj_followup_cloud_api_dispatch_v1_20261205.sql',import.meta.url),'utf8');
 assert.match(cloudMigration,/kdj_claim_followup_cloud_jobs/);
 assert.match(cloudMigration,/kdj_mark_followup_cloud_send_started/);

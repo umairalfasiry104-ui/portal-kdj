@@ -115,6 +115,25 @@ if (process.env.KDJ_ISSUER_SIGNATURE_BASE64) {
     console.log('[PASS] The server-only issuer signature secret is valid and embedded.');
 }
 
+let legacySignaturePdf = null;
+if (process.env.KDJ_ISSUER_SIGNATURE_LEGACY_BASE64) {
+    const legacyBytes = Buffer.from(process.env.KDJ_ISSUER_SIGNATURE_LEGACY_BASE64.replace(/\s+/g, ''), 'base64');
+    const legacyHash = sha256(legacyBytes);
+    assert.equal(legacyHash, '82b765625730ec6ab70e9bc0f093ad1c40c3d0d4f643074e22596c9e07ba4c51',
+        'The legacy private asset must match the historical immutable snapshot hash.');
+    const legacyInvoice = {
+        ...invoice,
+        document_number: 'INV-LEGACY-TEST-2026-0001',
+        document_snapshot: {
+            ...invoice.document_snapshot,
+            issuer: { ...issuer, signature_sha256: legacyHash }
+        }
+    };
+    legacySignaturePdf = await renderFinancialDocumentPdf(legacyInvoice, { logoBuffer });
+    assertPdf(legacySignaturePdf, 'INV-LEGACY-TEST-2026-0001');
+    console.log('[PASS] Historical issuer signature is selected by exact immutable snapshot hash.');
+}
+
 assertPdf(invoicePdf, 'INV-TEST-2026-0001');
 assertPdf(receiptPdf, 'KWT-TEST-2026-0001');
 
@@ -174,5 +193,8 @@ if (process.env.KDJ_PDFKIT_PREVIEW_DIR) {
     await writeFile(new URL('receipt-sample.pdf', 'file:///' + process.env.KDJ_PDFKIT_PREVIEW_DIR.replace(/\\/g, '/') + '/'), receiptPdf);
     if (privateSignaturePdf) {
         await writeFile(new URL('invoice-with-private-signature.pdf', 'file:///' + process.env.KDJ_PDFKIT_PREVIEW_DIR.replace(/\\/g, '/') + '/'), privateSignaturePdf);
+    }
+    if (legacySignaturePdf) {
+        await writeFile(new URL('invoice-with-legacy-signature.pdf', 'file:///' + process.env.KDJ_PDFKIT_PREVIEW_DIR.replace(/\\/g, '/') + '/'), legacySignaturePdf);
     }
 }

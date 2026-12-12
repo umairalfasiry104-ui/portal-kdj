@@ -100,7 +100,7 @@ export async function GET(req) {
       },
       summary: {
         profiles: profiles.length,
-        consented: profiles.filter((profile) => profile.consent_granted && profile.consent_text_version === 'KDJ-WA-FU-2.0' && !profile.opted_out_at).length,
+        consented: profiles.filter((profile) => profile.consent_granted && ['KDJ-WA-FU-2.0', 'KDJ-WA-FU-3.0'].includes(profile.consent_text_version) && !profile.opted_out_at).length,
         opted_out: profiles.filter((profile) => Boolean(profile.opted_out_at)).length,
         jobs: jobs.length,
         jobs_by_status: counts
@@ -113,7 +113,7 @@ export async function GET(req) {
       profiles: profiles.slice(0, 100).map((profile) => ({
         profile_id: profile.profile_id,
         phone_masked: maskPhone(profile.phone_local),
-        consent_granted: profile.consent_granted && profile.consent_text_version === 'KDJ-WA-FU-2.0',
+        consent_granted: profile.consent_granted && ['KDJ-WA-FU-2.0', 'KDJ-WA-FU-3.0'].includes(profile.consent_text_version),
         consent_text_version: profile.consent_text_version,
         opted_out: Boolean(profile.opted_out_at),
         last_inbound_at: profile.last_inbound_at,

@@ -55,13 +55,13 @@
 5. Never deliver to a real customer during testing. Use an explicit consenting test number only after separate approval.
 6. Existing Pending Outbox rows are held; do not infer whether a prior send occurred without provider evidence.
 7. Incident evidence must exclude customer message content, phone numbers, credentials, cookies and raw stack traces.
-8. Migration source changes are verified via isolated PGlite tests; applied Production versions must not be re-run manually. The new issuer-signature migration updates only the hash used by future document snapshots. The three existing Production snapshots retain historical hash `82b765625730ec6ab70e9bc0f093ad1c40c3d0d4f643074e22596c9e07ba4c51`; no local copy of that old asset was found, so they must not be regenerated with the new signature. They require the historical asset or a formal replacement-document flow.
+8. Migration source changes are verified via isolated PGlite tests; applied Production versions must not be re-run manually. The new issuer-signature migration updates only the hash used by future document snapshots. The three existing Production snapshots retain historical hash `82b765625730ec6ab70e9bc0f093ad1c40c3d0d4f643074e22596c9e07ba4c51`. The original private PNG was recovered locally and its SHA-256 matches exactly; it is stored as a separate Vercel Sensitive secret `KDJ_ISSUER_SIGNATURE_LEGACY_BASE64` in Production and branch-scoped Preview. Renderer selects the asset matching each immutable snapshot hash; no snapshot content is rewritten.
 
 ## 4. Validation evidence
 
 - Clean Portal install via `npm ci --ignore-scripts`.
 - Portal `npm audit`: 0 vulnerabilities.
-- Portal regression tests: Admin RBAC, registration/payment ledger, departure payments, Monthly Knowledge, PDF renderer, financial migration PGlite tests, route/auth contract, incident migration contract.
+- Portal regression tests: Admin RBAC, registration/payment ledger, departure payments, Monthly Knowledge, PDF renderer (including exact historical-signature hash selection), financial migration PGlite tests, route/auth contract, incident migration contract, and follow-up consent delay migration PGlite test.
 - Portal ESLint and Next.js production build.
 - Clean Bot install, `npm audit`, full existing regression suite plus financial Outbox and incident recorder contracts.
 - Syntax checks for Bot index, incident recorder and financial Outbox worker.
@@ -99,4 +99,4 @@ Rollback:
 - [ ] Vercel Production no longer deploys automatically from unreviewed `main`.
 - [ ] Exact SHA, production approval, backup checksum, deployment ID, health and rollback evidence recorded.
 
-**Approval:** Pending KDJ owner review. Local synthetic PDF UAT is passed; authenticated Preview/API/storage UAT is still blocked by missing isolated Preview Supabase configuration. Historical Production documents remain blocked by the missing historical signature asset and must not be rendered with the new signature.
+**Approval:** Pending KDJ owner review. Synthetic PDF structural UAT passed with both exact current and recovered historical signatures. Full-page visual inspection and authenticated Preview/API/storage UAT are still incomplete because Preview has no isolated Supabase configuration. The historical asset is now available and hash-selected in the feature branch, but the renderer has not yet been deployed; the three immutable Production documents have not yet been rendered. Do not change their snapshots or substitute signatures.

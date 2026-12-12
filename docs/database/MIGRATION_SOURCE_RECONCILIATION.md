@@ -61,7 +61,15 @@ Migration sebelumnya `20261109133525_kdj_lead_qualification_fu_final_20261109.sq
 
 - Historical issuer snapshots currently in Production bind to signature hash `82b765625730ec6ab70e9bc0f093ad1c40c3d0d4f643074e22596c9e07ba4c51`.
 - Owner-authorized replacement asset for signatory Cyntia Nabila is stored in Vercel Sensitive secrets (Production and branch-scoped Preview only), SHA-256 `eb3b78ea4b4efd8c439ddd93c386e902e9da9eb27539b979c53f9617f4dfb835`.
-- All available local/repository image assets (78 files scanned) were checked; no exact match for the historical hash was found.
+- The historical issuer asset was recovered at the owner private-assets path and independently rehashed to the exact historical SHA-256. It is stored separately as Vercel Sensitive secret `KDJ_ISSUER_SIGNATURE_LEGACY_BASE64` (Production and branch-scoped Preview only).
 - New forward migration `20261212140000_kdj_financial_document_issuer_signature_v2.sql` updates only the issuer signature hash constant used by future `kdj_create_financial_document` snapshots. Existing immutable documents are not updated.
 - Renderer validates both `logo_sha256` and `signature_sha256`. A mismatch returns a controlled 409; the renderer does not silently substitute another signature.
-- Existing three Production documents still have the historical hash and no rendered storage path. They remain unrendered until the original historical asset is recovered or a formal, linked replacement-document process is approved.
+- Existing three Production documents still have the historical hash and no rendered storage path. The exact historical PNG has been recovered and renderer source selects the asset matching the immutable snapshot hash. This code is still on the Draft feature branch and is not deployed; the three documents have not yet been rendered. Existing snapshots remain untouched.
+
+## Follow-up consent prompt v3 migration
+
+File `supabase/migrations/20261212220000_kdj_followup_consent_prompt_idle_v3.sql` introduces a separate, database-claimed consent-prompt worker. It is **not applied** to Production.
+
+Eligibility is intentionally narrow: an Admin-confirmed `DINGIN + NORMAL` lead, a current `ACTIVE / ai_mode` conversation snapshot, and last inbound between 23h45 and strictly less than 24h ago. `PROSPEK`, unconfirmed classifications, new inbound, HUMAN handover, registration progress, active booking, opt-out, Admin stop, safe-mode and paused FU module are excluded. The migration uses a per-phone advisory lock, durable claim token and lease, sequence/message binding, a send-start marker and a persisted SENT/FAILED/UNKNOWN outcome. A send that may already have occurred is recorded as UNKNOWN and is not automatically retried.
+
+The replacement consent RPC preserves existing v2 Portal consent text and opt-out behavior while allowing the exact v3 WhatsApp prompt text. Historical v2 events and prompted-at fields are not rewritten. The isolated PGlite contract test covers the eligibility window, PROSPEK/HUMAN/booking exclusion, leases, stale claim rejection, at-most-once send-start, consent finish, existing Portal v2 consent compatibility and global safe mode.
