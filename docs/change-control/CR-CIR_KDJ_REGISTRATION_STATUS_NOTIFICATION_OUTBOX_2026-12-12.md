@@ -2,7 +2,7 @@
 
 **Change ID:** KDJ-PORTAL-WA-STATUS-RELIABILITY-2026-12-12-01
 **Tanggal:** 12 Desember 2026
-**Status:** APPROVED FOR LOCAL IMPLEMENTATION; STAGING/PRODUCTION NOT DEPLOYED
+**Status:** DEPLOYED TO PRODUCTION — 12 DESEMBER 2026
 **Persetujuan owner:** Umair — “Setuju” pada 12 Desember 2026
 
 ## 1. Masalah dan tujuan
@@ -59,8 +59,12 @@ Scope hanya perubahan status melalui Admin Portal API /api/admin/pendaftar. Peng
 
 ## 6. Rollback
 
-Rollback aplikasi: kembalikan Portal dan Bot ke build sebelumnya yang masih menggunakan direct /notify-status. Sebelum rollback aplikasi, hentikan penggunaan RPC wrapper baru. Rollback database dilakukan hanya setelah antrean dipastikan kosong atau diekspor untuk rekonsiliasi; backup schema dan data Outbox diperlukan. Jangan menghapus row Outbox yang belum SENT tanpa prosedur audit. Penerapan staging wajib memiliki backup, prosedur restore, dan pemeriksaan status worker. Tidak ada penerapan database/produksi dalam pekerjaan lokal ini.
+Rollback aplikasi: kembalikan Portal dan Bot ke build sebelumnya yang masih menggunakan direct /notify-status. Sebelum rollback aplikasi, hentikan penggunaan RPC wrapper baru. Rollback database dilakukan hanya setelah antrean dipastikan kosong atau diekspor untuk rekonsiliasi; backup schema dan data Outbox diperlukan. Jangan menghapus row Outbox yang belum SENT tanpa prosedur audit. Penerapan staging wajib memiliki backup, prosedur restore, dan pemeriksaan status worker. Migration dan aplikasi telah diterapkan ke Production pada 12 Desember 2026; bukti deployment dan hasil verifikasi dicatat pada Bagian 7.
 
 ## 7. Bukti dan status rilis
-
-Implementasi lokal pada Portal branch feature/admin-verifier-finance-status-outbox-2026-12-12 dan Bot branch fix/whatsapp-ingress-watchdog-2026-12-07. Migration belum diterapkan. Supabase staging dan akun WhatsApp test terisolasi belum tersedia, sehingga integrasi nyata belum dapat diverifikasi. **Production tidak disentuh** dan memerlukan persetujuan deploy terpisah.
+- PR Portal #12 merged ke `main`; commit Production `13515c2bec891fb66ddd443dbbf380789de495d4`. Vercel deployment `dpl_Dd847mMw8Z48JEN8iGL9FPtUAGnM` READY pada `pendaftaran.kuliahdijordan.com`.
+- Migration `kdj_registration_status_notification_outbox_20261212` telah diterapkan ke Supabase Production `faoxkegwhpcuubtiserj`. RLS aktif, anon/authenticated tidak memiliki akses tabel, RPC internal dibatasi ke service_role; jumlah row Outbox setelah rilis = 0.
+- Bot PR #13 merged ke `main` pada commit `260852371c95f5ae60e3b0faee210486b88476a8`. Source Outbox worker dipasang pada VPS dan Bot di-restart secara graceful; service aktif pada PID baru `107852`, WhatsApp `CONNECTED`, `NRestarts=0`.
+- Worker polling Outbox terpasang pada interval 15 detik dan dipanggil dalam lifecycle WhatsApp READY. Tidak ada error startup Outbox pada log pascarestart.
+- Validasi lokal Portal/Bot lengkap lulus; Portal lint/build lulus. Production smoke test Portal/Bot health mengembalikan OK. `npm test` standar pada VPS tidak dapat dijalankan utuh karena instalasi Production tidak memuat dev tool `cross-env`; ini tidak mengubah dependency runtime.
+- **Batas UAT:** Outbox saat verifikasi kosong. Belum ada akun/nomor WhatsApp pengujian terpisah, sehingga belum dilakukan pengiriman status nyata end-to-end. Jangan memakai nomor pelanggan sebagai nomor tes.
