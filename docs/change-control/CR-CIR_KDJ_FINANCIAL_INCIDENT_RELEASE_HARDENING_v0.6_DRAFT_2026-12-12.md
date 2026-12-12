@@ -10,7 +10,7 @@
 ### CR-01 — Invoice and receipt application flow
 - Restore PDFKit renderer and KDJ branding from archived source, while preserving current `main` features and test scripts.
 - Add customer-owned document listing/download, Admin/Super Admin document overview, internal render API, storage verification and PDF SHA-256 validation.
-- Integrate the existing financial-document Outbox worker in Bot, guarded by explicit enablement and WhatsApp readiness.
+- Integrate the existing financial-document Outbox worker in Bot, guarded by explicit enablement and WhatsApp readiness. Add database claim filtering, a status-change trigger, a final claim-token authorization check immediately before WhatsApp send, and an internal render-route status guard so SUPERSEDED/VOID documents cannot be delivered.
 - Do not change the financial ledger model, payment verification rules, source event generation, or immutable document snapshots.
 - No direct DML or manual state edits to the three existing Pending Outbox rows.
 
@@ -39,8 +39,8 @@
 | Portal UI | New customer/Admin invoice and receipt views | Customer owner scoping; Admin RBAC; no-cache responses |
 | Portal API | Document list/download/render paths | Owner UUID verified from server session; Super Admin restrictions; internal API key comparison timing-safe |
 | PDF/storage | Generate/read immutable PDF | Private storage bucket; deterministic document path; PDF signature checks; SHA-256 validation; no upsert of immutable document |
-| Supabase financial ledger | No schema/data change in this CR | Use existing triggers/RPC; no production DML |
-| Bot Outbox | New worker integration | Default disabled; start only under explicit flag; require WhatsApp ready; ambiguous send becomes UNKNOWN; no automatic retry of UNKNOWN |
+| Supabase financial ledger | Additive Outbox guard migration; no payment-ledger changes and no document-content/snapshot changes | One-time migration cleanup marks only PENDING rows for non-deliverable documents as FAILED and appends an event. Status-change trigger blocks future pending rows; claim and send authorization remain fail-closed. Not applied to Production. |
+| Bot Outbox | Worker integration and deliverability guard | Default disabled; start only under explicit flag; require WhatsApp ready; claim only ISSUED/PAID; fail PENDING rows on SUPERSEDED/VOID; Portal render + final database claim-token authorization; ambiguous send becomes UNKNOWN; no automatic retry of UNKNOWN |
 | Incident ledger | New recurrence semantics | Advisory lock; atomic update+event insert; service_role-only function |
 | GitHub/Vercel | Manual release gate source | External branch/environment/Vercel settings remain owner tasks until verified |
 | Existing production data | No changes | No payment/document/outbox/session rows were edited |
@@ -53,7 +53,7 @@
 3. The owner-provided signature asset is stored as a Sensitive Vercel secret `KDJ_ISSUER_SIGNATURE_BASE64` in Production and branch-scoped Preview only. Exact lossless alpha-preserving PNG SHA-256: `eb3b78ea4b4efd8c439ddd93c386e902e9da9eb27539b979c53f9617f4dfb835`. Never paste the value into chat or commit it to Git.
 4. Worker configuration stays disabled until the signature, endpoint credentials, test recipient consent, UAT and release approval exist.
 5. Never deliver to a real customer during testing. Use an explicit consenting test number only after separate approval.
-6. Existing Pending Outbox rows are held; do not infer whether a prior send occurred without provider evidence.
+6. Existing Outbox rows are not manually edited. The read-only Production audit found 11 PENDING rows, all with attempts=0, no lease, no sent_at and no rendered PDF. Two link to SUPERSEDED invoices. Migration 20261212233000_kdj_financial_document_outbox_superseded_guard.sql will terminally fail those invalid pending rows (with an audit event and zero send attempts) when separately approved and applied; it does not send or render them.
 7. Incident evidence must exclude customer message content, phone numbers, credentials, cookies and raw stack traces.
 8. Migration source changes are verified via isolated PGlite tests; applied Production versions must not be re-run manually. The new issuer-signature migration updates only the hash used by future document snapshots. The three existing Production snapshots retain historical hash `82b765625730ec6ab70e9bc0f093ad1c40c3d0d4f643074e22596c9e07ba4c51`. The original private PNG was recovered locally and its SHA-256 matches exactly; it is stored as a separate Vercel Sensitive secret `KDJ_ISSUER_SIGNATURE_LEGACY_BASE64` in Production and branch-scoped Preview. Renderer selects the asset matching each immutable snapshot hash; no snapshot content is rewritten.
 
@@ -65,7 +65,7 @@
 - Portal ESLint and Next.js production build.
 - Clean Bot install, `npm audit`, full existing regression suite plus financial Outbox and incident recorder contracts.
 - Syntax checks for Bot index, incident recorder and financial Outbox worker.
-- Production schema inspection: existing financial tables/triggers/RPC/ACL/private bucket; existing incident tables/RPC; no production mutation.
+- Production schema inspection: existing financial tables/triggers/RPC/ACL/private bucket; existing incident tables/RPC; current Outbox queue status audit. New Outbox guard PGlite tests cover SUPERSEDED/VOID, immediate status-change cancellation, claim filtering, admin resend rejection and the final pre-send status check. No Production mutation.
 
 ## 5. Deployment and rollback
 
@@ -100,3 +100,8 @@ Rollback:
 - [ ] Exact SHA, production approval, backup checksum, deployment ID, health and rollback evidence recorded.
 
 **Approval:** Pending KDJ owner review. Synthetic PDF structural UAT passed with both exact current and recovered historical signatures. Full-page visual inspection and authenticated Preview/API/storage UAT are still incomplete because Preview has no isolated Supabase configuration. The historical asset is now available and hash-selected in the feature branch, but the renderer has not yet been deployed; the three immutable Production documents have not yet been rendered. Do not change their snapshots or substitute signatures.
+## 7. Additional Outbox lifecycle safeguard (Draft)
+
+Migration 20261212233000_kdj_financial_document_outbox_superseded_guard.sql is included in the feature branch. It (a) marks currently PENDING Outbox rows with a non-deliverable linked document as FAILED, appending DELIVERY_FAILED without incrementing attempts; (b) adds an AFTER status-change trigger for future SUPERSEDED/VOID transitions; (c) restricts claims to documents whose status is ISSUED/PAID; (d) adds service-role-only kdj_financial_document_authorize_outbox_send for a final outbox-id/claim-token/document-status check; (e) blocks internal render for non-deliverable documents; and (f) blocks Admin resend when the document status is not ISSUED/PAID.
+
+The latest isolated PGlite test verifies existing invalid PENDING rows, status-change cancellation, no attempts increment, claim filtering, final reauthorization after a document becomes SUPERSEDED, and resend rejection. This migration has NOT been applied to Production. The 11 Production Outbox rows are unchanged.

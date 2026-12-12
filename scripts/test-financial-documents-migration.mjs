@@ -14,6 +14,10 @@ const issuerSignatureMigration = fs.readFileSync(
     path.join(root, 'supabase', 'migrations', '20261212140000_kdj_financial_document_issuer_signature_v2.sql'),
     'utf8'
 );
+const outboxGuardMigration = fs.readFileSync(
+    path.join(root, 'supabase', 'migrations', '20261212233000_kdj_financial_document_outbox_superseded_guard.sql'),
+    'utf8'
+);
 
 const db = new PGlite();
 
@@ -124,6 +128,7 @@ try {
     await db.exec(bootstrap);
 await db.exec(migration);
 await db.exec(issuerSignatureMigration);
+await db.exec(outboxGuardMigration);
 
     assert.equal(await scalar("SELECT public.kdj_normalize_financial_document_phone('+62 812-3456-7890') AS value"), '+6281234567890');
     assert.equal(await scalar("SELECT public.kdj_normalize_financial_document_phone('08 1234 567890') AS value"), '+6281234567890');
@@ -412,10 +417,74 @@ await db.exec(issuerSignatureMigration);
         /FINANCIAL_DOCUMENT_PDF_IS_IMMUTABLE/
     );
 
-    // Durable outbox: UNKNOWN is not claimable until explicit reconciliation.
+    // Durable outbox: only ISSUED/PAID documents are eligible. PENDING rows linked
+    // to SUPERSEDED/VOID documents become terminal FAILED with zero send attempts.
+    const issuedDocument = (await rows(
+        "SELECT id FROM public.kdj_financial_documents WHERE status='ISSUED' LIMIT 1"
+    ))[0];
+    assert.ok(issuedDocument, 'Test fixture must contain an issued document.');
+    await db.query("UPDATE public.kdj_financial_documents SET status='VOID' WHERE id=$1", [issuedDocument.id]);
+    await db.query(
+        "INSERT INTO public.kdj_financial_document_outbox(document_id,recipient_phone,status) VALUES($1,'+962790000099','PENDING')",
+        [issuedDocument.id]
+    );
+
     const claims = await rows('SELECT * FROM public.kdj_financial_document_claim_outbox_batch(50)');
-    assert.ok(claims.length >= 6);
+    assert.ok(claims.length >= 3, 'At least three deliverable documents must remain claimable for the independent pre-send guard tests.');
+    const invalidOutboxRows = await rows(
+        "SELECT o.id,o.status,o.attempts,d.status AS document_status FROM public.kdj_financial_document_outbox o JOIN public.kdj_financial_documents d ON d.id=o.document_id WHERE d.status NOT IN ('ISSUED','PAID')"
+    );
+    assert.ok(invalidOutboxRows.length >= 2, 'SUPERSEDED and VOID fixtures must retain outbox history.');
+    assert.ok(invalidOutboxRows.every((row) => row.status === 'FAILED' && row.attempts === 0),
+        'SUPERSEDED/VOID outbox rows must be terminally blocked without incrementing attempts.');
+    await assert.rejects(
+        () => db.query(
+            "SELECT public.kdj_admin_resend_financial_document($1,$2,'Do not resend a superseded or void invoice.')",
+            [invalidOutboxRows[0].id, adminId]
+        ),
+        /FINANCIAL_DOCUMENT_NOT_DELIVERABLE/
+    );
+    const claimStatuses = await rows(
+        "SELECT d.status FROM public.kdj_financial_document_outbox o JOIN public.kdj_financial_documents d ON d.id=o.document_id WHERE o.status='PROCESSING'"
+    );
+    assert.ok(claimStatuses.length > 0);
+    assert.ok(claimStatuses.every((row) => ['ISSUED','PAID'].includes(row.status)),
+        'The claim function must never return a non-deliverable document.');
+
     const claim = claims[0];
+    const authorized = await rows(
+        'SELECT public.kdj_financial_document_authorize_outbox_send($1,$2) AS result',
+        [claim.outbox_id,claim.claim_token]
+    );
+    assert.equal(authorized[0].result.authorized,true,
+        'A live claim for ISSUED/PAID must be authorized before sending.');
+
+    const raceClaim = claims[1];
+    const raceDocumentStatus = await rows(
+        "SELECT public.kdj_financial_document_authorize_outbox_send($1,$2) AS result",
+        [raceClaim.outbox_id,raceClaim.claim_token]
+    );
+    assert.equal(raceDocumentStatus[0].result.authorized,true);
+    await db.query("UPDATE public.kdj_financial_documents SET status='SUPERSEDED' WHERE id=$1", [raceClaim.document_id]);
+    const deniedAfterSupersede = await rows(
+        "SELECT public.kdj_financial_document_authorize_outbox_send($1,$2) AS result",
+        [raceClaim.outbox_id,raceClaim.claim_token]
+    );
+    assert.equal(deniedAfterSupersede[0].result.authorized,false,
+        'A document superseded after claim must fail the final pre-send authorization.');
+    assert.equal(deniedAfterSupersede[0].result.reason,'DOCUMENT_NOT_DELIVERABLE');
+    const expiredClaim = claims[2];
+    await db.query(
+        "UPDATE public.kdj_financial_document_outbox SET lease_until=now()-interval '1 second' WHERE id=$1",
+        [expiredClaim.outbox_id]
+    );
+    const deniedExpiredLease = await rows(
+        "SELECT public.kdj_financial_document_authorize_outbox_send($1,$2) AS result",
+        [expiredClaim.outbox_id,expiredClaim.claim_token]
+    );
+    assert.equal(deniedExpiredLease[0].result.authorized,false,
+        'An expired outbox lease must not authorize a WhatsApp send.');
+    assert.equal(deniedExpiredLease[0].result.reason,'OUTBOX_CLAIM_MISMATCH');
     await db.query(
         `SELECT public.kdj_financial_document_finish_outbox($1, $2, 'UNKNOWN', NULL, 'WA_TIMEOUT', 'Send outcome is uncertain')`,
         [claim.outbox_id, claim.claim_token]
@@ -467,11 +536,17 @@ await db.exec(issuerSignatureMigration);
             has_table_privilege('anon', 'public.kdj_financial_documents', 'SELECT') AS anon_select,
             has_table_privilege('authenticated', 'public.kdj_financial_documents', 'SELECT') AS auth_select,
             has_table_privilege('service_role', 'public.kdj_financial_documents', 'SELECT') AS service_select,
+            has_function_privilege('anon', 'public.kdj_financial_document_authorize_outbox_send(uuid,uuid)', 'EXECUTE') AS anon_authorize_execute,
+            has_function_privilege('authenticated', 'public.kdj_financial_document_authorize_outbox_send(uuid,uuid)', 'EXECUTE') AS auth_authorize_execute,
+            has_function_privilege('service_role', 'public.kdj_financial_document_authorize_outbox_send(uuid,uuid)', 'EXECUTE') AS service_authorize_execute,
             (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.kdj_financial_documents'::regclass) AS rls_enabled
     `);
     assert.equal(privilegeRows[0].anon_select, false);
     assert.equal(privilegeRows[0].auth_select, false);
     assert.equal(privilegeRows[0].service_select, true);
+    assert.equal(privilegeRows[0].anon_authorize_execute, false);
+    assert.equal(privilegeRows[0].auth_authorize_execute, false);
+    assert.equal(privilegeRows[0].service_authorize_execute, true);
     assert.equal(privilegeRows[0].rls_enabled, true);
 
     // Static Portal checks: no public bucket or unsigned file URL is used by application routes.
@@ -492,7 +567,7 @@ await db.exec(issuerSignatureMigration);
     console.log('[PASS] Registration invoices, reopened invoices, verified receipts, and idempotency.');
     console.log('[PASS] Package invoices, all-remaining replacement invoices, per-installment receipts, and full settlement.');
     console.log('[PASS] Private PDF render metadata, immutable checksum, and secure Portal access contract.');
-    console.log('[PASS] Durable WhatsApp Outbox claim/finish, UNKNOWN reconciliation, resend, RLS and ACL.');
+    console.log('[PASS] Durable WhatsApp Outbox claim/finish, UNKNOWN reconciliation, resend, RLS/ACL, SUPERSEDED/VOID blocking and final pre-send status recheck.');
 
 } finally {
     await db.close();

@@ -52,6 +52,17 @@ export async function POST(request) {
             );
         }
 
+        if (!['ISSUED', 'PAID'].includes(document.status)) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    code: 'FINANCIAL_DOCUMENT_NOT_DELIVERABLE',
+                    message: 'Dokumen sudah tidak berlaku untuk pengiriman otomatis.'
+                },
+                { status: 409, headers: { 'Cache-Control': 'no-store, private' } }
+            );
+        }
+
         const rendered = await ensureFinancialDocumentPdf(supabase, document);
         const downloadUrl = await createFinancialDocumentSignedUrl(
             supabase,

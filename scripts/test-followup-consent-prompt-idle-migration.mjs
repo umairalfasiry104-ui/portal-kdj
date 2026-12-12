@@ -249,5 +249,16 @@ const legacyPortalConsent = (await query(
     ['081234567897', legacyPortalConsentText, JSON.stringify({ channel:'PORTAL' })]
 )).rows[0].value;
 assert.equal(legacyPortalConsent.success, true, 'Existing Portal v2 consent must remain compatible.');
-console.log('PASS: migration applies; 23h45-24h DINGIN/NORMAL eligibility, PROSPEK/HUMAN/booking exclusion, window bounds, lock/lease, at-most-once send-start, prompt finish, explicit consent and safe-mode gate.');
+const stopProfilePhone = '081234567890';
+await query("INSERT INTO public.kdj_followup_jobs(phone_local,status) VALUES($1,'HELD_COMPLIANCE')", [stopProfilePhone]);
+const stopResult = (await query(
+    "SELECT public.kdj_set_followup_consent($1,false,'WHATSAPP','KDJ-WA-OPT-OUT-1.0',$2,$3::jsonb) AS value",
+    [stopProfilePhone,'Penerima meminta penghentian pesan tindak lanjut melalui WhatsApp.',JSON.stringify({channel:'WHATSAPP',trigger:'EXPLICIT_OPT_OUT_KEYWORD'})]
+)).rows[0].value;
+assert.equal(stopResult.success,true,'Explicit WhatsApp STOP must continue to withdraw v3 or legacy consent.');
+assert.equal(await scalar("SELECT consent_granted AS value FROM public.kdj_followup_profiles WHERE phone_local=$1",[stopProfilePhone]),false);
+assert.equal(await scalar("SELECT sequence_status AS value FROM public.kdj_followup_profiles WHERE phone_local=$1",[stopProfilePhone]),'STOPPED');
+assert.equal(await scalar("SELECT status AS value FROM public.kdj_followup_jobs WHERE phone_local=$1",[stopProfilePhone]),'CANCELLED');
+assert.equal(await scalar("SELECT conversation_status AS value FROM public.kdj_followup_conversation_state WHERE phone_local=$1",[stopProfilePhone]),'CLOSED');
+console.log('PASS: migration applies; 23h45-24h DINGIN/NORMAL eligibility, PROSPEK/HUMAN/booking exclusion, window bounds, lock/lease, at-most-once send-start, prompt finish, explicit consent, STOP withdrawal and safe-mode gate.');
 await db.close();
