@@ -44,13 +44,13 @@
 | Incident ledger | New recurrence semantics | Advisory lock; atomic update+event insert; service_role-only function |
 | GitHub/Vercel | Manual release gate source | External branch/environment/Vercel settings remain owner tasks until verified |
 | Existing production data | No changes | No payment/document/outbox/session rows were edited |
-| WhatsApp customer delivery | No messages sent | Worker stays disabled pending owner signature asset, UAT and explicit release approval |
+| WhatsApp customer delivery | No messages sent | Owner authorization is confirmed and the signature secret is stored Production-only; worker remains disabled pending UAT and explicit release approval |
 
 ## 3. Detailed safety requirements
 
 1. All document reads are owner-scoped or Super Admin-authorized.
 2. Rendering requires the authoritative issuer signature configuration `KDJ_ISSUER_SIGNATURE_BASE64`. If absent, API returns 503 and a safe operator message; no unsigned official PDF is generated.
-3. The signature asset must be provided by the owner through a protected Vercel Production secret; never paste it in chat or commit it to Git.
+3. The owner-provided signature asset is stored through protected Vercel Production secret `KDJ_ISSUER_SIGNATURE_BASE64`; never paste the value into chat or commit it to Git.
 4. Worker configuration stays disabled until the signature, endpoint credentials, test recipient consent, UAT and release approval exist.
 5. Never deliver to a real customer during testing. Use an explicit consenting test number only after separate approval.
 6. Existing Pending Outbox rows are held; do not infer whether a prior send occurred without provider evidence.
@@ -69,10 +69,10 @@
 
 ## 5. Deployment and rollback
 
-**No Production deployment is authorized by this draft.**
+**No Production deployment is authorized by this draft. The signatory authorization has been confirmed; this does not replace a separate release approval.**
 
 Before a release:
-1. Owner supplies the official issuer signature asset and confirms issuer metadata.
+1. Owner has supplied the official issuer signature image and confirmed it is authorized for the issuer signatory name `Cyntia Nabila`. The cropped transparent PNG has been stored as Vercel Sensitive/secret `KDJ_ISSUER_SIGNATURE_BASE64` for Production only. No value is stored in Git.
 2. Complete Portal UAT for customer owner-scoping, Admin controls, PDF contents, checksum and download.
 3. Complete worker tests with a consenting non-customer test number and prove no duplicate/ambiguous sends.
 4. Confirm GitHub branch rules and production reviewer settings; disable/guard Vercel automatic Production promotion.
@@ -88,7 +88,7 @@ Rollback:
 
 ## 6. Acceptance criteria
 
-- [ ] Owner confirms official issuer signature and issuer details.
+- [x] Owner confirms the supplied signature is authorized for the immutable issuer signatory name `Cyntia Nabila` (confirmation received 12 Dec 2026).
 - [ ] Portal UAT passed using a designated test applicant.
 - [ ] No unauthorized document access; owner isolation verified.
 - [ ] PDF SHA-256 and private storage metadata verified.
