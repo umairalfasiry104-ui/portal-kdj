@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node scripts/test-prd-v1-finance-role-boundary.mjs && node scripts/test-admin-rbac.mjs && node scripts/test-superadmin-account-management.mjs && node scripts/test-registration-status-notification-outbox.mjs && npm run test:monthly-knowledge-contract && npm run test:upload-document-schema-contract && npm run test:major-choice && npm run test:qualification && npm run test:daily-report && npm run test:otp && npm run test:payment-account && npm run test:registration-payment-progress && npm run test:admin-daily-report-recovery && node scripts/test-departure-payments-contract.mjs && npm run test:departure-batches && npm run test:departure-h45-followup && npm run test:admin-password-contract && npm run test:financial-document-pdf && npm run test:system-incident-migration && npm run test:financial-documents-migration && npm run test:financial-document-route-contract && npm run test:followup-consent-prompt-migration && npm run test:prd-v1-h45-policy-migration && npm run test:admin-h45-permission-migration",
+    "test": "node scripts/test-prd-v1-finance-role-boundary.mjs && node scripts/test-admin-rbac.mjs && node scripts/test-superadmin-account-management.mjs && node scripts/test-registration-status-notification-outbox.mjs && npm run test:monthly-knowledge-contract && npm run test:upload-document-schema-contract && npm run test:major-choice && npm run test:qualification && npm run test:daily-report && npm run test:otp && npm run test:payment-account && npm run test:registration-payment-progress && npm run test:admin-daily-report-recovery && node scripts/test-departure-payments-contract.mjs && npm run test:departure-batches && npm run test:departure-h45-followup && npm run test:admin-password-contract && npm run test:financial-document-pdf && npm run test:system-incident-migration && npm run test:financial-documents-migration && npm run test:financial-document-route-contract && npm run test:followup-consent-prompt-migration && npm run test:prd-v1-h45-policy-migration && npm run test:admin-h45-permission-migration && npm run test:lead-retention-migration",
     "test:upload-document-schema-contract": "node scripts/test-upload-document-schema-contract.mjs",
     "test:major-choice": "node scripts/test-major-choice-contract.mjs",
     "test:qualification": "node scripts/test-lead-qualification-contract.mjs && node scripts/test-followup-idle-final-contract.mjs",
@@ -26,7 +26,8 @@
     "test:financial-document-route-contract": "node scripts/test-financial-document-route-contract.mjs",
     "test:followup-consent-prompt-migration": "node scripts/test-followup-consent-prompt-idle-migration.mjs",
     "test:prd-v1-h45-policy-migration": "node scripts/test-prd-v1-h45-policy-migration.mjs",
-    "test:admin-h45-permission-migration": "node scripts/test-admin-h45-permission-migration.mjs"
+    "test:admin-h45-permission-migration": "node scripts/test-admin-h45-permission-migration.mjs",
+    "test:lead-retention-migration": "node scripts/test-lead-retention-migration.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
