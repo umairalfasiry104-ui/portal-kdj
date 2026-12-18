@@ -1,8 +1,13 @@
 ﻿import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const migration=fs.readFileSync(new URL('../supabase/migrations/20261109133525_kdj_lead_qualification_fu_final_20261109.sql',import.meta.url),'utf8');
-const botFile = new URL('../../kdj-wa-bot/lib/system-ops.js', import.meta.url);
-const bot = fs.existsSync(botFile) ? fs.readFileSync(botFile, 'utf8') : null;
+const botRootCandidates = [
+  new URL('../../kdj-wa-bot-prd-v1.0/', import.meta.url),
+  new URL('../../kdj-wa-bot/', import.meta.url)
+];
+const botRoot = botRootCandidates.find((candidate) => fs.existsSync(new URL('lib/system-ops.js', candidate)));
+const botFile = botRoot ? new URL('lib/system-ops.js', botRoot) : null;
+const bot = botFile ? fs.readFileSync(botFile, 'utf8') : null;
 const api=fs.readFileSync(new URL('../app/api/admin/followups/route.js',import.meta.url),'utf8');
 assert.match(migration,/jobs_created',0/);
 assert.match(migration,/AWAITING_ADMIN_REVIEW/);
@@ -59,14 +64,14 @@ assert.ok(cloudMigration.includes("NOT IN ('draft', 'leads baru', 'lead baru')")
 assert.match(cloudMigration,/delivery_enabled = false/);
 assert.match(cloudMigration,/FOLLOWUP_CLOUD_WORKER_HEARTBEAT_STALE/);
 assert.match(cloudMigration,/DELIVERY_UNKNOWN/);
-const botWorkerFile=new URL('../../kdj-wa-bot/lib/followup-cloud-api.js',import.meta.url);
+const botWorkerFile = botRoot ? new URL('lib/followup-cloud-api.js', botRoot) : null;
 if (fs.existsSync(botWorkerFile)) {
   const worker=fs.readFileSync(botWorkerFile,'utf8');
   assert.match(worker,/graph\.facebook\.com/);
   assert.match(worker,/kdj_mark_followup_cloud_send_started/);
   assert.match(worker,/kdj_finish_followup_cloud_job/);
   assert.doesNotMatch(worker,/whatsapp-web\.js|client\.sendMessage/);
-  const handler=fs.readFileSync(new URL('../../kdj-wa-bot/lib/whatsapp/message-handler.js',import.meta.url),'utf8');
+  const handler=fs.readFileSync(new URL('lib/whatsapp/message-handler.js',botRoot),'utf8');
   assert.match(handler,/FOLLOWUP_CONSENT_PROMPT/);
   assert.match(handler,/consentedNow/);
 } else {

@@ -116,7 +116,7 @@ console.log('PASS: registration invoice and proof history have versioned databas
 console.log('PASS: overdue unpaid/revision invoices expire durably with an audited event; timely submitted proofs remain reviewable.');
 console.log('PASS: applicant final submit and academic uploads require verified PAID, with legacy compatibility preserved.');
 console.log('PASS: legacy Admin status updates cannot bypass the new payment ledger.');
-console.log('PASS: registration-fee proof review/reopen use explicit Super Admin + Admin Verifikator permissions; generic payment overrides remain Super Admin-only.');
+console.log('PASS: registration-fee proof review/reopen use explicit Super Admin + Admin Keuangan permissions; generic payment overrides remain Super Admin-only.');
 console.log('PASS: post-approval documents are owner-bound and Admin-only for upload.');
 console.log('PASS: the wizard order is Payment before academic-document upload.');
 console.log('PASS: Daily Report v2 uses immutable snapshots, separate delivery ledger, and UNKNOWN-safe retry semantics.');

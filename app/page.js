@@ -920,7 +920,6 @@ if (nextStep) {
                                         >
                                             <option value="University of Jordan">University of Jordan (Amman)</option>
                                             <option value="Yarmouk University">Yarmouk University (Irbid)</option>
-                                            <option value="Mutah University">Mu&apos;tah University (Karak)</option>
                                             <option value="WISE">WISE</option>
                                         </select>
                                     </div>

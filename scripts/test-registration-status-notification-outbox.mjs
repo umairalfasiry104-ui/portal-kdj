@@ -11,6 +11,7 @@ const migration = read('supabase/migrations/20261212025717_kdj_registration_stat
 const adminRoute = read('app/api/admin/pendaftar/route.js');
 const notificationRoute = read('app/api/admin/pendaftar/status-notifications/route.js');
 const notificationPanel = read('app/admin/components/RegistrationStatusNotificationsPanel.jsx');
+const roleBoundaryMigration = read('supabase/migrations/20261217222750_kdj_prd_v1_0_finance_role_boundary.sql');
 const adminPage = read('app/admin/page.js');
 const security = read('lib/security.js');
 
@@ -55,6 +56,8 @@ assert.match(finish, /claim_token = p_claim_token/);
 const retry = migration.match(/CREATE OR REPLACE FUNCTION public\.kdj_retry_registration_status_notification\([\s\S]*?\$function\$;/)?.[0] || '';
 assert.ok(retry, 'Manual retry RPC must exist.');
 assert.match(retry, /role IN \('Super Admin', 'Admin Verifikator'\)/);
+assert.ok(roleBoundaryMigration.includes("v_super_admin_predicate constant text := 'IN (''Super Admin'')'"));
+assert.match(roleBoundaryMigration, /v_retry_signature constant regprocedure/);
 assert.match(retry, /UNKNOWN_REQUIRES_CONFIRMATION/);
 assert.match(retry, /NOTIFICATION_SUPERSEDED/);
 assert.match(retry, /MANUAL_RETRY_LIMIT_REACHED/);
@@ -65,6 +68,8 @@ assert.match(adminRoute, /notification_enqueued/);
 
 assert.match(notificationRoute, /pendaftar\.notification\.read/);
 assert.match(notificationRoute, /pendaftar\.notification\.retry/);
+assert.match(notificationRoute, /canReadNotifications\(authCheck\.admin\?\.role\)/);
+assert.match(notificationRoute, /canRetryNotifications\(authCheck\.admin\?\.role\)/);
 assert.match(notificationRoute, /kdj_retry_registration_status_notification/);
 assert.match(notificationRoute, /confirm_unknown/);
 assert.match(notificationPanel, /UNKNOWN/);
@@ -74,11 +79,15 @@ assert.match(notificationPanel, /Saya sudah memeriksa chat WhatsApp penerima/);
 assert.match(adminPage, /RegistrationStatusNotificationsPanel/);
 
 const verifier = security.match(/'Admin Verifikator': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
-assert.match(verifier, /pendaftar\.notification\.read/);
-assert.match(verifier, /pendaftar\.notification\.retry/);
-assert.doesNotMatch(verifier, /pendaftar\.finance\.write|pendaftar\.status\.generic\.write/);
+const finance = security.match(/'Admin Keuangan': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
+assert.doesNotMatch(verifier, /pendaftar\.notification|pendaftar\.finance|payment_proof/);
+assert.doesNotMatch(finance, /pendaftar\.notification\.read|pendaftar\.notification\.retry/);
+const adminPermissions = security.match(/export const ADMIN_PERMISSIONS = Object\.freeze\(\[([\s\S]*?)\]\.map/)?.[1] || '';
+assert.match(adminPermissions, /pendaftar\.notification\.read/);
+assert.match(adminPermissions, /pendaftar\.notification\.retry/);
+assert.match(notificationPanel, /const canView = role === 'Super Admin';/);
 
 console.log('[PASS] Status notification Outbox is transactional with the Admin status update.');
 console.log('[PASS] Claim/lease/UNKNOWN/retry policy is durable and protected by service-role RPC ACLs.');
 console.log('[PASS] Manual retries are audited, reasoned, capped, and guarded for UNKNOWN/superseded events.');
-console.log('[PASS] Portal exposes status history and retry only to Super Admin / Admin Verifikator.');
+console.log('[PASS] Portal exposes status history and retry only to Super Admin.');

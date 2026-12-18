@@ -4,7 +4,7 @@
  */
 
 export function canAccessPendaftarTab(role) {
-    return ['Super Admin', 'Admin Verifikator', 'Admin Viewer'].includes(role);
+    return ['Super Admin', 'Admin Verifikator', 'Admin Keuangan', 'Admin Viewer'].includes(role);
 }
 
 export function canAccessJadwalTab(role) {
@@ -23,14 +23,14 @@ export function canAccessLeadQualificationTab(role) {
  * Peran yang boleh melihat modul cicilan paket keberangkatan.
  */
 export function canViewDeparturePayments(role) {
-    return ['Super Admin', 'Admin Verifikator', 'Admin Viewer'].includes(role);
+    return ['Super Admin', 'Admin Keuangan'].includes(role);
 }
 
 /**
  * Peran yang boleh memutuskan (approve/reject) cicilan keberangkatan.
  */
 export function canReviewDeparturePayments(role) {
-    return ['Super Admin', 'Admin Verifikator'].includes(role);
+    return ['Super Admin', 'Admin Keuangan'].includes(role);
 }
 
 export function getDefaultTabForRole(role) {

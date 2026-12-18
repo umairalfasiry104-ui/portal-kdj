@@ -109,7 +109,7 @@ export async function POST(req) {
                 NOTIFICATION_SUPERSEDED: 'Notifikasi ini sudah digantikan perubahan status terbaru.',
                 UNKNOWN_REQUIRES_CONFIRMATION: 'Konfirmasi bahwa pesan sebelumnya belum diterima wajib diberikan untuk status UNKNOWN.',
                 MANUAL_RETRY_LIMIT_REACHED: 'Batas percobaan ulang manual sudah tercapai.',
-                RETRY_ADMIN_REQUIRED: 'Hanya Super Admin atau Admin Verifikator aktif yang dapat mencoba ulang.',
+                RETRY_ADMIN_REQUIRED: 'Hanya Super Admin aktif yang dapat mencoba ulang.',
                 PENDAFTAR_NOT_FOUND: 'Data pendaftar tidak ditemukan.'
             };
             return NextResponse.json(

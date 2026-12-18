@@ -67,6 +67,8 @@ function toAdminPendaftarDto(item, { canReadVerification, canReadFinance, signed
 
   if (canReadFinance) {
     Object.assign(result, {
+      // Finance needs this non-sensitive state to scope package invoice eligibility.
+      status_pendaftaran: item.status_pendaftaran ?? null,
       status_pembayaran: item.status_pembayaran ?? 'Belum Bayar',
       nominal_tagihan: item.nominal_tagihan ?? null,
       bukti_bayar_url: signedBukti
@@ -186,7 +188,7 @@ export async function POST(req) {
       return forbidden('Peran Admin Anda tidak diizinkan mengubah catatan berkas.');
     }
     if (hasPaymentChange && !canWriteFinance) {
-      return forbidden('Verifikasi dan perubahan pembayaran hanya dapat dilakukan oleh Super Admin.');
+      return forbidden('Verifikasi dan perubahan pembayaran hanya dapat dilakukan oleh Admin Keuangan atau Super Admin.');
     }
 
     if (hasRegistrationChange) {

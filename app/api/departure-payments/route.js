@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
     createSignedStorageUrl,
     getSupabaseAdmin,
+    hasAdminPermission,
     getUserSession,
     requireAdminSession,
     STORAGE_BUCKET,
@@ -34,6 +35,12 @@ export async function GET(req) {
         let pendaftarId = null;
 
         if (adminAuth.authorized) {
+            if (!hasAdminPermission(adminAuth.admin?.role, 'pendaftar.finance.read')) {
+                return NextResponse.json(
+                    { success: false, message: 'Data pembayaran hanya dapat diakses oleh Admin Keuangan atau Super Admin.' },
+                    { status: 403 }
+                );
+            }
             const { searchParams } = new URL(req.url);
             pendaftarId = searchParams.get('pendaftar_id');
         } else {

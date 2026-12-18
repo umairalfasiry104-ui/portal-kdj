@@ -421,7 +421,7 @@ useEffect(() => {
 
     const isApprovedApplicant = String(u.status_pendaftaran || '').toLowerCase() === 'approved';
 
-    // Ambil data cicilan jika status Approved dan peran Super Admin / Admin Verifikator / Admin Viewer
+    // Ambil data cicilan jika status Approved dan peran Super Admin / Admin Keuangan
     if (isApprovedApplicant && canViewDeparturePayments(adminUser?.role)) {
       setDepartureReviewLoading(true);
       try {
@@ -457,7 +457,7 @@ useEffect(() => {
       }
     }
 
-    if (!['Super Admin', 'Admin Verifikator'].includes(adminUser?.role)) return;
+    if (!['Super Admin', 'Admin Keuangan'].includes(adminUser?.role)) return;
 
     setPaymentReviewLoading(true);
     try {
@@ -1146,7 +1146,7 @@ useEffect(() => {
                             )}
 
                             {/* PAYMENT REVIEW: NEW LEDGER + LEGACY COMPATIBILITY */}
-                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
+                            {['Super Admin', 'Admin Keuangan'].includes(adminUser?.role) && (
                                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                                     <label className="block text-xs font-extrabold text-[#06315b] uppercase">Verifikasi Pembayaran Pendaftaran</label>
 
@@ -1235,7 +1235,7 @@ useEffect(() => {
                                                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2">
                                                     <p className="text-xs font-bold text-amber-900">Buka Kembali / Perpanjang Tagihan</p>
                                                     <p className="text-[10px] text-amber-800">
-                                                        Admin Verifikator atau Super Admin menentukan deadline baru dalam WIB dan wajib mencatat alasan. Database akan menolak pembukaan tagihan yang masih aktif dan belum kedaluwarsa.
+                                                        Admin Keuangan atau Super Admin menentukan deadline baru dalam WIB dan wajib mencatat alasan. Database akan menolak pembukaan tagihan yang masih aktif dan belum kedaluwarsa.
                                                     </p>
                                                     <label className="block text-[10px] font-semibold text-slate-600">
                                                         Deadline baru (Asia/Jakarta / WIB)
@@ -1303,7 +1303,7 @@ useEffect(() => {
                                                     <option value="Ditolak">Ditolak</option>
                                                 </select>
                                             )}
-                                            {adminUser?.role === 'Admin Verifikator' && (
+                                            {adminUser?.role === 'Admin Keuangan' && (
                                                 <p className="text-[10px] text-slate-500">
                                                     Perubahan status pembayaran generik tetap khusus Super Admin. Untuk verifikasi, gunakan persetujuan atau penolakan bukti transfer di atas.
                                                 </p>

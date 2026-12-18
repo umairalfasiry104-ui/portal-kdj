@@ -8,6 +8,7 @@ const root = path.resolve(here, '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8').replace(/\r\n?/g, '\n');
 
 const migration = read('supabase', 'migrations', '20261114000000_kdj_departure_packages_and_installments.sql');
+const financeRoleMigration = read('supabase', 'migrations', '20261217222750_kdj_prd_v1_0_finance_role_boundary.sql');
 const departureRoute = read('app', 'api', 'departure-payments', 'route.js');
 const reviewRoute = read('app', 'api', 'admin', 'departure-payments', 'review', 'route.js');
 const progressRoute = read('app', 'api', 'student-progress', 'route.js');
@@ -28,7 +29,11 @@ assert.ok(migration.includes('PLATINUM_EKONOMI'));
 assert.ok(migration.includes('kdj_select_departure_package'));
 assert.ok(migration.includes('kdj_submit_departure_installment'));
 assert.ok(migration.includes('kdj_admin_review_departure_installment'));
-assert.ok(migration.includes("'Super Admin', 'Admin Verifikator'"));
+assert.ok(financeRoleMigration.includes("'Super Admin'"));
+assert.ok(financeRoleMigration.includes("'Admin Keuangan'"));
+assert.ok(financeRoleMigration.includes("'Admin Verifikator'"));
+assert.ok(financeRoleMigration.includes('kdj_admin_review_departure_installment'));
+assert.ok(financeRoleMigration.includes("IN (''Super Admin'', ''Admin Keuangan'')"));
 console.log('[PASS] Departure package migration schema, ledger & RPCs.');
 
 // 2. Validasi Endpoint Mahasiswa
@@ -38,8 +43,8 @@ assert.ok(departureRoute.includes("hasValidMagicBytes"));
 assert.ok(departureRoute.includes("MAX_FILE_SIZE = 5 * 1024 * 1024"));
 console.log('[PASS] Applicant departure payment & installment upload route.');
 
-// 3. Validasi Endpoint Admin Review (Dual Role: Super Admin & Admin Verifikator)
-assert.ok(reviewRoute.includes("['Super Admin', 'Admin Verifikator']"));
+// 3. Validasi Endpoint Admin Review (Dual Role: Super Admin & Admin Keuangan)
+assert.ok(reviewRoute.includes("['Super Admin', 'Admin Keuangan']"));
 assert.ok(reviewRoute.includes("kdj_admin_review_departure_installment"));
 assert.ok(reviewRoute.includes("callWaBotApi"));
 assert.ok(reviewRoute.includes("no_wa_orang_tua_wali"));
