@@ -24,6 +24,11 @@
 
 | EVD-BOT-008 | Bot full regression after PRD prompt updates | npm test; npm run check; npm run security:check; npm audit; git diff --check | isolated Bot candidate | PASS; passport Admin upload to Portal then Verifikator check; fee Rp2.000.000; changed prompts pending formal Owner approval; no hardcoded bank data; full dependency audit 0 vulnerabilities | 47e7dfe348d0f5fa16d105f527870c892883abe1 | 2026-12-18 | PASS local + GitHub PR CI #19 success |
 
+| EVD-PORTAL-007 | Vercel Production deployment | Vercel deployment lookup + post-deploy smoke via authenticated Vercel fetch | Vercel Production | READY; homepage 200; API health 200; unauthenticated Admin session/accounts 401 | deployment dpl_G5mHGpFFQKewxpTUpjW7UfWNFwxh; commit 1d5ea6d863963957d1560cf59375cd436ce59e9a; alias pendaftaran.kuliahdijordan.com | 2026-12-18 | PASS Portal deployment and smoke; partial PRD release only |
+| EVD-PORTAL-008 | Portal GitHub CI | GitHub Actions Portal CI run #29 | GitHub-hosted runner | SUCCESS; locked install, dependency audit, tests, lint and production build completed successfully | commit 1d5ea6d863963957d1560cf59375cd436ce59e9a; run 50345879795 | 2026-12-18 | PASS CI |
+| EVD-DB-002 | Supabase Production schema migrations | list_migrations + RPC/trigger/RLS/ACL verification | Supabase Production faoxkegwhpcuubtiserj | applied issuer signature v2, incident recurrence, FU consent prompt v3, Outbox superseded guard, H-45 exception policy and Finance H-45 role-ceiling migrations | versions 20261218170037, 20261218170048, 20261218170116, 20261218170133, 20261218170146, 20261218170718 | 2026-12-18 | PASS migration application/schema verification; no customer docs rendered/sent |
+| EVD-ADMIN-001 | Admin Keuangan account | inspect public.admins + audited lifecycle RPC attempt | Supabase Production | admin_keuangan remains absent; attempted lifecycle create call blocked by safety control before execution; no direct INSERT used | intended username admin_keuangan; role Admin Keuangan | 2026-12-18 | BLOCKED; create via authenticated Super Admin Accounts UI when authorised Super Admin session is available |
+
 ## Evidence rules
 
 - A local test does not establish Production behavior.
