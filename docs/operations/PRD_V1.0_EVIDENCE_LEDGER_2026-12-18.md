@@ -1,4 +1,4 @@
-# KDJ PRD v1.0 — Evidence Ledger (18 December 2026)
+# KDJ PRD v1.0 Ã¢â‚¬â€ Evidence Ledger (18 December 2026)
 
 - PRD baseline: `KDJ_PRD_v1.0_Final_2026-12-18.docx`
 - Environment baseline: Portal Production is Vercel; Bot Production is VPS; Supabase Production project `faoxkegwhpcuubtiserj`.
@@ -17,10 +17,12 @@
 | EVD-BOT-003 | Bot tests and dependency security | `npm test`; `npm run check`; `npm run security:check`; `npm audit` full | isolated Bot integration worktree | all PASS after prompt/lock changes; full audit 0 vulnerabilities; production audit 0; 208 registry signatures and 33 attestations verified | Bot candidate `47e7dfe348d0f5fa16d105f527870c892883abe1` | 2026-12-18 | PASS local; GitHub CI rerun has not yet reported a status |
 | EVD-BOT-004 | AI provider | provider adapter and fallback unit tests within `npm test` | isolated Bot worktree | default provider `disabled`; unapproved provider fails closed; AI-dependent turns hand over | Bot candidate `47e7dfe348d0f5fa16d105f527870c892883abe1` | 2026-12-18 | PASS local; provider selection still open |
 | EVD-BOT-005 | Incident reporting | WhatsApp incident reporter tests | isolated Bot worktree | DOWN/DEGRADED reporting, dedupe and recovery reset pass | Bot candidate `47e7dfe348d0f5fa16d105f527870c892883abe1` | 2026-12-18 | PASS local; not deployed; Production incident table previously empty |
-| EVD-BOT-006 | Prompt / passport alignment | `node scripts/verify-baseline.mjs`; `node scripts/test-prompt-identity-update.mjs` (included in `npm test`) | isolated Bot candidate | PASS; passport Admin upload to Portal then Verifikator check; fee Rp2.000.000 baseline; no hardcoded bank account; 4 changed prompts pending Owner approval | Bot commit `47e7dfe348d0f5fa16d105f527870c892883abe1`; prompt versions 3.1.7 / 3.1.5 / 3.1.4 / 3.1.8 | 2026-12-18 | PASS local; awaiting GitHub CI rerun |
-| EVD-BOT-007 | Bot CI | GitHub Actions `WhatsApp Bot CI`, PR #15; combined commit status queried after push | GitHub-hosted runner | first run failed at full `npm audit` due `semver` ReDoS; lockfile patched; new head `47e7dfe348d0f5fa16d105f527870c892883abe1` currently has no status check reported yet | failed run `50340726529`, job `155292267219`; fixed via `npm audit fix` | 2026-12-18 | Initial FAIL; source fix and all local tests/security PASS; awaiting CI trigger/result |
+| EVD-BOT-006 | Prompt / passport alignment | `node scripts/verify-baseline.mjs`; `node scripts/test-prompt-identity-update.mjs` (included in `npm test`) | isolated Bot candidate | PASS; passport Admin upload to Portal then Verifikator check; fee Rp2.000.000 baseline; no hardcoded bank account; 4 changed prompts pending Owner approval | Bot commit `47e7dfe348d0f5fa16d105f527870c892883abe1`; prompt versions 3.1.7 / 3.1.5 / 3.1.4 / 3.1.8 | 2026-12-18 | PASS local + GitHub CI #19 success |
+| EVD-BOT-007 | Bot CI | GitHub Actions `WhatsApp Bot CI`, PR #15 run #19 | GitHub-hosted runner | SUCCESS; dependency security audit passed; regression tests and syntax validation executed successfully | candidate `47e7dfe348d0f5fa16d105f527870c892883abe1`; run `50342774014` | 2026-12-18 | PASS CI after semver lockfile fix |
 | EVD-FU-001 | Follow-up delivery | inspect `kdj_followup_delivery_gate` | Supabase Production | `delivery_enabled=false`, compliance `BLOCKED`, no approved channel/phone number ID | Production read-only query | 2026-12-18 | Correct fail-safe state; do not enable |
 | EVD-DB-001 | Incident observability | query `kdj_system_incidents` while WhatsApp heartbeat DOWN | Supabase Production | no incident rows at audit time | Production read-only query | 2026-12-18 | GAP; new reporter code not deployed |
+
+| EVD-BOT-008 | Bot full regression after PRD prompt updates | npm test; npm run check; npm run security:check; npm audit; git diff --check | isolated Bot candidate | PASS; passport Admin upload to Portal then Verifikator check; fee Rp2.000.000; changed prompts pending formal Owner approval; no hardcoded bank data; full dependency audit 0 vulnerabilities | 47e7dfe348d0f5fa16d105f527870c892883abe1 | 2026-12-18 | PASS local + GitHub PR CI #19 success |
 
 ## Evidence rules
 
