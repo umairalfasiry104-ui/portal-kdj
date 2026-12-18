@@ -42,7 +42,7 @@ const financeDtoBlock = adminPendaftarRoute.match(/if \(canReadFinance\) \{([\s\
 assert.match(financeDtoBlock, /status_pendaftaran: item\.status_pendaftaran/);
 assert.doesNotMatch(financeDtoBlock, /dokumen_pendaftar|no_paspor|alamat_lengkap|no_wa_orang_tua_wali/);
 assert.match(departureReviewRoute, /hasAdminPermission\(auth\.admin, 'pendaftar\.finance\.write'\)/);
-assert.match(departureFollowupRoute, /hasAdminPermission\(auth\.admin, 'pendaftar\.finance\.read'\)/);
+assert.match(departureFollowupRoute, /authorizeFinance\(req, 'pendaftar\.finance\.read'\)/);
 assert.match(statusPanel, /const canView = role === 'Super Admin';/);
 
 const allowedCampuses = security.match(/export const ALLOWED_KAMPUS = \[([\s\S]*?)\];/)?.[1] || '';

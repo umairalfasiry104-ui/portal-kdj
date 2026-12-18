@@ -52,8 +52,16 @@ function getDaysLabel(days) {
     return `H-${value}`;
 }
 
-export default function AdminDepartureFollowupPanel() {
+export default function AdminDepartureFollowupPanel({ adminUser }) {
     const [orders, setOrders] = useState([]);
+    const [exceptionDraftOrderId, setExceptionDraftOrderId] = useState('');
+    const [exceptionDueDate, setExceptionDueDate] = useState('');
+    const [exceptionSchedule, setExceptionSchedule] = useState('');
+    const [exceptionReason, setExceptionReason] = useState('');
+    const [exceptionBusy, setExceptionBusy] = useState(false);
+    const [exceptionError, setExceptionError] = useState('');
+    const [exceptionMessage, setExceptionMessage] = useState('');
+    const canApproveH45Exception = adminUser?.role === 'Super Admin' || adminUser?.permissions?.includes('pendaftar.finance.h45_exception.approve') === true;
     const [summary, setSummary] = useState(null);
     const [filter, setFilter] = useState('ALL');
     const [search, setSearch] = useState('');
@@ -112,6 +120,39 @@ export default function AdminDepartureFollowupPanel() {
         };
     }, []);
 
+    const submitH45Exception = async (action, orderId, reasonOverride = null) => {
+        setExceptionBusy(true);
+        setExceptionError('');
+        setExceptionMessage('');
+        try {
+            const response = await fetch('/api/admin/departure-followups', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action,
+                    order_id: orderId,
+                    new_due_date: action === 'APPROVE' ? exceptionDueDate : undefined,
+                    special_schedule: action === 'APPROVE' ? exceptionSchedule : undefined,
+                    reason: reasonOverride ?? exceptionReason
+                })
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || !result?.success) {
+                throw new Error(result?.message || 'Pengecualian H-45 gagal disimpan.');
+            }
+            setExceptionDraftOrderId('');
+            setExceptionDueDate('');
+            setExceptionSchedule('');
+            setExceptionReason('');
+            setExceptionMessage(action === 'APPROVE' ? 'Pengecualian H-45 berhasil disetujui dan dicatat.' : 'Pengecualian H-45 berhasil dicabut dan dicatat.');
+            await refresh();
+        } catch (err) {
+            setExceptionError(err.message || 'Pengecualian H-45 gagal disimpan.');
+        } finally {
+            setExceptionBusy(false);
+        }
+    };
+
     const filteredOrders = useMemo(() => {
         const query = search.trim().toLowerCase();
         return orders.filter((order) => {
@@ -151,9 +192,9 @@ export default function AdminDepartureFollowupPanel() {
                 </div>
 
                 <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
-                    <b>Aturan H-45:</b> hanya memulai pengingat dan monitoring, bukan batas akhir pembayaran.
-                    Customer tetap boleh membayar sebagian setelah H-45, termasuk H-30 dan H-7, sampai lunas.
-                    H-30 adalah target operasional umum, bukan hard deadline. Jangan menolak atau menahan pembayaran karena melewati H-45.
+                    <b>Aturan H-45:</b> seluruh saldo paket harus lunas paling lambat H-45 dari tanggal final keberangkatan.
+                    Setelah H-45, bukti cicilan harus sebesar seluruh sisa saldo, kecuali Admin Keuangan atau Super Admin telah menyetujui jadwal khusus yang tercatat.
+                    Persetujuan pengecualian memiliki tanggal pelunasan baru dan alasan yang diaudit.
                 </div>
 
                 {error && (
@@ -164,6 +205,8 @@ export default function AdminDepartureFollowupPanel() {
                             : ''}
                     </div>
                 )}
+                {exceptionError && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">{exceptionError}</p>}
+                {exceptionMessage && <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">{exceptionMessage}</p>}
 
                 <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                     {[
@@ -286,9 +329,57 @@ export default function AdminDepartureFollowupPanel() {
 
                                     {!order.h45_followup_determinable && (
                                         <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-2.5 text-[11px] text-blue-800">
-                                            Tanggal trigger belum dapat dihitung. Tetapkan gelombang dan konfirmasi tanggal final.
-                                            Pembayaran customer tetap dapat dilakukan seperti biasa.
+                                            Tanggal keberangkatan final belum dikonfirmasi. H-45 belum dapat dihitung; pembayaran tetap mengikuti tanggal final setelah dikonfirmasi.
                                         </p>
+                                    )}
+
+                                    {order.h45_exception && (
+                                        <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[11px] text-emerald-900">
+                                            <p className="font-bold">Pengecualian H-45 disetujui</p>
+                                            <p className="mt-1">Tenggat khusus: <b>{formatDate(order.h45_exception.approved_due_date)}</b> · Disetujui: {order.h45_exception.approved_role}</p>
+                                            <p className="mt-1">Jadwal: {order.h45_exception.special_schedule}</p>
+                                            <p className="mt-1">Alasan: {order.h45_exception.reason}</p>
+                                            {canApproveH45Exception && (
+                                                <button
+                                                    type="button"
+                                                    disabled={exceptionBusy}
+                                                    onClick={() => {
+                                                        void submitH45Exception('REVOKE', order.order_id, 'Pencabutan pengecualian berdasarkan peninjauan Admin.');
+                                                    }}
+                                                    className="mt-2 rounded-lg border border-red-300 bg-white px-3 py-2 font-bold text-red-700 disabled:opacity-50"
+                                                >
+                                                    Cabut Pengecualian
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {canApproveH45Exception && order.h45_followup_determinable && Number(order.remaining_amount_idr) > 0 && !order.h45_exception && (
+                                        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                                            <p className="text-xs font-bold text-amber-950">Persetujuan pengecualian H-45</p>
+                                            {exceptionDraftOrderId === order.order_id ? (
+                                                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                                                    <label className="text-[11px] font-semibold text-slate-700">
+                                                        Tanggal pelunasan khusus
+                                                        <input type="date" value={exceptionDueDate} onChange={(event) => setExceptionDueDate(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs" />
+                                                    </label>
+                                                    <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">
+                                                        Jadwal khusus / kesepakatan pembayaran
+                                                        <textarea rows={2} maxLength={1000} value={exceptionSchedule} onChange={(event) => setExceptionSchedule(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs" placeholder="Contoh: pembayaran bertahap sesuai tanggal yang disepakati Admin dan pendaftar." />
+                                                    </label>
+                                                    <label className="text-[11px] font-semibold text-slate-700 sm:col-span-2">
+                                                        Alasan persetujuan
+                                                        <textarea rows={2} minLength={5} maxLength={1000} value={exceptionReason} onChange={(event) => setExceptionReason(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs" placeholder="Catat alasan dan dasar pertimbangan persetujuan." />
+                                                    </label>
+                                                    <div className="flex flex-wrap gap-2 sm:col-span-2">
+                                                        <button type="button" disabled={exceptionBusy || exceptionReason.trim().length < 5 || exceptionSchedule.trim().length < 5 || !exceptionDueDate} onClick={() => void submitH45Exception('APPROVE', order.order_id)} className="rounded-lg bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50">{exceptionBusy ? 'Menyimpan…' : 'Setujui Jadwal Khusus'}</button>
+                                                        <button type="button" disabled={exceptionBusy} onClick={() => { setExceptionDraftOrderId(''); setExceptionError(''); }} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-[11px] font-bold text-slate-700">Batal</button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <button type="button" onClick={() => { setExceptionDraftOrderId(order.order_id); setExceptionDueDate(''); setExceptionSchedule(''); setExceptionReason(''); setExceptionError(''); }} className="mt-2 rounded-lg border border-amber-400 bg-white px-3 py-2 text-[11px] font-bold text-amber-950">Buat pengecualian untuk order ini</button>
+                                            )}
+                                        </div>
                                     )}
                                 </article>
                             );

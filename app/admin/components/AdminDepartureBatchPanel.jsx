@@ -280,7 +280,7 @@ export default function AdminDepartureBatchPanel() {
                     </button>
                 </div>
                 <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
-                    Tanggal estimasi hanya referensi dan tidak mengaktifkan H-45. Trigger follow-up dihitung dari tanggal final yang dikonfirmasi. H-45 tidak membatasi cicilan atau mewajibkan pelunasan penuh.
+                    Tanggal estimasi hanya referensi. Tenggat pelunasan H-45 hanya dihitung dari tanggal final yang dikonfirmasi. Setelah H-45 seluruh saldo harus lunas, kecuali ada pengecualian yang disetujui Admin Keuangan atau Super Admin.
                 </div>
                 {error && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">{error}</p>}
                 {message && <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">{message}</p>}

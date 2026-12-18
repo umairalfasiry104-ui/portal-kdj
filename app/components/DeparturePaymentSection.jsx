@@ -9,6 +9,7 @@ function formatRupiah(num) {
 export default function DeparturePaymentSection({ onPaymentSuccess }) {
     const [packages, setPackages] = useState([]);
     const [order, setOrder] = useState(null);
+    const [paymentPolicy, setPaymentPolicy] = useState(null);
     const [installments, setInstallments] = useState([]);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
@@ -29,6 +30,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
             if (data?.success) {
                 setPackages(data.packages || []);
                 setOrder(data.order || null);
+                setPaymentPolicy(data.payment_policy || null);
                 setInstallments(data.installments || []);
                 if (data.order?.package_id) {
                     setSelectedPkgId(data.order.package_id);
@@ -59,6 +61,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                 }
                 setPackages(data.packages || []);
                 setOrder(data.order || null);
+                setPaymentPolicy(data.payment_policy || null);
                 setInstallments(data.installments || []);
                 if (data.order?.package_id) {
                     setSelectedPkgId(data.order.package_id);
@@ -99,7 +102,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
             }
             throw new Error(data?.message || 'Gagal memilih paket.');
             }
-            setOrder(data.order);
+            await loadData();
             setSelectedPkgId(data.order.package_id);
             setSuccessMsg(`Berhasil memilih ${data.order.package_name}. Silakan lakukan transfer pembayaran.`);
         } catch (err) {
@@ -111,7 +114,8 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
 
     const handleSubmitInstallment = async (e) => {
         e.preventDefault();
-        const amount = Number(installmentAmount);
+        const fullBalanceRequired = paymentPolicy?.full_balance_required === true;
+        const amount = fullBalanceRequired ? Number(order?.remaining_amount_idr) : Number(installmentAmount);
         if (!amount || amount <= 0) {
             setError('Masukkan nominal pembayaran transfer yang valid.');
             return;
@@ -161,6 +165,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
 
     const hasPendingReview = installments.some((i) => i.status === 'PENDING_VERIFICATION');
     const isFullyPaid = order?.payment_status === 'PAID';
+    const fullBalanceRequired = paymentPolicy?.full_balance_required === true;
 
     return (
         <section className="mb-8 rounded-2xl border-2 border-amber-400 bg-gradient-to-b from-amber-50/40 to-white p-5 sm:p-6 shadow-sm space-y-6">
@@ -178,7 +183,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                     )}
                 </div>
                 <p className="mt-1 text-xs text-slate-600">
-                    Pilih paket keberangkatan resmi ke Yordania. Anda dapat membayar sekaligus atau mencicil bertahap dengan nominal bebas hingga lunas. H-45 menjadi titik pengingat dan pemantauan pelunasan, bukan batas akhir pembayaran; cicilan tetap dapat dilakukan setelah H-45.
+                    Pilih paket keberangkatan resmi ke Yordania. Sebelum H-45, pembayaran dapat dicicil dengan nominal fleksibel. Pada atau setelah H-45, seluruh sisa saldo wajib dilunasi kecuali ada pengecualian yang disetujui Admin Keuangan atau Super Admin.
                 </p>
             </div>
 
@@ -266,7 +271,13 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                             <p className="text-[11px] font-bold text-amber-900 uppercase">Sisa Pelunasan</p>
                             <p className="text-lg font-black text-amber-700 mt-0.5">{formatRupiah(order.remaining_amount_idr)}</p>
                             <p className="text-[10px] text-amber-800 mt-1 font-semibold">
-                                H-45 adalah awal pengingat/follow-up pelunasan. Pembayaran tetap dapat dicicil seperti biasa setelah H-45 sampai seluruh tagihan lunas.
+                                {fullBalanceRequired
+                                    ? 'Tenggat pelunasan normal H-45 sudah tercapai. Pembayaran berikutnya wajib melunasi seluruh sisa saldo.'
+                                    : paymentPolicy?.exception_active
+                                        ? `Pengecualian disetujui sampai ${paymentPolicy.exception_due_date}. Jadwal: ${paymentPolicy.exception_special_schedule}. Pelunasan penuh wajib pada tanggal tersebut.`
+                                        : paymentPolicy?.h45_deadline
+                                            ? `Pelunasan normal paling lambat ${paymentPolicy.h45_deadline}. Cicilan fleksibel tersedia sebelum tanggal tersebut.`
+                                            : 'Tanggal keberangkatan final belum dikonfirmasi. Tenggat H-45 belum dapat dihitung.'}
                             </p>
                         </div>
                         <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-700 space-y-1">
@@ -282,7 +293,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
             {order && !isFullyPaid && (
                 <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
                     <h3 className="text-xs font-black text-[#06315b] uppercase">
-                        2. Bayar Cicilan / Pelunasan Baru
+                        2. {fullBalanceRequired ? 'Pelunasan Seluruh Sisa Saldo' : 'Bayar Cicilan / Pelunasan Baru'}
                     </h3>
 
                     {hasPendingReview ? (
@@ -298,9 +309,10 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                                     </label>
                                     <input
                                         type="number"
-                                        min={10000}
+                                        min={fullBalanceRequired ? order.remaining_amount_idr : 1}
                                         max={order.remaining_amount_idr}
-                                        value={installmentAmount}
+                                        value={fullBalanceRequired ? String(order.remaining_amount_idr) : installmentAmount}
+                                        readOnly={fullBalanceRequired}
                                         onChange={(e) => setInstallmentAmount(e.target.value)}
                                         placeholder={`Contoh: ${order.remaining_amount_idr >= 10000000 ? '10000000' : order.remaining_amount_idr}`}
                                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono font-bold"
@@ -314,7 +326,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                                         >
                                             Bayar Lunas Sekaligus ({formatRupiah(order.remaining_amount_idr)})
                                         </button>
-                                        {order.remaining_amount_idr > 5000000 && (
+                                        {!fullBalanceRequired && order.remaining_amount_idr > 5000000 && (
                                             <button
                                                 type="button"
                                                 onClick={() => setInstallmentAmount('5000000')}
@@ -323,7 +335,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                                                 Rp 5 Juta
                                             </button>
                                         )}
-                                        {order.remaining_amount_idr > 10000000 && (
+                                        {!fullBalanceRequired && order.remaining_amount_idr > 10000000 && (
                                             <button
                                                 type="button"
                                                 onClick={() => setInstallmentAmount('10000000')}

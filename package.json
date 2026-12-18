@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node scripts/test-prd-v1-finance-role-boundary.mjs && node scripts/test-admin-rbac.mjs && node scripts/test-superadmin-account-management.mjs && node scripts/test-registration-status-notification-outbox.mjs && npm run test:monthly-knowledge-contract && npm run test:upload-document-schema-contract && npm run test:major-choice && npm run test:qualification && npm run test:daily-report && npm run test:otp && npm run test:payment-account && npm run test:registration-payment-progress && npm run test:admin-daily-report-recovery && node scripts/test-departure-payments-contract.mjs && npm run test:departure-batches && npm run test:departure-h45-followup && npm run test:admin-password-contract",
+    "test": "node scripts/test-prd-v1-finance-role-boundary.mjs && node scripts/test-admin-rbac.mjs && node scripts/test-superadmin-account-management.mjs && node scripts/test-registration-status-notification-outbox.mjs && npm run test:monthly-knowledge-contract && npm run test:upload-document-schema-contract && npm run test:major-choice && npm run test:qualification && npm run test:daily-report && npm run test:otp && npm run test:payment-account && npm run test:registration-payment-progress && npm run test:admin-daily-report-recovery && node scripts/test-departure-payments-contract.mjs && npm run test:departure-batches && npm run test:departure-h45-followup && npm run test:admin-password-contract && npm run test:financial-document-pdf && npm run test:system-incident-migration && npm run test:financial-documents-migration && npm run test:financial-document-route-contract && npm run test:followup-consent-prompt-migration && npm run test:prd-v1-h45-policy-migration",
     "test:upload-document-schema-contract": "node scripts/test-upload-document-schema-contract.mjs",
     "test:major-choice": "node scripts/test-major-choice-contract.mjs",
     "test:qualification": "node scripts/test-lead-qualification-contract.mjs && node scripts/test-followup-idle-final-contract.mjs",
@@ -19,21 +19,29 @@
     "test:departure-batches": "node scripts/test-departure-batches-contract.mjs",
     "test:departure-h45-followup": "node scripts/test-departure-h45-followup-contract.mjs",
     "test:admin-password-contract": "node scripts/test-admin-password-contract.mjs",
-    "test:monthly-knowledge-contract": "node scripts/test-monthly-knowledge-contract.mjs"
+    "test:monthly-knowledge-contract": "node scripts/test-monthly-knowledge-contract.mjs",
+    "test:financial-document-pdf": "node scripts/test-financial-document-pdf.mjs",
+    "test:system-incident-migration": "node scripts/test-system-incident-migration.mjs",
+    "test:financial-documents-migration": "node scripts/test-financial-documents-migration.mjs",
+    "test:financial-document-route-contract": "node scripts/test-financial-document-route-contract.mjs",
+    "test:followup-consent-prompt-migration": "node scripts/test-followup-consent-prompt-idle-migration.mjs",
+    "test:prd-v1-h45-policy-migration": "node scripts/test-prd-v1-h45-policy-migration.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
     "dotenv": "^18.0.10",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "pdfkit": "0.20.2"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/turbopack": "^4",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "tailwindcss": "^4"
+    "tailwindcss": "^4",
+    "@electric-sql/pglite": "0.5.16"
   },
   "engines": {
     "node": "24.x"
