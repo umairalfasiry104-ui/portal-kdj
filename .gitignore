@@ -47,3 +47,9 @@ _local_backups/
 *-main.txt
 test-output-*.txt
 dependency-tree.txt
+
+# encrypted/offsite backup artifacts (never commit customer exports)
+/backup-output/
+*.kdjenc
+*.tar.gz
+*.tar\n
