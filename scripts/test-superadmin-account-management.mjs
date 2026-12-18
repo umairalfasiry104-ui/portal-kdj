@@ -110,5 +110,3 @@ console.log('[PASS] Effective permissions are per-account, default-deny, and con
 console.log('[PASS] Finance, Verifikator, Konsultan, and Viewer remain separated by existing data-domain boundaries.');
 console.log('[PASS] Account lifecycle revokes sessions, preserves audit history, and protects the last active Super Admin.');
 console.log('[PASS] Admin dashboard exposes account/permission controls while role changes and overrides remain server-enforced.');
-
-\n

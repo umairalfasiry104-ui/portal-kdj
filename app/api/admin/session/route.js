@@ -20,5 +20,3 @@ export async function GET(req) {
     }
   }, { headers: { 'Cache-Control': 'no-store' } });
 }
-
-\n
