@@ -8,6 +8,7 @@ import AdminFollowupsPanel from './components/AdminFollowupsPanel';
 import AdminLeadQualificationPanel from './components/AdminLeadQualificationPanel';
 import AdminDailyReportPanel from './components/AdminDailyReportPanel';
 import AdminDepartureReviewPanel from './components/AdminDepartureReviewPanel';
+import AdminFinancialDocumentsPanel from './components/AdminFinancialDocumentsPanel';
 import AdminDepartureFollowupPanel from './components/AdminDepartureFollowupPanel';
 import AdminDepartureBatchPanel from './components/AdminDepartureBatchPanel';
 import RegistrationStatusNotificationsPanel from './components/RegistrationStatusNotificationsPanel';
@@ -80,6 +81,8 @@ export default function AdminDashboard() {
     // State Verifikasi Cicilan Paket Keberangkatan
     const [departureReviewInfo, setDepartureReviewInfo] = useState(null);
     const [departureReviewLoading, setDepartureReviewLoading] = useState(false);
+    const [financialDocumentInfo, setFinancialDocumentInfo] = useState([]);
+    const [financialDocumentLoading, setFinancialDocumentLoading] = useState(false);
     const [departureReviewReason, setDepartureReviewReason] = useState('');
     const [reviewingInstallmentId, setReviewingInstallmentId] = useState(null);
     const [catatanAdmin, setCatatanAdmin] = useState('');
@@ -435,6 +438,22 @@ useEffect(() => {
     setDepartureReviewInfo(null);
     setDepartureReviewReason('');
     setReviewingInstallmentId(null);
+    setFinancialDocumentInfo([]);
+    if (adminUser?.role === 'Super Admin') {
+      setFinancialDocumentLoading(true);
+      try {
+        const response = await fetch('/api/financial-documents?pendaftar_id=' + encodeURIComponent(u.id), { cache: 'no-store' });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || result?.success !== true) throw new Error(result?.message || 'Gagal memuat invoice dan kwitansi.');
+        setFinancialDocumentInfo(Array.isArray(result.documents) ? result.documents : []);
+      } catch (documentError) {
+        console.error('Gagal memuat invoice dan kwitansi:', documentError);
+        setFinancialDocumentInfo([]);
+      } finally {
+        setFinancialDocumentLoading(false);
+      }
+    }
+
 
     const isApprovedApplicant = String(u.status_pendaftaran || '').toLowerCase() === 'approved';
 
@@ -644,6 +663,15 @@ useEffect(() => {
         setDepartureReviewInfo(depData);
       }
       if (adminUser?.role === 'Super Admin') {
+        try {
+          const documentsResponse = await fetch('/api/financial-documents?pendaftar_id=' + encodeURIComponent(selectedUser.id), { cache: 'no-store' });
+          const documentsResult = await documentsResponse.json().catch(() => null);
+          if (documentsResponse.ok && documentsResult?.success === true) {
+            setFinancialDocumentInfo(Array.isArray(documentsResult.documents) ? documentsResult.documents : []);
+          }
+        } catch (documentError) {
+          console.error('Gagal memperbarui daftar invoice dan kwitansi:', documentError);
+        }
         await reloadStudentProgress(selectedUser.id);
       }
     } catch (err) {
@@ -1498,6 +1526,10 @@ useEffect(() => {
                                 onReview={handleReviewDepartureInstallment}
                             />
 
+                            {adminUser?.role === 'Super Admin' && (
+                                <AdminFinancialDocumentsPanel key={selectedUser.id} pendaftarId={selectedUser.id} documents={financialDocumentInfo} loading={financialDocumentLoading} />
+                            )}
+
                             {/* PEMERIKSAAN DOKUMEN PERSYARATAN */}
                             {adminHasPermission(adminUser, 'dokumen.academic.review') && (
                             <div className="space-y-2.5">
@@ -1982,7 +2014,7 @@ useEffect(() => {
             {activeTab === 'followups' && adminUser.role === 'Super Admin' && <AdminFollowupsPanel />}
             {activeTab === 'lead-qualification' && canAccessLeadQualificationTab(adminUser) && <AdminLeadQualificationPanel isReadOnly={!adminHasPermission(adminUser, 'lead.qualification.manage')} />}
             {activeTab === 'daily-report' && (adminUser.role === 'Super Admin' || adminUser.permissions?.includes('reports.daily.read')) && <AdminDailyReportPanel isSuperAdmin={adminUser.role === 'Super Admin'} />}
-            {activeTab === 'departure-followups' && canViewDeparturePayments(adminUser) && <AdminDepartureFollowupPanel />}
+            {activeTab === 'departure-followups' && canViewDeparturePayments(adminUser) && <AdminDepartureFollowupPanel adminUser={adminUser} />}
             {activeTab === 'departure-batches' && adminUser.role === 'Super Admin' && <AdminDepartureBatchPanel />}
 
             {/* TAB MANAJEMEN ADMIN */}

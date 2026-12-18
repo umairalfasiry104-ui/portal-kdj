@@ -7,7 +7,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 
-const migration = read('supabase/migrations/20261212025717_kdj_registration_status_notification_outbox.sql');
+const migration = read('supabase/migrations/20261212032103_kdj_registration_status_notification_outbox_20261212.sql');
 const adminRoute = read('app/api/admin/pendaftar/route.js');
 const notificationRoute = read('app/api/admin/pendaftar/status-notifications/route.js');
 const notificationPanel = read('app/admin/components/RegistrationStatusNotificationsPanel.jsx');

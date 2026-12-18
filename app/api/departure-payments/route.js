@@ -78,7 +78,22 @@ export async function GET(req) {
         if (orderErr) throw orderErr;
 
         let installments = [];
+        let paymentPolicy = null;
         if (order) {
+            const { data: policyData, error: policyError } = await supabase.rpc(
+                'kdj_get_departure_payment_policy',
+                { p_order_id: order.id }
+            );
+
+            if (policyError || policyData?.success !== true) {
+                console.error('[-] Departure payment policy could not be loaded:', policyError?.code);
+                return NextResponse.json(
+                    { success: false, code: 'DEPARTURE_PAYMENT_POLICY_UNAVAILABLE', message: 'Aturan tenggat pembayaran belum dapat diverifikasi. Silakan coba kembali atau hubungi Admin.' },
+                    { status: 503 }
+                );
+            }
+            paymentPolicy = policyData;
+
             const { data: instData, error: instErr } = await supabase
                 .from('kdj_departure_installments')
                 .select('*')
@@ -104,6 +119,7 @@ export async function GET(req) {
             success: true,
             packages: packages || [],
             order: order || null,
+            payment_policy: paymentPolicy,
             installments
         });
     } catch (error) {
@@ -212,7 +228,14 @@ export async function POST(req) {
                 await supabase.storage.from(STORAGE_BUCKET).remove([uploadedObjectPath]).catch(() => {});
                 uploadedObjectPath = null;
                 if (error) {
-                    return NextResponse.json({ success: false, message: error.message }, { status: 409 });
+                    const isH45Gate = error.message?.includes('H45_FULL_BALANCE_REQUIRED');
+                    return NextResponse.json({
+                        success: false,
+                        code: isH45Gate ? 'H45_FULL_BALANCE_REQUIRED' : error.code,
+                        message: isH45Gate
+                            ? 'Pembayaran setelah H-45 wajib melunasi seluruh sisa tagihan kecuali pengecualian H-45 telah disetujui Admin Keuangan atau Super Admin.'
+                            : error.message
+                    }, { status: 409 });
                 }
                 return NextResponse.json({ success: false, message: 'Gagal mencatat cicilan.' }, { status: 409 });
             }
