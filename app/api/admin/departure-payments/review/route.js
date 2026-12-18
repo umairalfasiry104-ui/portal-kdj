@@ -10,10 +10,10 @@ export async function POST(req) {
     const auth = await requireAdminSession(req);
     if (!auth.authorized) return auth.response;
 
-    const allowedRoles = ['Super Admin', 'Admin Verifikator'];
+    const allowedRoles = ['Super Admin', 'Admin Keuangan'];
     if (!allowedRoles.includes(auth.admin.role)) {
         return NextResponse.json(
-            { success: false, message: 'Hanya Super Admin dan Admin Verifikator yang berhak memverifikasi cicilan.' },
+            { success: false, message: 'Hanya Super Admin dan Admin Keuangan yang berhak memverifikasi cicilan.' },
             { status: 403 }
         );
     }

@@ -21,7 +21,7 @@ export default function RegistrationStatusNotificationsPanel({ pendaftarId, role
   const [retrying, setRetrying] = useState(false);
   const [notice, setNotice] = useState('');
 
-  const canView = ['Super Admin', 'Admin Verifikator'].includes(role);
+  const canView = role === 'Super Admin';
 
   const loadNotifications = useCallback(async () => {
     if (!pendaftarId || !canView) return;

@@ -365,7 +365,7 @@ export default function AdminDepartureReviewPanel({
 
                         {!canReview && (
                             <p className="text-[10px] text-slate-500">
-                                Akun Anda hanya memiliki akses melihat. Keputusan pembayaran dilakukan oleh Super Admin atau Admin Verifikator.
+                                Akun Anda hanya memiliki akses melihat. Keputusan pembayaran dilakukan oleh Super Admin atau Admin Keuangan.
                             </p>
                         )}
                     </>
