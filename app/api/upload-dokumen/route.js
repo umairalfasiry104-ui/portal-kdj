@@ -349,7 +349,7 @@ export async function GET(req) {
     } else {
       const adminCheck = await requireAdminSession(req);
       if (!adminCheck.authorized) return adminCheck.response;
-      adminRole = adminCheck.admin.role;
+      adminRole = adminCheck.admin;
       const canReadAcademic = hasAdminPermission(adminRole, 'dokumen.academic.read');
       const canReadPayment = hasAdminPermission(adminRole, 'dokumen.payment_proof.read');
       if (!canReadAcademic && !canReadPayment) {

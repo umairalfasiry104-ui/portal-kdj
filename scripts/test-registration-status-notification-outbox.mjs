@@ -68,8 +68,8 @@ assert.match(adminRoute, /notification_enqueued/);
 
 assert.match(notificationRoute, /pendaftar\.notification\.read/);
 assert.match(notificationRoute, /pendaftar\.notification\.retry/);
-assert.match(notificationRoute, /canReadNotifications\(authCheck\.admin\?\.role\)/);
-assert.match(notificationRoute, /canRetryNotifications\(authCheck\.admin\?\.role\)/);
+assert.match(notificationRoute, /canReadNotifications\(authCheck\.admin\)/);
+assert.match(notificationRoute, /canRetryNotifications\(authCheck\.admin\)/);
 assert.match(notificationRoute, /kdj_retry_registration_status_notification/);
 assert.match(notificationRoute, /confirm_unknown/);
 assert.match(notificationPanel, /UNKNOWN/);

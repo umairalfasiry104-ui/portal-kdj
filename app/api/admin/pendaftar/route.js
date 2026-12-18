@@ -83,9 +83,10 @@ export async function GET(req) {
     const authCheck = await requireAdminSession(req);
     if (!authCheck.authorized) return authCheck.response;
 
+    const admin = authCheck.admin;
     const role = authCheck.admin.role;
-    const canReadVerification = hasAdminPermission(role, 'pendaftar.verification.read');
-    const canReadFinance = hasAdminPermission(role, 'pendaftar.finance.read');
+    const canReadVerification = hasAdminPermission(admin, 'pendaftar.verification.read');
+    const canReadFinance = hasAdminPermission(admin, 'pendaftar.finance.read');
 
     if (!canReadVerification && !canReadFinance) {
       return forbidden('Peran Admin Anda tidak memiliki izin untuk melihat data pendaftar.');
@@ -136,11 +137,11 @@ export async function POST(req) {
     const authCheck = await requireAdminSession(req);
     if (!authCheck.authorized) return authCheck.response;
 
-    const role = authCheck.admin.role;
-    const canReadFinance = hasAdminPermission(role, 'pendaftar.finance.read');
-    const canWriteVerification = hasAdminPermission(role, 'pendaftar.verification.write');
-    const canWriteFinance = hasAdminPermission(role, 'pendaftar.finance.write');
-    const canWriteAdminNote = hasAdminPermission(role, 'pendaftar.catatan_admin.write');
+    const admin = authCheck.admin;
+    const role = admin.role;
+    const canReadFinance = hasAdminPermission(admin, 'pendaftar.finance.read');
+    const canWriteVerification = hasAdminPermission(admin, 'pendaftar.verification.write');
+    const canWriteAdminNote = hasAdminPermission(admin, 'pendaftar.catatan_admin.write');
 
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -187,8 +188,8 @@ export async function POST(req) {
     if (hasNoteChange && !canWriteAdminNote) {
       return forbidden('Peran Admin Anda tidak diizinkan mengubah catatan berkas.');
     }
-    if (hasPaymentChange && !canWriteFinance) {
-      return forbidden('Verifikasi dan perubahan pembayaran hanya dapat dilakukan oleh Admin Keuangan atau Super Admin.');
+    if (hasPaymentChange && admin.role !== 'Super Admin') {
+      return forbidden('Perubahan status pembayaran generik hanya dapat dilakukan Super Admin. Gunakan workflow pembayaran untuk transaksi baru.');
     }
 
     if (hasRegistrationChange) {

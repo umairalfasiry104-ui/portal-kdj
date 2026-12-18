@@ -7,12 +7,12 @@ import {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function canReadNotifications(role) {
-    return hasAdminPermission(role, 'pendaftar.notification.read');
+function canReadNotifications(admin) {
+    return hasAdminPermission(admin, 'pendaftar.notification.read');
 }
 
-function canRetryNotifications(role) {
-    return hasAdminPermission(role, 'pendaftar.notification.retry');
+function canRetryNotifications(admin) {
+    return hasAdminPermission(admin, 'pendaftar.notification.retry');
 }
 
 export async function GET(req) {
@@ -20,7 +20,7 @@ export async function GET(req) {
         const authCheck = await requireAdminSession(req);
         if (!authCheck.authorized) return authCheck.response;
 
-        if (!canReadNotifications(authCheck.admin?.role)) {
+        if (!canReadNotifications(authCheck.admin)) {
             return NextResponse.json(
                 { success: false, code: 'FORBIDDEN_ROLE_PERMISSION', message: 'Akses riwayat notifikasi pendaftar tidak diizinkan.' },
                 { status: 403 }
@@ -60,7 +60,7 @@ export async function POST(req) {
         const authCheck = await requireAdminSession(req);
         if (!authCheck.authorized) return authCheck.response;
 
-        if (!canRetryNotifications(authCheck.admin?.role)) {
+        if (!canRetryNotifications(authCheck.admin)) {
             return NextResponse.json(
                 { success: false, code: 'FORBIDDEN_ROLE_PERMISSION', message: 'Akses retry notifikasi pendaftar tidak diizinkan.' },
                 { status: 403 }

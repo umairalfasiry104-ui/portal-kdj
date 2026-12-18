@@ -33,16 +33,16 @@ assert.match(verifier, /dokumen\.academic\.review/);
 assert.doesNotMatch(verifier, /pendaftar\.finance|pendaftar\.registration_payment|pendaftar\.notification|payment_proof/);
 
 assert.match(access, /canAccessPendaftarTab[\s\S]*?'Admin Keuangan'/);
-assert.match(access, /canViewDeparturePayments[\s\S]*?\['Super Admin', 'Admin Keuangan'\]/);
-assert.match(access, /canReviewDeparturePayments[\s\S]*?\['Super Admin', 'Admin Keuangan'\]/);
+assert.match(access, /canViewDeparturePayments[\s\S]*?pendaftar\.finance\.read/);
+assert.match(access, /canReviewDeparturePayments[\s\S]*?pendaftar\.finance\.write/);
 
-assert.match(departureReadRoute, /hasAdminPermission\(adminAuth\.admin\?\.role, 'pendaftar\.finance\.read'\)/);
+assert.match(departureReadRoute, /hasAdminPermission\(adminAuth\.admin, 'pendaftar\.finance\.read'\)/);
 assert.match(departureReadRoute, /status: 403/);
 const financeDtoBlock = adminPendaftarRoute.match(/if \(canReadFinance\) \{([\s\S]*?)\n  \}/)?.[1] || '';
 assert.match(financeDtoBlock, /status_pendaftaran: item\.status_pendaftaran/);
 assert.doesNotMatch(financeDtoBlock, /dokumen_pendaftar|no_paspor|alamat_lengkap|no_wa_orang_tua_wali/);
-assert.match(departureReviewRoute, /\['Super Admin', 'Admin Keuangan'\]/);
-assert.match(departureFollowupRoute, /VIEW_ROLES = \['Super Admin', 'Admin Keuangan'\]/);
+assert.match(departureReviewRoute, /hasAdminPermission\(auth\.admin, 'pendaftar\.finance\.write'\)/);
+assert.match(departureFollowupRoute, /hasAdminPermission\(auth\.admin, 'pendaftar\.finance\.read'\)/);
 assert.match(statusPanel, /const canView = role === 'Super Admin';/);
 
 const allowedCampuses = security.match(/export const ALLOWED_KAMPUS = \[([\s\S]*?)\];/)?.[1] || '';

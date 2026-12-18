@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, requireAdminSession, callWaBotApi } from '@/lib/security';
+import { getSupabaseAdmin, requireAdminSession, hasAdminPermission, callWaBotApi } from '@/lib/security';
 
 function formatRupiah(number) {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(number);
@@ -10,8 +10,7 @@ export async function POST(req) {
     const auth = await requireAdminSession(req);
     if (!auth.authorized) return auth.response;
 
-    const allowedRoles = ['Super Admin', 'Admin Keuangan'];
-    if (!allowedRoles.includes(auth.admin.role)) {
+    if (!hasAdminPermission(auth.admin, 'pendaftar.finance.write')) {
         return NextResponse.json(
             { success: false, message: 'Hanya Super Admin dan Admin Keuangan yang berhak memverifikasi cicilan.' },
             { status: 403 }

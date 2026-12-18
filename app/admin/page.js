@@ -12,6 +12,7 @@ import AdminDepartureFollowupPanel from './components/AdminDepartureFollowupPane
 import AdminDepartureBatchPanel from './components/AdminDepartureBatchPanel';
 import RegistrationStatusNotificationsPanel from './components/RegistrationStatusNotificationsPanel';
 import AdminPasswordManager from './components/AdminPasswordManager';
+import AdminAccountsPanel from './components/AdminAccountsPanel';
 import { KDJLogoSquare } from './components/AdminBranding';
 import {
     canAccessPendaftarTab,
@@ -26,6 +27,12 @@ import {
     getJakartaDateTimeParts,
     normalizeScheduleMethodForForm
 } from './lib/admin-datetime';
+
+function adminHasPermission(admin, permission) {
+    if (admin?.role === 'Super Admin') return true;
+    return Array.isArray(admin?.permissions) && admin.permissions.includes(permission);
+}
+
 
 export default function AdminDashboard() {
     const [adminUser, setAdminUser] = useState(null);
@@ -95,9 +102,9 @@ export default function AdminDashboard() {
         }
     }, []);
 
-    const fetchAdmins = useCallback(async (roleOverride) => {
-        const effectiveRole = roleOverride;
-        if (!canAccessAdminsTab(effectiveRole)) {
+    const fetchAdmins = useCallback(async (adminOverride) => {
+        const effectiveAdmin = adminOverride;
+        if (!canAccessAdminsTab(effectiveAdmin)) {
             setAdminList([]);
             return;
         }
@@ -130,21 +137,21 @@ export default function AdminDashboard() {
         }
     }, []);
 
-    const loadRoleScopedData = useCallback((role) => {
-        if (canAccessPendaftarTab(role)) {
+    const loadRoleScopedData = useCallback((admin) => {
+        if (canAccessPendaftarTab(admin)) {
             void fetchPendaftar();
         } else {
             setPendaftarList([]);
         }
 
-        if (canAccessJadwalTab(role)) {
+        if (canAccessJadwalTab(admin)) {
             void fetchJadwal();
         } else {
             setJadwalList([]);
         }
 
-        if (canAccessAdminsTab(role)) {
-            void fetchAdmins(role);
+        if (canAccessAdminsTab(admin)) {
+            void fetchAdmins(admin);
         } else {
             setAdminList([]);
         }
@@ -255,25 +262,35 @@ useEffect(() => {
     const savedAdmin = localStorage.getItem('kdj_admin');
     if (!savedAdmin) return;
 
-    let parsedAdmin;
-
-    try {
-        parsedAdmin = JSON.parse(savedAdmin);
-    } catch (error) {
-        console.error('Gagal membaca sesi admin:', error);
-        localStorage.removeItem('kdj_admin');
-        return;
-    }
-
     let cancelled = false;
 
-    queueMicrotask(() => {
-    if (cancelled) return;
+    const restoreCurrentAdmin = async () => {
+        try {
+            const response = await fetch('/api/admin/session', { cache: 'no-store' });
+            const result = await response.json().catch(() => null);
 
-    setAdminUser(parsedAdmin);
-    setActiveTab(getDefaultTabForRole(parsedAdmin?.role));
-    loadRoleScopedData(parsedAdmin?.role);
-  });
+            if (cancelled) return;
+
+            if (response.status === 401 || response.status === 403 || !result?.success || !result?.admin) {
+                localStorage.removeItem('kdj_admin');
+                setAdminUser(null);
+                return;
+            }
+
+            const currentAdmin = result.admin;
+            localStorage.setItem('kdj_admin', JSON.stringify(currentAdmin));
+            setAdminUser(currentAdmin);
+            setActiveTab(getDefaultTabForRole(currentAdmin));
+            loadRoleScopedData(currentAdmin);
+        } catch (error) {
+            if (cancelled) return;
+            console.error('Gagal memulihkan sesi Admin:', error);
+            localStorage.removeItem('kdj_admin');
+            setAdminUser(null);
+        }
+    };
+
+    queueMicrotask(() => { void restoreCurrentAdmin(); });
 
     return () => {
         cancelled = true;
@@ -392,8 +409,8 @@ useEffect(() => {
         }
         setAdminUser(data.admin);
         localStorage.setItem('kdj_admin', JSON.stringify(data.admin));
-        setActiveTab(getDefaultTabForRole(data.admin?.role));
-        loadRoleScopedData(data.admin?.role);
+        setActiveTab(getDefaultTabForRole(data.admin));
+        loadRoleScopedData(data.admin);
       } else {
         setAuthMsg('❌ ' + (data.message || 'Gagal login Admin.'));
       }
@@ -422,7 +439,7 @@ useEffect(() => {
     const isApprovedApplicant = String(u.status_pendaftaran || '').toLowerCase() === 'approved';
 
     // Ambil data cicilan jika status Approved dan peran Super Admin / Admin Keuangan
-    if (isApprovedApplicant && canViewDeparturePayments(adminUser?.role)) {
+    if (isApprovedApplicant && canViewDeparturePayments(adminUser)) {
       setDepartureReviewLoading(true);
       try {
         const depRes = await fetch(`/api/departure-payments?pendaftar_id=${encodeURIComponent(u.id)}`, { cache: 'no-store' });
@@ -457,7 +474,7 @@ useEffect(() => {
       }
     }
 
-    if (!['Super Admin', 'Admin Keuangan'].includes(adminUser?.role)) return;
+    if (!adminHasPermission(adminUser, 'pendaftar.finance.read')) return;
 
     setPaymentReviewLoading(true);
     try {
@@ -694,13 +711,16 @@ useEffect(() => {
       pendaftar_id: selectedUser.id
     };
 
-    if (['Super Admin', 'Admin Verifikator'].includes(role)) {
+    if (adminHasPermission(adminUser, 'pendaftar.verification.write')) {
       payload.status_pendaftaran = statusBaru;
-      payload.catatan_admin = typeof catatanAdmin === 'string' ? catatanAdmin : '';
       payload.doc_updates = (docUpdates || []).map((d) => ({
         id: d.id,
         status_dokumen: d.status_dokumen || 'pending'
       }));
+    }
+
+    if (adminHasPermission(adminUser, 'pendaftar.catatan_admin.write')) {
+      payload.catatan_admin = typeof catatanAdmin === 'string' ? catatanAdmin : '';
     }
 
     if (role === 'Super Admin' && paymentReview === null) {
@@ -719,7 +739,9 @@ useEffect(() => {
       if (res.ok && data?.success) {
         const updatedLabel = role === 'Super Admin'
           ? 'Status pendaftaran dan pembayaran'
-          : 'Status pendaftaran dan dokumen akademik';
+          : adminHasPermission(adminUser, 'pendaftar.verification.write')
+            ? 'Status pendaftaran dan dokumen akademik'
+            : 'Catatan Admin';
 
         if (data.notification_enqueued) {
           alert(`${updatedLabel} berhasil disimpan. Notifikasi WhatsApp masuk antrean dan akan dikirim Bot saat WhatsApp siap.`);
@@ -758,12 +780,24 @@ useEffect(() => {
     setAuthMsg('');
   };
 
-  const handleAdminPasswordChanged = (updatedAdmin) => {
+  const handleAdminPasswordChanged = async (updatedAdmin) => {
     setMustChangePassword(false);
-    setAdminUser(updatedAdmin);
-    localStorage.setItem('kdj_admin', JSON.stringify(updatedAdmin));
-    setActiveTab(getDefaultTabForRole(updatedAdmin?.role));
-    loadRoleScopedData(updatedAdmin?.role);
+    try {
+      const response = await fetch('/api/admin/session', { cache: 'no-store' });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success || !result?.admin) {
+        throw new Error(result?.message || 'Sesi Admin tidak dapat dimuat ulang.');
+      }
+      const currentAdmin = result.admin;
+      setAdminUser(currentAdmin);
+      localStorage.setItem('kdj_admin', JSON.stringify(currentAdmin));
+      setActiveTab(getDefaultTabForRole(currentAdmin));
+      loadRoleScopedData(currentAdmin);
+    } catch (error) {
+      console.error('Gagal memuat ulang permission setelah ganti password:', error);
+      setAdminUser(updatedAdmin);
+      localStorage.setItem('kdj_admin', JSON.stringify({ ...updatedAdmin, permissions: [] }));
+    }
   };
 
   const activeTabMeta = {
@@ -783,16 +817,16 @@ useEffect(() => {
     {
       title: 'Operasional',
       items: [
-        ...(canAccessPendaftarTab(adminUser?.role) ? [{ id: 'pendaftar', label: 'Data Pendaftar', icon: '▤', count: pendaftarList.length }] : []),
-        ...(canAccessJadwalTab(adminUser?.role) ? [{ id: 'jadwal', label: 'Jadwal Konsultasi', icon: '◷', count: jadwalList.length }] : []),
-        ...(canAccessLeadQualificationTab(adminUser?.role) ? [{ id: 'lead-qualification', label: 'Kualifikasi Lead', icon: '◎' }] : [])
+        ...(canAccessPendaftarTab(adminUser) ? [{ id: 'pendaftar', label: 'Data Pendaftar', icon: '▤', count: pendaftarList.length }] : []),
+        ...(canAccessJadwalTab(adminUser) ? [{ id: 'jadwal', label: 'Jadwal Konsultasi', icon: '◷', count: jadwalList.length }] : []),
+        ...(canAccessLeadQualificationTab(adminUser) ? [{ id: 'lead-qualification', label: 'Kualifikasi Lead', icon: '◎' }] : [])
       ]
     },
     {
       title: 'Keberangkatan',
       items: [
         ...(adminUser?.role === 'Super Admin' ? [{ id: 'departure-batches', label: 'Gelombang Keberangkatan', icon: '⇢' }] : []),
-        ...(canViewDeparturePayments(adminUser?.role) ? [{ id: 'departure-followups', label: 'Monitoring Pelunasan', icon: '◫' }] : [])
+        ...(canViewDeparturePayments(adminUser) ? [{ id: 'departure-followups', label: 'Monitoring Pelunasan', icon: '◫' }] : [])
       ]
     },
     {
@@ -805,8 +839,8 @@ useEffect(() => {
       title: 'Monitoring & Tim',
       items: [
         ...(adminUser?.role === 'Super Admin' ? [{ id: 'followups', label: 'Follow Up', icon: '↗' }, { id: 'system', label: 'Monitoring Sistem', icon: '⌘' }] : []),
-        ...(canAccessAdminsTab(adminUser?.role) ? [{ id: 'admins', label: 'Tim Admin', icon: '♙', count: adminList.length }] : []),
-        ...(['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(adminUser?.role) ? [{ id: 'daily-report', label: 'Laporan Harian Bot', icon: '▥' }] : [])
+        ...(canAccessAdminsTab(adminUser) ? [{ id: 'admins', label: 'Tim Admin', icon: '♙', count: adminList.length }] : []),
+        ...(adminHasPermission(adminUser, 'reports.daily.read') ? [{ id: 'daily-report', label: 'Laporan Harian Bot', icon: '▥' }] : [])
       ]
     }
   ].filter((group) => group.items.length > 0);
@@ -1105,7 +1139,7 @@ useEffect(() => {
                             </div>
 
                             {/* DATA LENGKAP PENDAFTAR - READ ONLY */}
-                            {['Super Admin', 'Admin Verifikator', 'Admin Viewer'].includes(adminUser?.role) && (
+                            {adminHasPermission(adminUser, 'pendaftar.verification.read') && (
                             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                                 <div className="border-b border-slate-200 pb-2">
                                 <h4 className="text-xs font-extrabold text-[#06315b] uppercase">
@@ -1146,7 +1180,7 @@ useEffect(() => {
                             )}
 
                             {/* PAYMENT REVIEW: NEW LEDGER + LEGACY COMPATIBILITY */}
-                            {['Super Admin', 'Admin Keuangan'].includes(adminUser?.role) && (
+                            {adminHasPermission(adminUser, 'pendaftar.finance.read') && (
                                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                                     <label className="block text-xs font-extrabold text-[#06315b] uppercase">Verifikasi Pembayaran Pendaftaran</label>
 
@@ -1200,7 +1234,7 @@ useEffect(() => {
                                                 <p className="text-xs text-slate-500">Belum ada bukti pembayaran aktif.</p>
                                             )}
 
-                                            {paymentReview.payment.status === 'PROOF_SUBMITTED' && paymentReview.proof?.status === 'SUBMITTED' && (
+                                            {paymentReview.payment.status === 'PROOF_SUBMITTED' && paymentReview.proof?.status === 'SUBMITTED' && adminHasPermission(adminUser, 'pendaftar.registration_payment.review') && (
                                                 <div className="space-y-2">
                                                     <textarea
                                                         rows={2}
@@ -1231,7 +1265,7 @@ useEffect(() => {
                                                 </div>
                                             )}
 
-                                            {['PENDING_PAYMENT', 'REVISION_REQUIRED', 'EXPIRED'].includes(paymentReview.payment.effective_status || paymentReview.payment.status) && (
+                                            {['PENDING_PAYMENT', 'REVISION_REQUIRED', 'EXPIRED'].includes(paymentReview.payment.effective_status || paymentReview.payment.status) && adminHasPermission(adminUser, 'pendaftar.registration_payment.reopen') && (
                                                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2">
                                                     <p className="text-xs font-bold text-amber-900">Buka Kembali / Perpanjang Tagihan</p>
                                                     <p className="text-[10px] text-amber-800">
@@ -1457,7 +1491,7 @@ useEffect(() => {
                             {/* VERIFIKASI CICILAN PAKET KEBERANGKATAN */}
                             <AdminDepartureReviewPanel
                                 statusPendaftaran={selectedUser.status_pendaftaran}
-                                adminRole={adminUser?.role}
+                                adminUser={adminUser}
                                 info={departureReviewInfo}
                                 loading={departureReviewLoading}
                                 reviewingInstallmentId={reviewingInstallmentId}
@@ -1465,7 +1499,7 @@ useEffect(() => {
                             />
 
                             {/* PEMERIKSAAN DOKUMEN PERSYARATAN */}
-                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
+                            {adminHasPermission(adminUser, 'dokumen.academic.review') && (
                             <div className="space-y-2.5">
                                 <label className="block text-xs font-extrabold text-[#06315b] uppercase">Pemeriksaan Dokumen Persyaratan</label>
                                 {docUpdates.length === 0 ? (
@@ -1495,7 +1529,7 @@ useEffect(() => {
                             )}
 
                             {/* UBAH STATUS PENDAFTARAN */}
-                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
+                            {adminHasPermission(adminUser, 'pendaftar.verification.write') && (
                             <div>
                                 <label className="block text-xs font-extrabold text-[#06315b] uppercase mb-1.5">Ubah Status Pendaftaran</label>
                                 <select
@@ -1525,7 +1559,7 @@ useEffect(() => {
                             )}
 
                             {/* CATATAN BERKAS (VERIFIKATOR & SUPER ADMIN) */}
-                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
+                            {adminHasPermission(adminUser, 'pendaftar.catatan_admin.write') && (
                                 <div>
                                 <label className="block text-xs font-extrabold text-[#06315b] uppercase mb-1.5">
                                     Catatan Berkas ke WA Pendaftar (Alasan Revisi / Catatan Khusus)
@@ -1540,12 +1574,12 @@ useEffect(() => {
                                 </div>
                             )}
 
-                            {adminUser?.role !== 'Admin Viewer' && (
+                            {(adminHasPermission(adminUser, 'pendaftar.verification.write') || adminHasPermission(adminUser, 'pendaftar.catatan_admin.write')) && (
                                 <button type="submit" disabled={loading} className="w-full py-3 bg-[#06315b] hover:bg-[#042444] text-amber-400 font-extrabold text-sm rounded-xl transition shadow">
                                 {loading ? 'Memproses...' : 'Simpan Perubahan'}
                                 </button>
                             )}
-                            {adminUser?.role === 'Admin Viewer' && (
+                            {!adminHasPermission(adminUser, 'pendaftar.verification.write') && !adminHasPermission(adminUser, 'pendaftar.catatan_admin.write') && (
                                 <div className="p-3 bg-slate-100 rounded-xl text-center text-xs font-semibold text-slate-500">
                                     Mode Read-Only: Akun Admin Viewer tidak memiliki izin mengubah data atau status.
                                 </div>
@@ -1570,7 +1604,7 @@ useEffect(() => {
                                 <p className="text-xs text-slate-500">Kelola reservasi dan penjadwalan konsultasi calon mahasiswa.</p>
                             </div>
                             <div className="flex flex-wrap items-center gap-3">
-                                {['Super Admin', 'Admin Konsultan'].includes(adminUser?.role) && (
+                                {adminHasPermission(adminUser, 'booking.create') && (
                                     <button
                                         onClick={() => setShowAddJadwalModal(true)}
                                         className="px-4 py-2 bg-[#06315b] hover:bg-[#042444] text-amber-400 font-bold text-xs rounded-lg shadow transition"
@@ -1710,7 +1744,7 @@ useEffect(() => {
                                                                                     </p>
                                                                                 )}
 
-                                                                                {alertEvent.is_latest ? (
+                                                                                {alertEvent.is_latest && adminHasPermission(adminUser, alertEvent.status === 'UNKNOWN' ? 'booking.outbox.resolve_unknown' : 'booking.outbox.retry_failed') ? (
                                                                                     <button
                                                                                         type="button"
                                                                                         disabled={isSaving}
@@ -1736,7 +1770,7 @@ useEffect(() => {
                                                 </div>
                                             </div>
 
-                                            {adminUser?.role !== 'Admin Viewer' && (
+                                            {adminHasPermission(adminUser, 'booking.manage') && (
                                                 <div className="space-y-3">
                                                     <div>
                                                         <label className="block text-[10px] font-bold text-slate-500 mb-1">
@@ -1946,77 +1980,15 @@ useEffect(() => {
             {activeTab === 'system' && adminUser.role === 'Super Admin' && <AdminSystemPanel />}
             {activeTab === 'monthly-knowledge' && adminUser.role === 'Super Admin' && <AdminMonthlyKnowledgePanel />}
             {activeTab === 'followups' && adminUser.role === 'Super Admin' && <AdminFollowupsPanel />}
-            {activeTab === 'lead-qualification' && canAccessLeadQualificationTab(adminUser.role) && <AdminLeadQualificationPanel isReadOnly={adminUser.role === 'Admin Viewer'} />}
-            {activeTab === 'daily-report' && ['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(adminUser.role) && <AdminDailyReportPanel isSuperAdmin={adminUser.role === 'Super Admin'} />}
-            {activeTab === 'departure-followups' && canViewDeparturePayments(adminUser.role) && <AdminDepartureFollowupPanel />}
+            {activeTab === 'lead-qualification' && canAccessLeadQualificationTab(adminUser) && <AdminLeadQualificationPanel isReadOnly={!adminHasPermission(adminUser, 'lead.qualification.manage')} />}
+            {activeTab === 'daily-report' && (adminUser.role === 'Super Admin' || adminUser.permissions?.includes('reports.daily.read')) && <AdminDailyReportPanel isSuperAdmin={adminUser.role === 'Super Admin'} />}
+            {activeTab === 'departure-followups' && canViewDeparturePayments(adminUser) && <AdminDepartureFollowupPanel />}
             {activeTab === 'departure-batches' && adminUser.role === 'Super Admin' && <AdminDepartureBatchPanel />}
 
-            {/* TAB TIM ADMIN (READ-ONLY KHUSUS SUPER ADMIN) */}
-      {activeTab === 'admins' && canAccessAdminsTab(adminUser.role) && (
-        <div className="max-w-7xl mx-auto p-4 sm:p-6">
-          <div className="bg-white rounded-2xl shadow-sm border-t-4 border-[#06315b] p-4 sm:p-6">
-            <div className="flex flex-wrap justify-between items-center gap-2 mb-4 border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="font-extrabold text-[#06315b]">Direktori Tim Admin (Read-Only)</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Penambahan, penggantian, dan penonaktifan akun Admin dikelola sepenuhnya melalui Supabase.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => fetchAdmins(adminUser.role)}
-                className="text-xs font-bold text-[#06315b] hover:underline"
-              >
-                🔄 Refresh Direktori
-              </button>
-            </div>
-            <div className="divide-y divide-slate-100">
-              {adminList.length === 0 ? (
-                <p className="text-sm text-slate-500 py-4">
-                  Belum ada data Admin.
-                </p>
-              ) : (
-                adminList.map((adm) => (
-                  <div
-                    key={adm.id}
-                    className="py-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-bold text-sm text-[#06315b]">
-                        {adm.nama_admin}{' '}
-                        {adm.username && (
-                          <span className="text-xs font-mono text-slate-500">
-                            (@{adm.username})
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-500 font-mono mt-0.5">
-                        Email: {adm.email || 'Belum diisi'} • WA: {adm.no_wa || 'Belum diisi'}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`px-3 py-1 rounded-full text-xs font-bold ${
-                          adm.is_active
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-red-100 text-red-700'
-                        }`}
-                      >
-                        {adm.is_active ? 'Aktif' : 'Nonaktif'}
-                      </span>
-
-                      <span className="px-3 py-1 bg-amber-400/20 text-[#06315b] rounded-full text-xs font-extrabold">
-                        {adm.role}
-                      </span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+            {/* TAB MANAJEMEN ADMIN */}
+            {activeTab === 'admins' && canAccessAdminsTab(adminUser) && (
+              <AdminAccountsPanel currentAdmin={adminUser} />
+            )}
             </main>
         </div>
   );

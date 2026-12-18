@@ -51,7 +51,7 @@ assert.match(aclMigration, /GRANT SELECT ON TABLE public\.kdj_departure_batches 
 assert.match(aclMigration, /GRANT SELECT ON TABLE public\.kdj_departure_batch_events TO service_role/);
 
 assert.match(api, /requireAdminSession/);
-assert.match(api, /'Super Admin', 'Admin Keuangan'/);
+assert.match(api, /hasAdminPermission\(auth\.admin, 'pendaftar\.finance\.read'\)/);
 assert.match(api, /KDJ_DEPARTURE_BATCH_FEATURE_ENABLED !== 'true'/);
 assert.match(api, /supabase\.rpc\('kdj_admin_list_departure_h45_followups'\)/);
 assert.match(api, /const \{ whatsapp, \.\.\.safeRow \} = row/);
@@ -68,9 +68,9 @@ assert.match(panel, /BATCH_NOT_ASSIGNED/);
 assert.match(panel, /phone_masked/);
 
 assert.match(access, /function canViewDeparturePayments/);
-assert.match(adminPage, /canViewDeparturePayments\(adminUser\?\.role\) \? \[\{ id: 'departure-followups'/);
+assert.match(adminPage, /canViewDeparturePayments\(adminUser\) \? \[\{ id: 'departure-followups'/);
 assert.match(adminPage, /onClick=\{\(\) => handleNavigateTab\(item\.id\)\}/);
-assert.match(adminPage, /activeTab === 'departure-followups' && canViewDeparturePayments\(adminUser\.role\) && <AdminDepartureFollowupPanel \/>/);
+assert.match(adminPage, /activeTab === 'departure-followups' && canViewDeparturePayments\(adminUser\) && <AdminDepartureFollowupPanel \/>/);
 
 assert.match(batchApi, /requireAdminSession/);
 assert.match(batchApi, /auth\.admin\?\.role !== 'Super Admin'/);

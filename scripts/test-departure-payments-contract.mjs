@@ -44,7 +44,7 @@ assert.ok(departureRoute.includes("MAX_FILE_SIZE = 5 * 1024 * 1024"));
 console.log('[PASS] Applicant departure payment & installment upload route.');
 
 // 3. Validasi Endpoint Admin Review (Dual Role: Super Admin & Admin Keuangan)
-assert.ok(reviewRoute.includes("['Super Admin', 'Admin Keuangan']"));
+assert.ok(reviewRoute.includes("hasAdminPermission(auth.admin, 'pendaftar.finance.write')"));
 assert.ok(reviewRoute.includes("kdj_admin_review_departure_installment"));
 assert.ok(reviewRoute.includes("callWaBotApi"));
 assert.ok(reviewRoute.includes("no_wa_orang_tua_wali"));
@@ -69,7 +69,7 @@ assert.ok(adminDeparturePanel.includes('role="dialog"'));
 assert.ok(adminDeparturePanel.includes('Tinjau bukti'));
 assert.ok(adminDeparturePanel.includes('Minta Revisi'));
 assert.ok(adminDeparturePanel.includes('Setujui Pembayaran'));
-assert.ok(adminDeparturePanel.includes('canReviewDeparturePayments(adminRole)'));
+assert.ok(adminDeparturePanel.includes('canReviewDeparturePayments(adminUser)'));
 assert.ok(adminDeparturePanel.includes('window.confirm'));
 console.log('[PASS] Student and Admin UI components integration.');
 

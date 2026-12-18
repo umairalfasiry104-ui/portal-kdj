@@ -1,7 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
-
-const VIEW_ROLES = ['Super Admin', 'Admin Keuangan'];
+import { getSupabaseAdmin, requireAdminSession, hasAdminPermission } from '@/lib/security';
 
 function maskPhone(value) {
     const digits = String(value || '').replace(/\D/g, '');
@@ -14,7 +12,7 @@ export async function GET(req) {
     const auth = await requireAdminSession(req);
     if (!auth.authorized) return auth.response;
 
-    if (!VIEW_ROLES.includes(auth.admin?.role)) {
+    if (!hasAdminPermission(auth.admin, 'pendaftar.finance.read')) {
         return NextResponse.json(
             { success: false, code: 'FORBIDDEN_ROLE_PERMISSION', message: 'Akses monitoring pembayaran tidak diizinkan.' },
             { status: 403 }

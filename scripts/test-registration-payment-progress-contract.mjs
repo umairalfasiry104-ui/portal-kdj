@@ -58,11 +58,11 @@ assert.match(uploadRoute, /PAYMENT_NOT_PAID/);
 assert.match(uploadRoute, /canUseLegacyProofRevision/);
 assert.match(uploadRoute, /status_pembayaran: 'Menunggu Verifikasi'/);
 
-assert.match(paymentReviewRoute, /hasAdminPermission\(authCheck\.admin\?\.role, 'pendaftar\.registration_payment\.review'\)/);
+assert.match(paymentReviewRoute, /hasAdminPermission\(authCheck\.admin, 'pendaftar\.registration_payment\.review'\)/);
 assert.match(paymentReviewRoute, /kdj_admin_review_registration_payment/);
 assert.match(paymentReviewRoute, /effective_status/);
 assert.match(paymentReopenRoute, /kdj_admin_reopen_registration_payment/);
-assert.match(paymentReopenRoute, /hasAdminPermission\(authCheck\.admin\?\.role, 'pendaftar\.registration_payment\.reopen'\)/);
+assert.match(paymentReopenRoute, /hasAdminPermission\(authCheck\.admin, 'pendaftar\.registration_payment\.reopen'\)/);
 
 assert.match(adminRoute, /USE_PAYMENT_REVIEW_WORKFLOW/);
 assert.match(adminRoute, /PAYMENT_NOT_PAID/);
