@@ -20,8 +20,8 @@ assert.match(migration, /FROM public\.pendaftar[\s\S]*chat_handler::text = 'HUMA
 assert.doesNotMatch(migration, /phone_local|recipient_phone|message_body|message_text|raw_message/i);
 
 const route = read('app/api/admin/reports/daily/route.js');
-assert.match(route, /requireAdminSession/);
-assert.match(route, /\['Super Admin', 'Admin Konsultan'/);
+assert.match(route, /requireAdminPermission\(req, 'reports\.daily\.read'\)/);
+assert.match(route, /reports\.daily\.read/);
 assert.match(route, /kdj_get_bot_daily_report_stats/);
 assert.match(route, /Asia\/Jakarta/);
 assert.match(route, /DAILY_REPORT_NOT_READY/);

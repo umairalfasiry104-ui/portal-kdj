@@ -8,7 +8,7 @@ export async function GET(req) {
         const authCheck = await requireAdminSession(req);
         if (!authCheck.authorized) return authCheck.response;
 
-        if (!hasAdminPermission(authCheck.admin?.role, 'pendaftar.registration_payment.review')) {
+        if (!hasAdminPermission(authCheck.admin, 'pendaftar.registration_payment.review')) {
             return NextResponse.json(
                 { success: false, code: 'FORBIDDEN_ROLE_PERMISSION', message: 'Akses verifikasi pembayaran pendaftaran tidak diizinkan untuk peran Admin ini.' },
                 { status: 403 }
@@ -78,7 +78,7 @@ export async function POST(req) {
         const authCheck = await requireAdminSession(req);
         if (!authCheck.authorized) return authCheck.response;
 
-        if (!hasAdminPermission(authCheck.admin?.role, 'pendaftar.registration_payment.review')) {
+        if (!hasAdminPermission(authCheck.admin, 'pendaftar.registration_payment.review')) {
             return NextResponse.json(
                 {
                     success: false,

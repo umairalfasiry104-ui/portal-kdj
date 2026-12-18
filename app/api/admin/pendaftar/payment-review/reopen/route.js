@@ -8,7 +8,7 @@ export async function POST(req) {
         const authCheck = await requireAdminSession(req);
         if (!authCheck.authorized) return authCheck.response;
 
-        if (!hasAdminPermission(authCheck.admin?.role, 'pendaftar.registration_payment.reopen')) {
+        if (!hasAdminPermission(authCheck.admin, 'pendaftar.registration_payment.reopen')) {
             return NextResponse.json(
                 { success: false, message: 'Pembukaan kembali tagihan pembayaran pendaftaran tidak diizinkan untuk peran Admin ini.' },
                 { status: 403 }

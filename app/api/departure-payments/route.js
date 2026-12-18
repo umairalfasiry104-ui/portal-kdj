@@ -35,7 +35,7 @@ export async function GET(req) {
         let pendaftarId = null;
 
         if (adminAuth.authorized) {
-            if (!hasAdminPermission(adminAuth.admin?.role, 'pendaftar.finance.read')) {
+            if (!hasAdminPermission(adminAuth.admin, 'pendaftar.finance.read')) {
                 return NextResponse.json(
                     { success: false, message: 'Data pembayaran hanya dapat diakses oleh Admin Keuangan atau Super Admin.' },
                     { status: 403 }

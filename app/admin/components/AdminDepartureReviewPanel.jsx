@@ -53,7 +53,7 @@ function getFileKind(filename) {
  */
 export default function AdminDepartureReviewPanel({
     statusPendaftaran,
-    adminRole,
+    adminUser,
     info,
     loading,
     reviewingInstallmentId,
@@ -73,7 +73,7 @@ export default function AdminDepartureReviewPanel({
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, [previewInstallment]);
 
-    if (statusPendaftaran !== 'Approved' || !canViewDeparturePayments(adminRole)) {
+    if (statusPendaftaran !== 'Approved' || !canViewDeparturePayments(adminUser)) {
         return null;
     }
 
@@ -81,7 +81,7 @@ export default function AdminDepartureReviewPanel({
     const installments = Array.isArray(info?.installments) ? info.installments : [];
     const pendingInstallments = installments.filter((item) => item.status === 'PENDING_VERIFICATION');
     const historyInstallments = installments.filter((item) => item.status !== 'PENDING_VERIFICATION');
-    const canReview = canReviewDeparturePayments(adminRole);
+    const canReview = canReviewDeparturePayments(adminUser);
     const totalAmount = Number(order?.total_amount_idr) || 0;
     const paidAmount = Number(order?.paid_amount_idr) || 0;
     const remainingAmount = Number(order?.remaining_amount_idr) || 0;

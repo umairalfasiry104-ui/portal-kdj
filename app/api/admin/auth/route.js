@@ -13,15 +13,9 @@ import {
   clearSessionCookie,
   ADMIN_COOKIE_NAME,
   isCanonicalAdminRole,
+  getEffectiveAdminPermissions,
   requireAdminPermission
 } from '@/lib/security';
-
-const DISABLED_PORTAL_LIFECYCLE_ACTIONS = new Set([
-  'add_admin',
-  'disable_admin',
-  'replace_admin',
-  'delete_admin'
-]);
 
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,64}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -53,7 +47,8 @@ function toAdminDirectoryItem(admin) {
     role: admin.role,
     is_active: admin.is_active,
     created_at: admin.created_at,
-    disabled_at: admin.disabled_at ?? null
+    disabled_at: admin.disabled_at ?? null,
+    permissions: Array.isArray(admin.permissions) ? admin.permissions : []
   };
 }
 
@@ -67,7 +62,8 @@ function toAdminSessionClientDto(admin) {
     nama_admin: admin.nama_admin,
     role: admin.role,
     is_active: admin.is_active,
-    must_change_password: admin.must_change_password === true
+    must_change_password: admin.must_change_password === true,
+    permissions: Array.isArray(admin.permissions) ? admin.permissions : []
   };
 }
 
@@ -87,17 +83,6 @@ export async function POST(req) {
     }
 
     const { action } = body;
-
-    if (DISABLED_PORTAL_LIFECYCLE_ACTIONS.has(action)) {
-      return NextResponse.json(
-        {
-          success: false,
-          code: 'ADMIN_LIFECYCLE_SUPABASE_ONLY',
-          message: 'Pengelolaan akun Admin hanya dapat dilakukan melalui Supabase.'
-        },
-        { status: 403 }
-      );
-    }
 
     if (action === 'logout') {
       const response = NextResponse.json({
@@ -246,6 +231,15 @@ export async function POST(req) {
             message: 'Role akun Admin tidak valid. Akses ditolak.'
           },
           { status: 403 }
+        );
+      }
+
+      try {
+        admin.permissions = await getEffectiveAdminPermissions(supabase, admin);
+      } catch {
+        return NextResponse.json(
+          { success: false, code: 'ADMIN_PERMISSION_STORE_UNAVAILABLE', message: 'Konfigurasi wewenang Admin belum tersedia.' },
+          { status: 503 }
         );
       }
 

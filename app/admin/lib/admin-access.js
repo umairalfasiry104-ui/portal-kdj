@@ -1,40 +1,52 @@
 /**
- * Aturan akses tab Dashboard Admin berbasis peran.
- * Dipisahkan dari komponen agar dapat diuji dan dipakai ulang.
+ * Dashboard navigation follows the effective permissions returned by the
+ * server, while retaining role-string fallbacks for legacy callers/tests.
  */
-
-export function canAccessPendaftarTab(role) {
-    return ['Super Admin', 'Admin Verifikator', 'Admin Keuangan', 'Admin Viewer'].includes(role);
+function getRole(subject) {
+  return typeof subject === 'string' ? subject : subject?.role;
 }
 
-export function canAccessJadwalTab(role) {
-    return ['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(role);
+function hasPermission(subject, permission, fallbackRoles) {
+  const role = getRole(subject);
+  if (role === 'Super Admin') return true;
+  if (subject && typeof subject === 'object' && Array.isArray(subject.permissions)) {
+    return subject.permissions.includes(permission);
+  }
+  return fallbackRoles.includes(role);
 }
 
-export function canAccessAdminsTab(role) {
-    return role === 'Super Admin';
+export function canAccessPendaftarTab(subject) {
+  return (
+    hasPermission(subject, 'pendaftar.verification.read', ['Admin Verifikator', 'Admin Viewer']) ||
+    hasPermission(subject, 'pendaftar.finance.read', ['Admin Keuangan'])
+  );
 }
 
-export function canAccessLeadQualificationTab(role) {
-    return ['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(role);
+export function canAccessJadwalTab(subject) {
+  return hasPermission(subject, 'booking.read', ['Admin Konsultan', 'Admin Viewer']);
 }
 
-/**
- * Peran yang boleh melihat modul cicilan paket keberangkatan.
- */
-export function canViewDeparturePayments(role) {
-    return ['Super Admin', 'Admin Keuangan'].includes(role);
+export function canAccessAdminsTab(subject) {
+  return getRole(subject) === 'Super Admin' ||
+    hasPermission(subject, 'admin.accounts.manage', []);
 }
 
-/**
- * Peran yang boleh memutuskan (approve/reject) cicilan keberangkatan.
- */
-export function canReviewDeparturePayments(role) {
-    return ['Super Admin', 'Admin Keuangan'].includes(role);
+export function canAccessLeadQualificationTab(subject) {
+  return hasPermission(subject, 'lead.qualification.read', ['Admin Konsultan', 'Admin Viewer']);
 }
 
-export function getDefaultTabForRole(role) {
-    if (canAccessPendaftarTab(role)) return 'pendaftar';
-    if (canAccessJadwalTab(role)) return 'jadwal';
-    return 'pendaftar';
+export function canViewDeparturePayments(subject) {
+  return hasPermission(subject, 'pendaftar.finance.read', ['Admin Keuangan']);
+}
+
+export function canReviewDeparturePayments(subject) {
+  return hasPermission(subject, 'pendaftar.finance.write', ['Admin Keuangan']);
+}
+
+export function getDefaultTabForRole(subject) {
+  if (canAccessPendaftarTab(subject)) return 'pendaftar';
+  if (canAccessJadwalTab(subject)) return 'jadwal';
+  if (canAccessLeadQualificationTab(subject)) return 'lead-qualification';
+  if (canViewDeparturePayments(subject)) return 'departure-followups';
+  return 'pendaftar';
 }
