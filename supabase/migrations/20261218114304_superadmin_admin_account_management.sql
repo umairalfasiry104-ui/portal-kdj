@@ -367,5 +367,3 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.kdj_admin_lifecycle_manage(uuid, integer, text, uuid, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.kdj_admin_lifecycle_manage(uuid, integer, text, uuid, jsonb) TO service_role;
-
-\n

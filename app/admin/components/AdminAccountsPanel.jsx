@@ -379,5 +379,3 @@ export default function AdminAccountsPanel({ currentAdmin }) {
     </div>
   );
 }
-
-\n
