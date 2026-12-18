@@ -51,7 +51,7 @@ The workflow limits \`PENDAFTAR\` candidates to the \`Leads Baru\` lifecycle sta
 
 - Document object paths are copied to a private cleanup queue before the applicant and document database rows are removed.
 - Storage cleanup uses the server-side Supabase Storage API. Results are marked \`DONE\` or \`FAILED\`; failures remain retryable and generate a linked event.
-- **Backup retention is not changed by this implementation.** Supabase backup snapshots are governed by the platform backup lifecycle. A separately approved KDJ backup-retention/rotation policy, retention period, and restore/expiry evidence are still required to demonstrate the backup portion of PRD §12.4.
+- KDJ's application-data backup policy is documented in `docs/operations/KDJ_BACKUP_POLICY_AND_RESTORE_2026-12-19.md`. The implementation exports public application tables and Supabase Storage to an X25519/AES-GCM encrypted artifact with daily 7-day and weekly 30-day retention. This is not physical PostgreSQL backup/PITR; the workflow must have its GitHub Actions service-role secret configured and a successful off-site run recorded before the backup gate is marked operational.
 - Search indexes, external caches, or any future processors must be added to the same deletion evidence workflow if they are introduced. No external index/cache service was found in the Production schema inspection for this implementation.
 
 ## 6. Operational monitoring
@@ -75,7 +75,7 @@ This branch change is not a Production approval. Before release:
 - Apply the migration only through an explicitly approved Production release.
 - Verify the cron job is preview-only and that the initial preview has no unexpected candidate set.
 - Do not approve or execute a deletion batch until KDJ has reviewed the initial candidate list and signed off the workflow.
-- Approve the KDJ backup lifecycle policy separately and verify its backup/restore consequences.
+- Verify the GitHub Actions service-role secret is present, obtain a successful encrypted daily backup artifact, and complete a recovery drill against a separate Supabase project. Track the remaining physical-backup/PITR and Auth-user backup limitations separately.
 - Record commit, migration version, environment, test results, approver, and timestamps in the Evidence Ledger.
 
 No data is deleted merely by applying the migration or by the daily preview job.
