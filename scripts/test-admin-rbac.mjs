@@ -18,6 +18,7 @@ const consultantBlock = mapSource.match(/'Admin Konsultan': Object\.freeze\(\[([
 assert.ok(financeBlock, 'Permission Admin Keuangan tidak ditemukan.');
 assert.match(financeBlock, /pendaftar\.finance\.read/);
 assert.match(financeBlock, /pendaftar\.finance\.write/);
+assert.match(financeBlock, /pendaftar\.finance\.h45_exception\.approve/);
 assert.match(financeBlock, /pendaftar\.registration_payment\.review/);
 assert.match(financeBlock, /pendaftar\.registration_payment\.reopen/);
 assert.match(financeBlock, /dokumen\.payment_proof\.read/);

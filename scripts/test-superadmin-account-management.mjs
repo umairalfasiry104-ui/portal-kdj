@@ -29,6 +29,7 @@ const consultant = security.match(/'Admin Konsultan': Object\.freeze\(\[([\s\S]*
 const viewer = security.match(/'Admin Viewer': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
 assert.ok(verifikator && finance && consultant && viewer, 'All role profiles must be explicit.');
 assert.doesNotMatch(verifikator, /finance|registration_payment|payment_proof|booking\./);
+assert.match(finance, /pendaftar\.finance\.h45_exception\.approve/);
 assert.doesNotMatch(finance, /verification\.write|academic\.review|booking\.|lead\.qualification\.manage/);
 assert.doesNotMatch(consultant, /finance|payment_proof|verification\.write|registration_payment/);
 assert.doesNotMatch(viewer, /\.manage|\.write|\.review|\.retry|\.create/);
