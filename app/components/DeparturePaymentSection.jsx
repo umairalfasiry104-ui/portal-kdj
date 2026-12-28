@@ -211,7 +211,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                 throw new Error(data?.message || 'Gagal mengunggah bukti cicilan.');
             }
 
-            setSuccessMsg('Ã¢Å“â€¦ Bukti pembayaran cicilan berhasil diunggah! Menunggu verifikasi tim Admin KDJ.');
+            setSuccessMsg('✓ Bukti pembayaran cicilan berhasil diunggah! Menunggu verifikasi tim Admin KDJ.');
             setInstallmentAmount('');
             setReceiptFile(null);
             await loadData();
@@ -448,7 +448,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                                 <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
                                     <span className="font-semibold text-slate-500">Tiket & Visa:</span>
                                     <span className={`font-bold ${pkg.includes_ticket_visa ? 'text-emerald-700' : 'text-slate-400'}`}>
-                                        {pkg.includes_ticket_visa ? 'Termasuk Ã¢Å“â€¦' : 'Belum termasuk'}
+                                        {pkg.includes_ticket_visa ? 'Termasuk ✓' : 'Belum termasuk'}
                                     </span>
                                 </div>
                             </div>
@@ -620,7 +620,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                                         <td className="p-3">
                                             {inst.status === 'VERIFIED' && (
                                                 <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                                                    DIVERIFIKASI Ã¢Å“â€¦
+                                                    DIVERIFIKASI ✓
                                                 </span>
                                             )}
                                             {inst.status === 'PENDING_VERIFICATION' && (

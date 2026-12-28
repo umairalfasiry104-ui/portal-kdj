@@ -2,11 +2,13 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
 import { requireAdminSession } from '@/lib/security';
 import { canAccessArchive } from '../lib/admin-access';
 import AdminArchivePanel from './AdminArchivePanel';
 
 async function AdminArchiveContent() {
+  await connection();
   let auth;
   try {
     const cookieStore = await cookies();

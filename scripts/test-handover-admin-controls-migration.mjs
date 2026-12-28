@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,7 +90,7 @@ try {
     [sessionId, ids.consultant, 'Admin Konsultan', 'SENT', 'Terkonfirmasi di perangkat Admin', 'provider-confirmed-id']
   );
   assert.equal((await scalar('SELECT escalation_delivery_status FROM public.kdj_handover_sessions WHERE id = $1', [sessionId])).escalation_delivery_status, 'SENT');
-  console.log('PASS: SEND_STARTED â†’ UNKNOWN cannot be auto-claimed again; manual reconciliation requires an authorized Admin.');
+  console.log('PASS: SEND_STARTED -> UNKNOWN cannot be auto-claimed again; manual reconciliation requires an authorized Admin.');
 
   const activated = await scalar(
     'SELECT public.kdj_admin_transition_chat_handler($1, $2, $3, $4, $5, $6) AS result',
