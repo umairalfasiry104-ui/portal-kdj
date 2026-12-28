@@ -68,8 +68,25 @@ const expiredToken = signPayload({
 });
 assert.equal(verifyEmailOnboardingToken(expiredToken), null);
 
-const tamperedToken = validToken.slice(0, -1) + (validToken.endsWith('a') ? 'b' : 'a');
+const [tamperedPayload, tamperedSignature] = validToken.split('.');
+const tamperedToken = tamperedPayload + '.' +
+    (tamperedSignature[0] === 'A' ? 'B' : 'A') + tamperedSignature.slice(1);
 assert.equal(verifyEmailOnboardingToken(tamperedToken), null);
+
+const base64UrlAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const signatureLastIndex = base64UrlAlphabet.indexOf(tamperedSignature.charAt(tamperedSignature.length - 1));
+assert.notEqual(signatureLastIndex, -1);
+const nonCanonicalSignature = tamperedSignature.slice(0, -1) +
+    base64UrlAlphabet[signatureLastIndex ^ 0b11];
+assert.equal(Buffer.from(nonCanonicalSignature, 'base64url').length, 32);
+assert.deepEqual(
+    Buffer.from(nonCanonicalSignature, 'base64url'),
+    Buffer.from(tamperedSignature, 'base64url')
+);
+assert.equal(
+    verifyEmailOnboardingToken(tamperedPayload + '.' + nonCanonicalSignature),
+    null
+);
 
 const wrongTypeToken = signPayload({
     type: 'user',
