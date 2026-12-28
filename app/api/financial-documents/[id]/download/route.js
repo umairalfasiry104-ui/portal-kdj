@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, getUserSession, requireAdminSession } from '@/lib/security';
+import { getSupabaseAdmin, getUserSession, requireAdminSession, hasAdminPermission } from '@/lib/security';
 import { ensureFinancialDocumentPdf } from '@/lib/financial-document-storage.mjs';
 import { createHash } from 'node:crypto';
 
@@ -16,11 +16,15 @@ export async function GET(req, context) {
         const supabase = getSupabaseAdmin();
         const adminAuth = await requireAdminSession(req);
         let ownerId = null;
+        let isAdmin = false;
+        let archiveDownloadAllowed = false;
 
         if (adminAuth.authorized) {
-            if (adminAuth.admin?.role !== 'Super Admin') {
-                return NextResponse.json({ success: false, message: 'Akses dokumen keuangan hanya tersedia untuk Super Admin.' }, { status: 403 });
+            if (!hasAdminPermission(adminAuth.admin, 'dokumen.financial.read')) {
+                return NextResponse.json({ success: false, code: 'FORBIDDEN_ROLE_PERMISSION', message: 'Akses dokumen keuangan tidak diizinkan untuk peran Admin ini.' }, { status: 403 });
             }
+            isAdmin = true;
+            archiveDownloadAllowed = ['Super Admin', 'Admin Keuangan'].includes(adminAuth.admin?.role);
         } else {
             const session = await getUserSession(req);
             if (!session?.sub) {
@@ -31,7 +35,7 @@ export async function GET(req, context) {
 
         let query = supabase
             .from('kdj_financial_documents')
-            .select('id, pendaftar_id, document_type, document_number, amount_idr, status, issued_at, due_at, paid_at, document_snapshot, storage_path, sha256')
+            .select('id, pendaftar_id, document_type, document_number, amount_idr, status, issued_at, due_at, paid_at, document_snapshot, storage_path, sha256, departure_order_id, registration_payment_id, supersedes_document_id')
             .eq('id', id);
         if (ownerId) query = query.eq('pendaftar_id', ownerId);
 
@@ -39,6 +43,54 @@ export async function GET(req, context) {
         if (error) throw error;
         if (!document) {
             return NextResponse.json({ success: false, message: 'Dokumen tidak ditemukan.' }, { status: 404 });
+        }
+
+        const isVoid = document.status === 'VOID';
+        const isSupersededInvoice = document.document_type === 'INVOICE' && document.status === 'SUPERSEDED';
+        const isArchive = isVoid || isSupersededInvoice;
+
+        if (isAdmin && isArchive && !archiveDownloadAllowed) {
+            return NextResponse.json({
+                success: false,
+                code: 'ARCHIVED_FINANCIAL_DOCUMENT_ADMIN_FORBIDDEN',
+                message: 'Arsip invoice SUPERSEDED/VOID hanya dapat diunduh oleh Super Admin atau Admin Keuangan.'
+            }, { status: 403, headers: { 'Cache-Control': 'private, no-store' } });
+        }
+
+        if (ownerId && isArchive) {
+            let replacementInvoice = null;
+            let replacementQuery = supabase
+                .from('kdj_financial_documents')
+                .select('id, document_number, status')
+                .eq('document_type', 'INVOICE')
+                .in('status', ['ISSUED', 'PAID']);
+
+            if (document.departure_order_id) {
+                replacementQuery = replacementQuery.eq('departure_order_id', document.departure_order_id);
+            } else if (document.registration_payment_id) {
+                replacementQuery = replacementQuery.eq('registration_payment_id', document.registration_payment_id);
+            } else {
+                replacementQuery = null;
+            }
+
+            if (replacementQuery) {
+                const { data: replacement, error: replacementError } = await replacementQuery
+                    .order('issued_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                if (replacementError) throw replacementError;
+                replacementInvoice = replacement || null;
+            }
+
+            return NextResponse.json({
+                success: false,
+                code: 'FINANCIAL_DOCUMENT_ARCHIVED',
+                message: isSupersededInvoice
+                    ? 'Invoice ini sudah digantikan dan tidak berlaku. Gunakan invoice aktif penggantinya.'
+                    : 'Dokumen ini berstatus VOID dan tidak dapat diunduh.',
+                document: { id: document.id, document_number: document.document_number, status: document.status },
+                replacement_invoice: replacementInvoice
+            }, { status: 409, headers: { 'Cache-Control': 'private, no-store' } });
         }
 
         const rendered = await ensureFinancialDocumentPdf(supabase, document);

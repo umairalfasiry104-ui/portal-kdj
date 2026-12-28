@@ -10,9 +10,9 @@ export async function POST(req) {
     const auth = await requireAdminSession(req);
     if (!auth.authorized) return auth.response;
 
-    if (!hasAdminPermission(auth.admin, 'pendaftar.finance.write')) {
+    if (!hasAdminPermission(auth.admin, 'departure.payment.review')) {
         return NextResponse.json(
-            { success: false, message: 'Hanya Super Admin dan Admin Keuangan yang berhak memverifikasi cicilan.' },
+            { success: false, message: 'Verifikasi cicilan hanya tersedia untuk Super Admin dan Admin Keuangan.' },
             { status: 403 }
         );
     }

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { validateApplicantDocumentMetadata } from '@/lib/applicant-document-validation.js';
 import DeparturePaymentSection from './components/DeparturePaymentSection';
 import FinancialDocumentsList from './components/FinancialDocumentsList';
 
@@ -36,6 +37,21 @@ function KDJLogoSquare({ size = 'md' }) {
             />
         </div>
     );
+}
+
+function isMinorByBirthDate(dateOfBirth) {
+    if (typeof dateOfBirth !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return false;
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).formatToParts(new Date());
+    const today = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    const [birthYear, birthMonth, birthDay] = dateOfBirth.split('-').map(Number);
+    let age = Number(today.year) - birthYear;
+    if (Number(today.month) < birthMonth || (Number(today.month) === birthMonth && Number(today.day) < birthDay)) age -= 1;
+    return age < 18;
 }
 
 // Top Bar & Navbar Resmi
@@ -81,11 +97,18 @@ export default function PortalKDJ() {
     const [followupConsent, setFollowupConsent] = useState(false);
     const [savingFollowupConsent, setSavingFollowupConsent] = useState(false);
     const [followupConsentMessage, setFollowupConsentMessage] = useState('');
+    const [referralCode, setReferralCode] = useState('');
+    const [referralValidation, setReferralValidation] = useState(null);
+    const [checkingReferralCode, setCheckingReferralCode] = useState(false);
 
     const [formData, setFormData] = useState({
         nama_lengkap: '',
+        email: '',
+        passport_status: 'BELUM_ADA',
         nama_orang_tua_wali: '',
         no_wa_orang_tua_wali: '',
+        parent_consent_granted: false,
+        ijazah_original_confirmed: false,
         tempat_lahir: '',
         tanggal_lahir: '',
         jenis_kelamin: 'Laki-laki',
@@ -94,8 +117,43 @@ export default function PortalKDJ() {
         asal_sekolah: '',
         tahun_lulus: '',
         pilihan_kampus: 'University of Jordan',
-        pilihan_jurusan: 'Syariah / Ushuluddin'
+        pilihan_jurusan: 'Fiqh wa Ushul'
     });
+
+    const handleCheckReferralCode = async () => {
+        const normalizedCode = referralCode.trim().toUpperCase();
+        if (!normalizedCode) {
+            setReferralValidation(null);
+            return;
+        }
+        setCheckingReferralCode(true);
+        setReferralValidation(null);
+        try {
+            const response = await fetch('/api/referral-codes/validate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: normalizedCode })
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.valid !== true) {
+                setReferralValidation({
+                    valid: false,
+                    code: normalizedCode,
+                    message: result?.message || 'Kode promo belum dapat divalidasi.'
+                });
+                return;
+            }
+            setReferralValidation({ ...result, code: normalizedCode });
+        } catch {
+            setReferralValidation({
+                valid: false,
+                code: normalizedCode,
+                message: 'Gagal memeriksa kode promo. Periksa koneksi lalu coba kembali.'
+            });
+        } finally {
+            setCheckingReferralCode(false);
+        }
+    };
 
     const fetchUploadedDocs = async (userPhone) => {
     try {
@@ -143,9 +201,14 @@ export default function PortalKDJ() {
 
                     // Isi formData jika sebelumnya masih kosong tetapi di DB sudah ada
                     setFormData((prev) => ({
+                        ...prev,
                         nama_lengkap: prev.nama_lengkap || data.pendaftar.nama_lengkap || '',
+                        email: prev.email || data.pendaftar.email || '',
+                        passport_status: data.pendaftar.passport_status || prev.passport_status || 'BELUM_ADA',
                         nama_orang_tua_wali: prev.nama_orang_tua_wali || data.pendaftar.nama_orang_tua_wali || '',
                         no_wa_orang_tua_wali: prev.no_wa_orang_tua_wali || data.pendaftar.no_wa_orang_tua_wali || '',
+                        parent_consent_granted: data.pendaftar.parent_consent_granted === true,
+                        ijazah_original_confirmed: data.pendaftar.ijazah_original_confirmed === true,
                         tempat_lahir: prev.tempat_lahir || data.pendaftar.tempat_lahir || '',
                         tanggal_lahir: prev.tanggal_lahir || data.pendaftar.tanggal_lahir || '',
                         jenis_kelamin: prev.jenis_kelamin || data.pendaftar.jenis_kelamin || 'Laki-laki',
@@ -154,13 +217,12 @@ export default function PortalKDJ() {
                         asal_sekolah: prev.asal_sekolah || data.pendaftar.asal_sekolah || '',
                         tahun_lulus: prev.tahun_lulus || data.pendaftar.tahun_lulus || '',
                         pilihan_kampus: prev.pilihan_kampus || data.pendaftar.pilihan_kampus || 'University of Jordan',
-                        pilihan_jurusan: prev.pilihan_jurusan || data.pendaftar.pilihan_jurusan || 'Syariah / Ushuluddin'
+                        pilihan_jurusan: prev.pilihan_jurusan || data.pendaftar.pilihan_jurusan || 'Fiqh wa Ushul'
                     }));
 
                     const st = (data.pendaftar.status_pendaftaran || '').toLowerCase();
-                    if (st === 'rejected') {
-                        setWizardStep(4);
-                    }
+                    if (st === 'rejected') setWizardStep(3);
+                    else if (data.registration_payment?.id) setWizardStep(4);
                 }
             }
         } catch (err) {
@@ -192,8 +254,12 @@ export default function PortalKDJ() {
 
         setFormData({
             nama_lengkap: parsed.nama_lengkap || '',
+            email: parsed.email || '',
+            passport_status: parsed.passport_status || 'BELUM_ADA',
             nama_orang_tua_wali: parsed.nama_orang_tua_wali || '',
             no_wa_orang_tua_wali: parsed.no_wa_orang_tua_wali || '',
+            parent_consent_granted: parsed.parent_consent_granted === true,
+            ijazah_original_confirmed: parsed.ijazah_original_confirmed === true,
             tempat_lahir: parsed.tempat_lahir || '',
             tanggal_lahir: parsed.tanggal_lahir || '',
             jenis_kelamin: parsed.jenis_kelamin || 'Laki-laki',
@@ -202,7 +268,7 @@ export default function PortalKDJ() {
             asal_sekolah: parsed.asal_sekolah || '',
             tahun_lulus: parsed.tahun_lulus || '',
             pilihan_kampus: parsed.pilihan_kampus || 'University of Jordan',
-            pilihan_jurusan: parsed.pilihan_jurusan || 'Syariah / Ushuluddin'
+            pilihan_jurusan: parsed.pilihan_jurusan ?? 'Fiqh wa Ushul'
         });
 
         if (parsed.no_wa) {
@@ -312,8 +378,12 @@ export default function PortalKDJ() {
                 localStorage.setItem('kdj_user', JSON.stringify(data.user));
                 setFormData({
                     nama_lengkap: data.user.nama_lengkap || '',
+                    email: data.user.email || '',
+                    passport_status: data.user.passport_status || 'BELUM_ADA',
                     nama_orang_tua_wali: data.user.nama_orang_tua_wali || '',
                     no_wa_orang_tua_wali: data.user.no_wa_orang_tua_wali || '',
+                    parent_consent_granted: data.user.parent_consent_granted === true,
+                    ijazah_original_confirmed: data.user.ijazah_original_confirmed === true,
                     tempat_lahir: data.user.tempat_lahir || '',
                     tanggal_lahir: data.user.tanggal_lahir || '',
                     jenis_kelamin: data.user.jenis_kelamin || 'Laki-laki',
@@ -322,7 +392,7 @@ export default function PortalKDJ() {
                     asal_sekolah: data.user.asal_sekolah || '',
                     tahun_lulus: data.user.tahun_lulus || '',
                     pilihan_kampus: data.user.pilihan_kampus || 'University of Jordan',
-                    pilihan_jurusan: data.user.pilihan_jurusan || 'Syariah / Ushuluddin'
+                    pilihan_jurusan: data.user.pilihan_jurusan ?? 'Fiqh wa Ushul'
                 });
                 fetchUploadedDocs(data.user.no_wa);
             } else {
@@ -339,44 +409,60 @@ export default function PortalKDJ() {
         const isFinalSubmit = nextStep === null;
         const hasPaidRegistration = user?.registration_payment?.status === 'PAID'
             || user?.status_pembayaran === 'Lunas';
-        const hasLegacyPaymentWorkflow = Boolean(user?.bukti_bayar_url)
+        const hasExistingPaymentWorkflow = Boolean(user?.registration_payment?.id)
+            || hasPaidRegistration
+            || Boolean(user?.bukti_bayar_url)
             || ['Menunggu Verifikasi', 'Ditolak'].includes(user?.status_pembayaran);
-        const isInitialSubmit = nextStep === 3
-            && !user?.registration_payment?.id
-            && !hasPaidRegistration
-            && !hasLegacyPaymentWorkflow;
+        const isInitialSubmit = isFinalSubmit && !hasExistingPaymentWorkflow;
+        const isMinorApplicant = isMinorByBirthDate(formData.tanggal_lahir);
 
-        if (isInitialSubmit) {
-            const requiredInitialFields = [
-                'nama_lengkap', 'tempat_lahir', 'tanggal_lahir', 'jenis_kelamin',
-                'nama_orang_tua_wali', 'no_wa_orang_tua_wali',
-                'alamat_lengkap', 'asal_sekolah', 'tahun_lulus',
-                'pilihan_kampus', 'pilihan_jurusan'
-            ];
-            const missingInitialFields = requiredInitialFields.filter((field) => (
-                formData[field] === null
-                || formData[field] === undefined
-                || String(formData[field]).trim() === ''
-            ));
-            if (missingInitialFields.length > 0) {
-                alert('Lengkapi data diri, nama & nomor WhatsApp orang tua/wali, asal sekolah, tahun lulus, kampus, dan jurusan sebelum membuat tagihan.');
-                setWizardStep(1);
+        if (isInitialSubmit && referralCode.trim()) {
+            const normalizedCode = referralCode.trim().toUpperCase();
+            if (referralValidation?.valid !== true || referralValidation.code !== normalizedCode) {
+                alert('Periksa kode promo terlebih dahulu. Kode yang tidak valid tidak dapat digunakan untuk membuat invoice.');
                 return;
             }
         }
 
-        // Final submit hanya untuk berkas akademik setelah pembayaran PAID.
         if (isFinalSubmit) {
-            if (!hasPaidRegistration) {
-                alert('Pembayaran harus dikonfirmasi Lunas oleh Admin sebelum upload dan submit berkas.');
+            const requiredFields = [
+                'nama_lengkap', 'email', 'nama_orang_tua_wali', 'no_wa_orang_tua_wali',
+                'tempat_lahir', 'tanggal_lahir', 'alamat_lengkap', 'asal_sekolah',
+                'tahun_lulus', 'pilihan_kampus', 'passport_status'
+            ];
+            if (formData.passport_status === 'SUDAH_ADA' && !formData.no_paspor.trim()) {
+                alert('Nomor paspor wajib diisi karena status paspor dipilih Sudah ada.');
+                setWizardStep(1);
+                return;
+            }
+            const missingFields = requiredFields.filter((field) => (
+                formData[field] === null || formData[field] === undefined || String(formData[field]).trim() === ''
+            ));
+            if (formData.pilihan_kampus !== 'Markaz Lughah (WISE University)' && !formData.pilihan_jurusan) {
+                missingFields.push('pilihan_jurusan');
+            }
+            if (missingFields.length > 0) {
+                alert('Lengkapi seluruh data diri, email, kontak orang tua/wali, dan pilihan pendidikan terlebih dahulu.');
+                setWizardStep(['nama_lengkap','email','nama_orang_tua_wali','no_wa_orang_tua_wali','tempat_lahir','tanggal_lahir','alamat_lengkap'].some((field) => missingFields.includes(field)) ? 1 : 2);
+                return;
+            }
+            if (isMinorApplicant && formData.parent_consent_granted !== true) {
+                alert('Pendaftar berusia di bawah 18 tahun wajib mencentang persetujuan orang tua/wali.');
+                setWizardStep(1);
+                return;
+            }
+            if (formData.ijazah_original_confirmed !== true) {
+                alert('Anda wajib menyatakan bahwa dokumen yang diunggah adalah Ijazah asli. SKL sementara tidak diterima.');
                 setWizardStep(3);
                 return;
             }
+
             const requiredDocs = ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'];
+            if (formData.passport_status === 'SUDAH_ADA') requiredDocs.push('paspor');
             const missingDocs = requiredDocs.filter((doc) => !uploadedDocs[doc]);
             if (missingDocs.length > 0) {
-                alert(`Mohon lengkapi dokumen wajib di Step 4 terlebih dahulu: ${missingDocs.join(', ').toUpperCase()}`);
-                setWizardStep(4);
+                alert(`Mohon unggah seluruh dokumen wajib: ${missingDocs.join(', ').toUpperCase()}.`);
+                setWizardStep(3);
                 return;
             }
         }
@@ -386,60 +472,54 @@ export default function PortalKDJ() {
         const isRevision = currentStatus === 'rejected';
 
         try {
-            const res = await fetch('/api/pendaftar', {
+            const response = await fetch('/api/pendaftar', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     no_wa: user.no_wa,
                     ...formData,
+                    passport_status: formData.passport_status,
                     is_initial_submit: isInitialSubmit,
                     is_final_submit: isFinalSubmit,
-                    is_revision: isRevision
+                    is_revision: isRevision,
+                    referral_code: isInitialSubmit ? referralCode.trim().toUpperCase() : null
                 })
             });
-
-            const data = await res.json();
-            if (data.success) {
-                // Jangan kunci status pendaftaran jika baru simpan per-step (belum Final Submit)
-                const safeStatus = isFinalSubmit
-                    ? (isRevision ? 'Revisi Diajukan' : (data.user?.status_pendaftaran || 'Submitted'))
-                    : isInitialSubmit
-                        ? (data.user?.status_pendaftaran || 'draft_berkas')
-                        : (isRevision ? 'Rejected' : 'Draft');
-
-                const updatedUser = {
-                    ...user,
-                    ...formData,
-                    ...(data.user || {}),
-                    ...(data.payment ? { registration_payment: data.payment } : {}),
-                    status_pendaftaran: safeStatus
-                };
-
-                setUser(updatedUser);
-                localStorage.setItem('kdj_user', JSON.stringify(updatedUser));
-
-
-if (nextStep) {
-    setWizardStep(nextStep);
-} else {
-    setIsUnlockedManually(false);
-
-    const notifInfo = data.wa_notified
-        ? 'Notifikasi konfirmasi telah dikirim ke WhatsApp Anda.'
-        : 'Data Anda telah tercatat di sistem (notifikasi WhatsApp sedang dalam antrean).';
-
-    alert(
-        isRevision
-            ? `Perbaikan berkas berhasil dikirim ulang! ${notifInfo}`
-            : `Pendaftaran & Bukti Pembayaran selesai dikirim! ${notifInfo}`
-    );
-}
-
-            } else {
-                alert('❌ Gagal menyimpan: ' + data.message);
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success !== true) {
+                alert('Gagal menyimpan pendaftaran: ' + (result?.message || 'Respons server tidak valid.'));
+                return;
             }
-        } catch {
-            alert('❌ Terjadi kesalahan saat menyimpan data.');
+
+            const safeStatus = isFinalSubmit
+                ? (isRevision ? 'Revisi Diajukan' : (result.user?.status_pendaftaran || 'draft_berkas'))
+                : (isRevision ? 'Rejected' : (result.user?.status_pendaftaran || 'Draft'));
+            const updatedUser = {
+                ...user,
+                ...formData,
+                ...(result.user || {}),
+                ...(result.payment ? { registration_payment: result.payment } : {}),
+                status_pendaftaran: safeStatus
+            };
+
+            setUser(updatedUser);
+            localStorage.setItem('kdj_user', JSON.stringify(updatedUser));
+
+            if (nextStep) {
+                setWizardStep(nextStep);
+            } else {
+                setIsUnlockedManually(false);
+                setWizardStep(4);
+                const invoiceMessage = result.payment?.invoice_ref
+                    ? `Invoice ${result.payment.invoice_ref} sudah tersedia.`
+                    : 'Data berhasil disimpan. Tagihan yang sudah ada tetap dipertahankan.';
+                const notificationMessage = result.wa_notified
+                    ? ' Notifikasi WhatsApp telah dikirim.'
+                    : ' Notifikasi WhatsApp diproses melalui antrean.';
+                alert(`Formulir dan berkas pendaftaran berhasil dikirim. ${invoiceMessage} Silakan lanjut ke pembayaran.${notificationMessage}`);
+            }
+        } catch (error) {
+            alert('Terjadi kesalahan saat menyimpan data. ' + (error?.message || ''));
         } finally {
             setLoading(false);
         }
@@ -449,8 +529,19 @@ if (nextStep) {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        if (file.size > 5 * 1024 * 1024) {
-            alert('Ukuran file maksimal 5 MB!');
+        const fileValidation = validateApplicantDocumentMetadata(file);
+        if (!fileValidation.ok) {
+            alert(fileValidation.message);
+            return;
+        }
+        const originalExtension = String(file.name || '').toLowerCase().split('.').pop();
+        const acceptedExtensions = file.type === 'application/pdf'
+            ? ['pdf']
+            : file.type === 'image/jpeg'
+                ? ['jpg', 'jpeg']
+                : ['png'];
+        if (!acceptedExtensions.includes(originalExtension)) {
+            alert('Ekstensi file harus sesuai dengan tipe PDF, JPEG, atau PNG.');
             return;
         }
 
@@ -559,6 +650,23 @@ if (nextStep) {
 
         const inputClass =
             'w-full px-3.5 py-2.5 bg-white text-slate-900 placeholder:text-slate-400 disabled:bg-slate-100 disabled:text-slate-500 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#06315b] focus:ring-1 focus:ring-[#06315b]';
+        const standardMajors = ['Fiqh wa Ushul', 'Ushuluddin', 'Ekonomi Syariah', 'Dirosat Islamiyah', 'Sastra Arab', 'Umum'];
+        const wiseOnlineMajors = ["Fiqh Syafi'i", 'Fiqh Hanafi', 'Fiqh Maliki'];
+        const campusMajors = formData.pilihan_kampus === 'WISE Online'
+            ? wiseOnlineMajors
+            : standardMajors;
+        const activeCampuses = [
+            'University of Jordan',
+            'Yarmouk University',
+            'WISE University',
+            'WISE Online',
+            'Markaz Lughah (WISE University)'
+        ];
+        const legacyMajors = ['Syariah', 'Aqidah', 'Fiqh wa Ushuluhu', 'Bahasa & Sastra Arab', 'Syariah / Ushuluddin'];
+        const isLegacyMajorValue = Boolean(formData.pilihan_jurusan)
+            && !campusMajors.includes(formData.pilihan_jurusan)
+            && legacyMajors.includes(formData.pilihan_jurusan);
+        const isLegacyCampusValue = !activeCampuses.includes(formData.pilihan_kampus);
 
         return (
             <div className="min-h-screen bg-slate-100 text-slate-800 pb-14">
@@ -652,13 +760,12 @@ if (nextStep) {
                             </section>
                         )}
 
-                        {/* WIZARD NAVIGATION (4 LANGKAH) */}
+                        {/* WIZARD NAVIGATION (3 LANGKAH FORM) */}
                         <div className="flex items-start justify-between max-w-2xl mx-auto mb-10">
                             {[
                                 { num: 1, label: 'Data Diri' },
-                                { num: 2, label: 'Kampus & Jurusan' },
-                                { num: 3, label: 'Pembayaran' },
-                                { num: 4, label: 'Upload Berkas' }
+                                { num: 2, label: 'Pendidikan & Kampus/Jurusan' },
+                                { num: 3, label: 'Upload Berkas' }
                             ].map((item, idx) => (
                                 <div key={item.num} className="flex items-start flex-1 last:flex-none min-w-0">
                                     <button
@@ -683,7 +790,7 @@ if (nextStep) {
                                         </span>
                                     </button>
 
-                                    {idx < 3 && (
+                                    {idx < 2 && (
                                         <div className={`flex-1 h-0.5 mx-2 sm:mx-4 mt-5 transition ${
                                             wizardStep > item.num ? 'bg-[#06315b]' : 'bg-slate-200'
                                         }`} />
@@ -813,15 +920,47 @@ if (nextStep) {
                                         />
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nomor Paspor (opsional; lengkapi melalui Admin Human setelah pendaftaran, paling lambat H-45)</label>
-                                        <input
-                                            type="text"
+                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">Status Paspor <span className="text-red-500">*</span></label>
+                                        <select
                                             disabled={isLocked}
-                                            value={formData.no_paspor}
-                                            onChange={(e) => setFormData({ ...formData, no_paspor: e.target.value })}
-                                            placeholder="Contoh: X1234567"
+                                            value={formData.passport_status}
+                                            onChange={(event) => setFormData({ ...formData, passport_status: event.target.value })}
+                                            className={inputClass}
+                                        >
+                                            <option value="SUDAH_ADA">Sudah ada</option>
+                                            <option value="BELUM_ADA">Belum ada</option>
+                                        </select>
+                                        {formData.passport_status === 'SUDAH_ADA' ? (
+                                            <>
+                                                <label className="block text-xs font-semibold text-slate-700 mt-3 mb-1.5">Nomor Paspor <span className="text-red-500">*</span></label>
+                                                <input
+                                                    type="text"
+                                                    disabled={isLocked}
+                                                    value={formData.no_paspor}
+                                                    onChange={(event) => setFormData({ ...formData, no_paspor: event.target.value })}
+                                                    placeholder="Contoh: X1234567"
+                                                    className={inputClass}
+                                                />
+                                            </>
+                                        ) : (
+                                            <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
+                                                Paspor belum tersedia. Paspor wajib diserahkan langsung kepada Admin Verifikator paling lambat H-45 sebelum keberangkatan. Kolom nomor dan upload paspor tidak diperlukan pada tahap ini.
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">Email Aktif <span className="text-red-500">*</span></label>
+                                        <input
+                                            type="email"
+                                            autoComplete="email"
+                                            maxLength={254}
+                                            disabled={isLocked}
+                                            value={formData.email}
+                                            onChange={(event) => setFormData({ ...formData, email: event.target.value.trimStart() })}
+                                            placeholder="nama@email.com"
                                             className={inputClass}
                                         />
+                                        <p className="mt-1 text-[10px] text-slate-500">Email disimpan sebagai data kontak. Login melalui Email OTP belum diaktifkan pada tahap ini.</p>
                                     </div>
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nomor WhatsApp Terdaftar</label>
@@ -854,11 +993,27 @@ if (nextStep) {
                                             disabled={isLocked}
                                             value={formData.no_wa_orang_tua_wali}
                                             onChange={(e) => setFormData({ ...formData, no_wa_orang_tua_wali: e.target.value })}
-                                            placeholder="08xxxxxxxxxx atau +62xxxxxxxxxx"
+                                            placeholder="+62..., +962..., +967..., atau kode negara lain"
                                             className={inputClass}
                                         />
-                                        <p className="text-[10px] text-slate-500 mt-1">Nomor akan disimpan dalam format 08xxxxxxxxxx.</p>
+                                        <p className="text-[10px] text-slate-500 mt-1">Gunakan format internasional, misalnya +6281234567890 atau +96279xxxxxxx.</p>
                                     </div>
+                                    {isMinorByBirthDate(formData.tanggal_lahir) && (
+                                        <div className="md:col-span-2 rounded-xl border border-amber-300 bg-amber-50 p-4">
+                                            <p className="text-xs font-extrabold text-amber-950">Persetujuan Orang Tua/Wali — Wajib karena usia di bawah 18 tahun</p>
+                                            <label className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-amber-950">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={formData.parent_consent_granted === true}
+                                                    disabled={isLocked}
+                                                    onChange={(event) => setFormData({ ...formData, parent_consent_granted: event.target.checked })}
+                                                    className="mt-0.5 h-4 w-4 accent-[#06315b]"
+                                                />
+                                                <span>Saya menyatakan bahwa orang tua/wali telah mengetahui dan menyetujui proses pendaftaran serta pengurusan studi saya melalui KDJ.</span>
+                                            </label>
+                                            <p className="mt-2 text-[10px] text-amber-800">Kotak ini tidak dicentang otomatis. Server menghitung usia berdasarkan tanggal kalender Asia/Jakarta.</p>
+                                        </div>
+                                    )}
                                     <div className="md:col-span-2">
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Alamat Lengkap Domisili <span className="text-red-500">*</span></label>
                                         <textarea
@@ -918,37 +1073,74 @@ if (nextStep) {
                                         />
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">Pilihan Universitas di Yordania <span className="text-red-500">*</span></label>
+                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">Pilihan Kampus / Program <span className="text-red-500">*</span></label>
                                         <select
                                             disabled={isLocked}
                                             value={formData.pilihan_kampus}
-                                            onChange={(e) => setFormData({ ...formData, pilihan_kampus: e.target.value })}
+                                            onChange={(event) => {
+                                                const nextCampus = event.target.value;
+                                                const nextMajors = nextCampus === 'WISE Online'
+                                                    ? wiseOnlineMajors
+                                                    : nextCampus === 'Markaz Lughah (WISE University)' ? [] : standardMajors;
+                                                setFormData({
+                                                    ...formData,
+                                                    pilihan_kampus: nextCampus,
+                                                    pilihan_jurusan: nextMajors[0] || ''
+                                                });
+                                            }}
                                             className={inputClass}
                                         >
-                                            <option value="University of Jordan">University of Jordan (Amman)</option>
-                                            <option value="Yarmouk University">Yarmouk University (Irbid)</option>
-                                            <option value="WISE">WISE</option>
+                                            {isLegacyCampusValue && (
+                                                <option value={formData.pilihan_kampus} disabled>
+                                                    {formData.pilihan_kampus} (data lama — tidak tersedia untuk pilihan baru)
+                                                </option>
+                                            )}
+                                            <option value="University of Jordan">University of Jordan</option>
+                                            <option value="Yarmouk University">Yarmouk University</option>
+                                            <option value="WISE University">WISE University</option>
+                                            <option value="WISE Online">WISE Online</option>
+                                            <option value="Markaz Lughah (WISE University)">Markaz Lughah (WISE University)</option>
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">Pilihan Jurusan <span className="text-red-500">*</span></label>
-                                        <select
-                                            disabled={isLocked}
-                                            value={formData.pilihan_jurusan}
-                                            onChange={(e) => setFormData({ ...formData, pilihan_jurusan: e.target.value })}
-                                            className={inputClass}
-                                        >
-                                            <option value="Syariah / Ushuluddin">Syariah / Ushuluddin</option>
-                                            <option value="Ekonomi Syariah">Ekonomi Syariah</option>
-                                            <option value="Bahasa & Sastra Arab">Bahasa & Sastra Arab</option>
-                                            <option value="Fiqh wa Ushuluhu">Fiqh wa Ushuluhu</option>
-                                            <option value="Syariah">Syariah</option>
-                                            <option value="Aqidah">Aqidah</option>
-                                            <option value="Umum">Rumpun Umum (dikonfirmasi Admin Konsultan)</option>
-                                        </select>
-                                        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
-                                            Jika memilih rumpun Umum, Admin Konsultan akan menghubungi Anda untuk mengonfirmasi pilihan jurusan dan kampus yang sesuai.
-                                        </p>
+                                        {formData.pilihan_kampus === 'Markaz Lughah (WISE University)' ? (
+                                            <>
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Jurusan</label>
+                                                <div className="rounded-lg border border-slate-200 bg-slate-100 p-3 text-xs text-slate-600">
+                                                    Program Markaz Lughah (WISE University) tidak menggunakan pilihan jurusan.
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Pilihan Jurusan <span className="text-red-500">*</span></label>
+                                                <select
+                                                    disabled={isLocked}
+                                                    value={formData.pilihan_jurusan}
+                                                    onChange={(event) => setFormData({ ...formData, pilihan_jurusan: event.target.value })}
+                                                    className={inputClass}
+                                                >
+                                                    {isLegacyMajorValue && (
+                                                        <option value={formData.pilihan_jurusan} disabled>
+                                                            {formData.pilihan_jurusan} (data lama — tidak tersedia untuk pilihan baru)
+                                                        </option>
+                                                    )}
+                                                    {campusMajors.map((major) => (
+                                                        <option key={major} value={major}>
+                                                            {major === 'Umum' ? 'Umum (wajib konsultasi Admin)' : major}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                                {formData.pilihan_jurusan === 'Umum' ? (
+                                                    <p className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
+                                                        Pilihan Umum otomatis menahan pemilihan paket keberangkatan sampai Admin Konsultan menyelesaikan konsultasi dan menetapkan program.
+                                                    </p>
+                                                ) : (
+                                                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                                                        Pilihan jurusan mengikuti kampus/program yang dipilih.
+                                                    </p>
+                                                )}
+                                            </>
+                                        )}
                                     </div>
                                 </div>
 
@@ -987,20 +1179,26 @@ if (nextStep) {
                             </div>
                         )}
 
-                        {/* STEP 4: UPLOAD BERKAS (AFTER PAYMENT CONFIRMED) */}
-                        {wizardStep === 4 && (
+                        {/* STEP 3: UPLOAD BERKAS */}
+                        {wizardStep === 3 && (
                             <div className="space-y-6">
                                 <div className="border-l-4 border-[#06315b] pl-3">
-                                    <h2 className="text-base font-bold text-[#06315b]">4. Unggah Dokumen Persyaratan (Attachments)</h2>
-                                    <p className="text-xs text-slate-500">Unggah berkas awal dalam format PDF, JPG, atau PNG (maks. 5 MB). Akta Kelahiran wajib diunggah saat pendaftaran awal. Dokumen paspor tidak diunggah melalui Portal dan tidak boleh dikirim ke WhatsApp Bot. Setelah pendaftaran, kirim langsung ke WhatsApp pribadi Admin Human menggunakan nomor yang diberikan langsung oleh Admin Human, paling lambat H-45 sebelum keberangkatan.</p>
+                                    <h2 className="text-base font-bold text-[#06315b]">3. Upload Berkas Pendaftaran</h2>
+                                    <p className="text-xs text-slate-500">Unggah file PDF/JPEG/PNG berukuran 1 byte–5 MB. Upload akademik dapat dilakukan sebelum pembayaran biaya pendaftaran.</p>
+                                    <p className="mt-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold leading-relaxed text-red-900">
+                                        IJAZAH ASLI WAJIB. Unggah scan Ijazah asli SMA/MA/Pesantren sederajat. SKL sementara atau surat keterangan lulus tidak diterima.
+                                    </p>
                                 </div>
 
                                 <div className="space-y-4">
                                     {[
-                                        { id: 'pasfoto', title: 'Pasfoto Resmi (4x6 Latar Putih)', req: 'Wajib' },
-                                        { id: 'ijazah', title: 'Ijazah SMA / MA / Pesantren Sederajat', req: 'Wajib' },
+                                        { id: 'pasfoto', title: 'Pasfoto Resmi (4×6, Latar Putih)', req: 'Wajib' },
+                                        ...(formData.passport_status === 'SUDAH_ADA'
+                                            ? [{ id: 'paspor', title: 'Scan Halaman Identitas Paspor Aktif', req: 'Wajib' }]
+                                            : []),
+                                        { id: 'ijazah', title: 'Scan IJAZAH ASLI SMA / MA / Pesantren Sederajat', req: 'Wajib — SKL tidak diterima' },
                                         { id: 'transkrip', title: 'Transkrip Nilai / SKHUN', req: 'Wajib' },
-                                        { id: 'akta_kelahiran', title: 'Scan Akta Kelahiran', req: 'Wajib saat pendaftaran' }
+                                        { id: 'akta_kelahiran', title: 'Scan Akta Kelahiran', req: 'Wajib' }
                                     ].map((doc) => {
                                         const uploaded = uploadedDocs[doc.id];
                                         const isCurrentUploading = uploadingDoc === doc.id;
@@ -1056,22 +1254,79 @@ if (nextStep) {
                                     })}
                                 </div>
 
+                                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                                    <label className="flex items-start gap-2 text-xs leading-relaxed text-amber-950">
+                                        <input
+                                            type="checkbox"
+                                            checked={formData.ijazah_original_confirmed === true}
+                                            disabled={isLocked}
+                                            onChange={(event) => setFormData({ ...formData, ijazah_original_confirmed: event.target.checked })}
+                                            className="mt-0.5 h-4 w-4 accent-[#06315b]"
+                                        />
+                                        <span>Saya menyatakan bahwa file yang diunggah adalah scan Ijazah asli SMA/MA/Pesantren sederajat, bukan SKL sementara atau surat keterangan lulus.</span>
+                                    </label>
+                                </div>
+                                {!user?.registration_payment?.id && !['Menunggu Verifikasi', 'Lunas'].includes(user?.status_pembayaran) && (
+                                    <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 space-y-3">
+                                        <div>
+                                            <p className="text-sm font-bold text-[#06315b]">Kode promo / referral (opsional)</p>
+                                            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                                                Masukkan satu kode promo bulanan. Potongan biaya pendaftaran dan tambahan potongan paket Platinum akan tersimpan pada invoice.
+                                            </p>
+                                        </div>
+                                        <div className="flex flex-col sm:flex-row gap-2">
+                                            <input
+                                                type="text"
+                                                value={referralCode}
+                                                maxLength={40}
+                                                autoComplete="off"
+                                                onChange={(event) => {
+                                                    setReferralCode(event.target.value.toUpperCase());
+                                                    setReferralValidation(null);
+                                                }}
+                                                placeholder="Contoh: EARLYBIRD-2027"
+                                                className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase outline-none focus:border-[#06315b]"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleCheckReferralCode}
+                                                disabled={checkingReferralCode || !referralCode.trim()}
+                                                className="rounded-lg bg-[#06315b] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                                            >
+                                                {checkingReferralCode ? 'Memeriksa...' : 'Cek Kode'}
+                                            </button>
+                                        </div>
+                                        {referralValidation?.valid === true && referralValidation.code === referralCode.trim().toUpperCase() && (
+                                            <div className="rounded-lg border border-emerald-200 bg-white p-3 text-xs text-emerald-800">
+                                                <p className="font-bold">Kode {referralValidation.code} valid.</p>
+                                                <p className="mt-1">Potongan pendaftaran: {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(referralValidation.registration_discount_amount_idr)}.</p>
+                                                <p>Potongan tambahan paket Platinum: {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(referralValidation.platinum_extra_discount_amount_idr)}.</p>
+                                            </div>
+                                        )}
+                                        {referralValidation?.valid === false && referralValidation.code === referralCode.trim().toUpperCase() && (
+                                            <p role="alert" className="text-xs font-semibold text-rose-700">{referralValidation.message}</p>
+                                        )}
+                                        {!!referralCode.trim() && referralValidation?.code !== referralCode.trim().toUpperCase() && (
+                                            <p className="text-xs text-amber-800">Klik “Cek Kode” setelah memasukkan atau mengubah kode promo.</p>
+                                        )}
+                                    </div>
+                                )}
                                 <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
-                                    <button type="button" onClick={() => setWizardStep(3)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
-                                        &lt; Kembali ke Pembayaran
+                                    <button type="button" onClick={() => setWizardStep(2)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
+                                        &lt; Kembali ke Pendidikan
                                     </button>
-                                    <button type="button" onClick={() => handleSaveStep(null)} disabled={loading || !((user?.registration_payment?.status === 'PAID') || user?.status_pembayaran === 'Lunas')} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
-                                        {loading ? 'Mengirim...' : 'Submit Berkas ke Admin'}
+                                    <button type="button" onClick={() => handleSaveStep(null)} disabled={loading} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
+                                        {loading ? 'Mengirim...' : 'Submit Pendaftaran & Lanjut Pembayaran'}
                                     </button>
                                 </div>
                             </div>
                         )}
 
-                        {/* STEP 3: PEMBAYARAN ADMINISTRASI */}
-                        {wizardStep === 3 && (
+                        {/* HALAMAN PEMBAYARAN SETELAH FORM 3 TAHAP DI-SUBMIT */}
+                        {wizardStep === 4 && (
                             <div className="space-y-6">
                                 <div className="border-l-4 border-[#06315b] pl-3">
-                                    <h2 className="text-base font-bold text-[#06315b]">3. Pembayaran Biaya Pendaftaran & Administrasi</h2>
+                                    <h2 className="text-base font-bold text-[#06315b]">4. Pembayaran Biaya Pendaftaran & Administrasi</h2>
                                     <p className="text-xs text-slate-500">Selesaikan pembayaran tagihan pendaftaran dan unggah bukti transfer Anda di bawah ini.</p>
                                 </div>
 
@@ -1098,7 +1353,7 @@ if (nextStep) {
                                     <div className="flex justify-between items-center pt-1">
                                         <span className="text-sm font-bold text-slate-800">Total Nominal Tagihan</span>
                                         <span className="text-xl sm:text-2xl font-extrabold text-[#06315b]">
-                                            Rp {Number(user.nominal_tagihan || 1500000).toLocaleString('id-ID')}
+                                            Rp {Number(user.registration_payment?.amount_idr ?? user.nominal_tagihan ?? 2000000).toLocaleString('id-ID')}
                                         </span>
                                     </div>
                                 </div>
@@ -1137,7 +1392,7 @@ if (nextStep) {
 
                                 {hasPaidRegistration && (
                                     <div className="p-4 border border-emerald-200 bg-emerald-50 rounded-xl text-xs text-emerald-900">
-                                        Pembayaran sudah dikonfirmasi Lunas. Akses upload berkas akademik telah dibuka.
+                                        Pembayaran pendaftaran sudah dikonfirmasi Lunas.
                                     </div>
                                 )}
 
@@ -1198,24 +1453,13 @@ if (nextStep) {
                                 </div>
 
                                 <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
-                                    <button type="button" onClick={() => setWizardStep(2)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
-                                        &lt; Kembali ke Data Kampus
-                                    </button>
                                     <button
                                         type="button"
-                                        onClick={() => {
-                                            if ((user?.registration_payment?.status === 'PAID') || user?.status_pembayaran === 'Lunas') {
-                                                setWizardStep(4);
-                                            } else {
-                                                alert('Upload berkas baru akan terbuka setelah Admin mengonfirmasi pembayaran Lunas.');
-                                            }
-                                        }}
+                                        onClick={() => setWizardStep(3)}
                                         disabled={loading}
                                         className="px-6 py-2.5 text-sm font-extrabold rounded-lg transition shadow-md bg-amber-400 hover:bg-amber-300 text-[#06315b]"
                                     >
-                                        {(user?.registration_payment?.status === 'PAID') || user?.status_pembayaran === 'Lunas'
-                                            ? 'Lanjut ke Upload Berkas (Step 4)'
-                                            : 'Menunggu Konfirmasi Pembayaran'}
+                                        Kembali ke Berkas Pendaftaran
                                     </button>
                                 </div>
                             </div>
