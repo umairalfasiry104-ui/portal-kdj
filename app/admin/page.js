@@ -6,6 +6,7 @@ import AdminSystemPanel from './components/AdminSystemPanel';
 import AdminMonthlyKnowledgePanel from './components/AdminMonthlyKnowledgePanel';
 import AdminFollowupsPanel from './components/AdminFollowupsPanel';
 import AdminLeadQualificationPanel from './components/AdminLeadQualificationPanel';
+import AdminLeadRetentionPanel from './components/AdminLeadRetentionPanel';
 import AdminDailyReportPanel from './components/AdminDailyReportPanel';
 import AdminDepartureReviewPanel from './components/AdminDepartureReviewPanel';
 import AdminFinancialDocumentsPanel from './components/AdminFinancialDocumentsPanel';
@@ -837,6 +838,7 @@ useEffect(() => {
     system: { title: 'Monitoring Sistem', section: 'Monitoring', description: 'Pantau kondisi layanan dan komponen sistem KDJ.' },
     'monthly-knowledge': { title: 'Promo Bulanan Minje', section: 'Knowledge', description: 'Kelola materi promo berdasarkan masa berlaku tanpa mengubah knowledge permanen.' },
     'lead-qualification': { title: 'Kualifikasi Lead', section: 'Operasional', description: 'Tinjau rekomendasi Bot dan keputusan klasifikasi Admin.' },
+    'lead-retention': { title: 'Retensi Data Lead', section: 'Administrasi', description: 'Tinjau data kedaluwarsa, legal hold, approval, dan penghapusan sesuai masa retensi.' },
     followups: { title: 'Follow Up', section: 'Monitoring', description: 'Pantau antrean dan status proses follow up.' },
     'daily-report': { title: 'Laporan Harian Bot', section: 'Laporan', description: 'Tinjau ringkasan aktivitas Bot dan laporan harian.' }
   }[activeTab] || { title: 'Dashboard Admin', section: 'Workspace', description: 'Pusat pengelolaan operasional Kuliah di Jordan.' };
@@ -866,6 +868,7 @@ useEffect(() => {
     {
       title: 'Monitoring & Tim',
       items: [
+        ...(adminUser?.role === 'Super Admin' ? [{ id: 'lead-retention', label: 'Retensi Data Lead', icon: '⌫' }] : []),
         ...(adminUser?.role === 'Super Admin' ? [{ id: 'followups', label: 'Follow Up', icon: '↗' }, { id: 'system', label: 'Monitoring Sistem', icon: '⌘' }] : []),
         ...(canAccessAdminsTab(adminUser) ? [{ id: 'admins', label: 'Tim Admin', icon: '♙', count: adminList.length }] : []),
         ...(adminHasPermission(adminUser, 'reports.daily.read') ? [{ id: 'daily-report', label: 'Laporan Harian Bot', icon: '▥' }] : [])
@@ -2013,6 +2016,7 @@ useEffect(() => {
             {activeTab === 'monthly-knowledge' && adminUser.role === 'Super Admin' && <AdminMonthlyKnowledgePanel />}
             {activeTab === 'followups' && adminUser.role === 'Super Admin' && <AdminFollowupsPanel />}
             {activeTab === 'lead-qualification' && canAccessLeadQualificationTab(adminUser) && <AdminLeadQualificationPanel isReadOnly={!adminHasPermission(adminUser, 'lead.qualification.manage')} />}
+            {activeTab === 'lead-retention' && adminUser.role === 'Super Admin' && <AdminLeadRetentionPanel />}
             {activeTab === 'daily-report' && (adminUser.role === 'Super Admin' || adminUser.permissions?.includes('reports.daily.read')) && <AdminDailyReportPanel isSuperAdmin={adminUser.role === 'Super Admin'} />}
             {activeTab === 'departure-followups' && canViewDeparturePayments(adminUser) && <AdminDepartureFollowupPanel adminUser={adminUser} />}
             {activeTab === 'departure-batches' && adminUser.role === 'Super Admin' && <AdminDepartureBatchPanel />}

@@ -1,9 +1,9 @@
 # KDJ PRD v1.0 â€” Feature Traceability & Release Gap Register
 
 - Baseline: `KDJ_PRD_v1.0_Final_2026-12-18.docx` (18 Dec 2026)
-- Register version: 0.1 (engineering evidence snapshot)
+- Register version: 0.3 (engineering evidence snapshot)
 - Status: **Draft â€” not formal acceptance, not production release approval**
-- Portal candidate: `c4b95c67717f31da654e93fd376294fe081bc1f0`
+- Portal integration base: `3d0a242a76d326759f1550184473fe4211697c4f`; lead-retention changes are developed separately on `feat/lead-retention-deletion-20261219` (not merged or deployed).
 - Bot candidate in Draft PR #15: `47e7dfe348d0f5fa16d105f527870c892883abe1` (GitHub CI #19 SUCCESS; not deployed to VPS)
 
 ## 1. Traceability boundary
@@ -38,7 +38,7 @@ Status definitions:
 | PORT-F34 | Durable status/notifications | event/outbox patterns exist for some status transitions | PARTIAL | verify each required lifecycle event, idempotency, retry and UI delivery-state evidence |
 | PORT-F35 | Separate processing, FU, promo consent | FU consent source exists; processing and promo consent evidence/schema not proven complete | PARTIAL | three independent purpose records, no prechecked consent, source/version/time/withdrawal, approved text |
 | PORT-F36 | Privacy Notice | no complete approved Privacy Notice/contact/retention/rights page found | GAP | Owner + Legal/Privacy sign-off; verified KDJ contact and purposes/data categories/retention/rights |
-| PORT-F37 | Access/correction/deletion/legal hold | no controlled request, legal-hold, deletion/anonymization and backup purge workflow found | GAP | implement only after Legal validates schedules and exemptions; retain auditable evidence |
+| PORT-F37 | Access/correction/deletion/legal hold | Controlled 12-month lead preview, Super Admin approval/execution, legal hold, opt-out suppression, audit redaction and Storage cleanup queue implemented; isolated PostgreSQL/PGlite integration test passes. Encrypted application-data backup exporter and daily 7-day/weekly 30-day GitHub artifact workflow added; local Production export (51 tables, 587 rows, 24 objects) compressed/encrypted/decrypted and SHA-256 verified. GitHub Actions service-role secret and first off-site scheduled artifact still require owner provisioning/verification. No Production migration/deployment yet. Individual rights-request intake, external search/cache purge and full physical backup/PITR remain outside this implementation. | PARTIAL (branch/local) | Provision GitHub Actions secret; complete first encrypted off-site artifact and separate-project restore drill; migrate/deploy Portal; retain rights-request and external-index work as residual gaps |
 | PORT-F39 | WhatsApp financial PDF Outbox | Portal renderer/Outbox and Bot worker source + authorization tests exist in Draft PRs; channel gate is BLOCKED | BLOCKED | official channel approved, verified WA number, templates/window/consent, staging UAT; until then Portal is primary and WA sending OFF |
 | ADM-F02 | Admin lifecycle | Super Admin lifecycle and per-account permission overrides are in current Production code/migration from prior authorized implementation | PARTIAL | independent E2E for create/reset/disable/revoke, last-Super-Admin, audit and recovery; no active Finance admin account yet |
 | ADM-F03 | Five role RBAC/default-deny | role registry and server-side permission boundary tests exist | PARTIAL | create/verify Admin Keuangan account, test actual accounts and every sensitive API negative case |
@@ -75,9 +75,9 @@ Status definitions:
 | AC-18 FU manual send/timing/holiday | queue/worker tests exist, but explicit Admin send + holiday + official channel not accepted | BLOCKED |
 | AC-19 RBAC negative tests | role boundary contract tests pass locally | PARTIAL â€” actual account UAT outstanding |
 | AC-20 Master-data snapshots | financial document snapshot tests only | PARTIAL |
-| AC-21 Retention/legal hold/deletion | no lifecycle workflow evidence; legal schedule not signed | GAP |
+| AC-21 Retention/legal hold/deletion | 12-month preview/approval/execute flow, Super Admin-only legal hold, opt-out suppression, audit redaction, finance/HUMAN/schedule/outbox blockers and Storage cleanup implemented; PGlite scenarios pass. Backup lifecycle policy/code added with 7-day daily and 30-day weekly encrypted artifacts; a local Production export crypto round-trip passed. GitHub secret/first off-site run/restore drill still outstanding. No Production migration or actual deletion. | PARTIAL | Configure GitHub Actions secret and verify off-site artifact; run separate-project restore drill; Production migration/deploy; first preview is review-only and no data purge is included in release |
 | AC-22 Incident/recovery | P1 WhatsApp incident recorded in Supabase; recurrence migration applied; Bot still degraded and reporter not deployed | PARTIAL |
-| AC-23 Backup/restore | prior isolated restore drill passed, but PRD backup cadence, RPO/RTO and lifecycle remain open | PARTIAL |
+| AC-23 Backup/restore | Application-data backup policy and workflow added. Local Production export verified: 51 public tables/587 rows/24 Storage objects/38 migration records. X25519/HKDF-SHA256/AES-256-GCM round-trip and tamper-rejection tests pass. GitHub Actions secret, first off-site artifact and separate-target restore drill remain pending. Nominal RPO 24h; 4h RTO is not yet verified. | PARTIAL | Add the GitHub Actions service-role secret, run and verify an off-site artifact, then conduct a timed restore drill. Auth-user backup is fail-closed if Auth users appear; physical backup/PITR is not included |
 | AC-24 Report accuracy | manual report tests exist | PARTIAL |
 
 ## 4. Production blockers that must remain closed
@@ -88,7 +88,7 @@ Status definitions:
 4. Production financial documents are not reconciled. Final query: 20 document rows, 0 rendered storage paths/timestamps; Outbox: 16 PENDING, 4 FAILED as non-deliverable after guard migration, 0 SENT. No document was sent.
 5. Follow-up/financial WhatsApp delivery remains OFF/BLOCKED. Do not activate proactive messages or document sends until official channel, consent/template/window rules and UAT are approved.
 6. No active Admin Keuangan account. The attempted lifecycle RPC call was blocked by the safety control before creation; no direct table insert was attempted. Use the authenticated Super Admin Accounts UI once an authorized Super Admin session is available. Do not hand over an unused/generated password as an active credential.
-7. Refund, Privacy Notice, processing/promo consent, data deletion/legal hold, retention schedule and holiday calendar remain incomplete. These are release gaps, not waived by the Portal deployment.
+7. Refund, Privacy Notice, processing/promo consent, individual rights-request intake, external index/cache purge and holiday calendar remain release gaps. Lead-retention workflow and application-data backup policy are implemented in the branch but still await off-site workflow verification, Production migration/deployment, and a separate-project restore drill. This traceability register remains engineering evidence, not full atomic RTM or PRD acceptance.
 8. Atomic RTM and formal acceptance remain incomplete. This register maps functional groups only; canonical Owner atomic register and explicit formal PRD/release signoff are still required.
 ## 5. External decisions / dependencies
 
