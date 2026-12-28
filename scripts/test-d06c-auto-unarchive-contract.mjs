@@ -89,13 +89,25 @@ function walkRouteFiles(dir) {
     }
     return out;
 }
+const emailVerifyRoute = fs.readFileSync(
+    path.join(root, 'app/api/auth/verify-email-otp/route.js'),
+    'utf8'
+);
+assert.match(emailVerifyRoute, /kdj_auto_unarchive_pendaftar/);
+assert.match(emailVerifyRoute, /p_source: 'AUTO_OTP_LOGIN'/);
+assert.ok(emailVerifyRoute.includes("p_reason: 'Akun aktif kembali setelah verifikasi OTP berhasil.'"));
+assert.ok(emailVerifyRoute.includes('if (wasArchived)'));
+
 for (const file of walkRouteFiles(path.join(root, 'app', 'api'))) {
-    const rel = path.relative(root, file).replace(/\\/g, '/');
-    if (rel === 'app/api/auth/verify-otp/route.js') continue;
+    const rel = path.relative(root, file).split(path.sep).join('/');
+    if (
+        rel === 'app/api/auth/verify-otp/route.js' ||
+        rel === 'app/api/auth/verify-email-otp/route.js'
+    ) continue;
     const content = fs.readFileSync(file, 'utf8');
     assert.doesNotMatch(content, /kdj_auto_unarchive_pendaftar/, rel + ' must not call kdj_auto_unarchive_pendaftar.');
 }
-console.log('[PASS] Tidak ada route Portal lain (admin/worker/GET) yang memanggil kdj_auto_unarchive_pendaftar.');
+console.log('[PASS] Only WhatsApp verify-otp and verified Email verify-email-otp use the expected AUTO_OTP_LOGIN unarchive flow.');
 
 // 6. AdminArchivePanel policy text updated for D-06c without eslint-disable.
 assert.ok(archivePanel.includes('D-06c'));

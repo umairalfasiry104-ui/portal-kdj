@@ -27,23 +27,26 @@
     "test:followup-consent-prompt-migration": "node scripts/test-followup-consent-prompt-idle-migration.mjs",
     "test:prd-v1-h45-policy-migration": "node scripts/test-prd-v1-h45-policy-migration.mjs",
     "test:admin-h45-permission-migration": "node scripts/test-admin-h45-permission-migration.mjs",
+    "test:email-otp-migration": "node scripts/test-email-otp-migration.mjs",
+    "test:email-otp-contract": "node scripts/test-email-otp-contract.mjs",
     "test:delta-c-h45-override-guard": "node scripts/test-delta-c-h45-override-guard.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
     "dotenv": "^18.0.10",
     "next": "16.4.6",
+    "nodemailer": "^11.4.1",
+    "pdfkit": "0.20.2",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "pdfkit": "0.20.2"
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.16",
     "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/turbopack": "^4",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "tailwindcss": "^4",
-    "@electric-sql/pglite": "0.5.16"
+    "tailwindcss": "^4"
   },
   "engines": {
     "node": "24.x"
