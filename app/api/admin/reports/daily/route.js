@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, requireAdminPermission } from '@/lib/security';
+import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
 
 function jakartaDate(value = new Date()) {
     return new Intl.DateTimeFormat('en-CA', {
@@ -14,6 +14,51 @@ function parseDate(value) {
     return check.getUTCFullYear() === year &&
         check.getUTCMonth() + 1 === month &&
         check.getUTCDate() === day ? value : null;
+}
+
+function previousJakartaDate() {
+    const [year, month, day] = jakartaDate().split('-').map(Number);
+    return new Date(Date.UTC(year, month - 1, day) - 86400000).toISOString().slice(0, 10);
+}
+
+function isMissingRpc(error, functionName) {
+    const code = String(error?.code || '').toUpperCase();
+    const message = String(error?.message || error?.details || '').toLowerCase();
+    return code === '42883' || code === 'PGRST202'
+        || (message.includes(functionName.toLowerCase())
+            && /(does not exist|not found|could not find|schema cache)/.test(message));
+}
+
+function snapshotSummary(run) {
+    if (!run) return { available: true, exists: false, report_version: 2 };
+    const snapshot = run.snapshot && typeof run.snapshot === 'object' ? run.snapshot : {};
+    const business = snapshot.business || {};
+    const leads = business.new_leads || {};
+    const categoryCounts = leads.category_counts || {};
+    const consultations = business.consultations || {};
+    const registrations = business.registrations || {};
+    return {
+        available: true,
+        exists: true,
+        report_date: run.report_date,
+        report_version: run.report_version,
+        generated_at: run.generated_at,
+        coverage_complete: run.coverage_complete === true,
+        coverage_note: run.coverage_note || snapshot.coverage?.note || null,
+        summary: {
+            total_leads: count(leads.total),
+            prospek: count(categoryCounts.PROSPEK),
+            dingin: count(categoryCounts.DINGIN),
+            bimbang: count(categoryCounts.BIMBANG),
+            unclassified: count(categoryCounts.UNCLASSIFIED),
+            masih_bertanya: count(leads.masih_bertanya),
+            consultations_scheduled: count(consultations.scheduled),
+            consultations_completed: count(consultations.completed),
+            closing_today: count(registrations.closing_today),
+            data_complete_unpaid_eod: count(registrations.data_complete_unpaid_eod),
+            documents_submitted_today: count(registrations.documents_submitted_today)
+        }
+    };
 }
 
 function count(value) {
@@ -54,7 +99,6 @@ function summarize(reportDate, stats, businessData = null) {
         bimbang: 0,
         unclassified: 0,
         masihBertanya: 0,
-        prospekList: [],
         scheduled: count(bookingEvents.BOOKING_CREATED),
         completed: 0,
         closingToday: 0,
@@ -62,9 +106,7 @@ function summarize(reportDate, stats, businessData = null) {
         submittedToday: 0
     };
 
-    const prospekLines = b.prospekList && b.prospekList.length > 0
-        ? b.prospekList.map((p, idx) => `${idx + 1}. ${p.name} — ${p.phone}`).join('\n')
-        : '- Belum ada prospek baru yang tercatat.';
+    const prospekLines = 'Detail individu tidak ditampilkan; laporan ini hanya menyajikan agregat tanpa nama atau nomor WhatsApp.';
 
     const lines = [
         `KDJ — DAILY BUSINESS & OPERATIONAL REPORT`,
@@ -78,7 +120,7 @@ function summarize(reportDate, stats, businessData = null) {
         `  - Belum diklasifikasikan: ${countText(b.unclassified)}`,
         `• Masih bertanya (status operasional): ${countText(b.masihBertanya)}`,
         '',
-        'Daftar Prospek (Nama & WhatsApp):',
+        'Detail prospek (agregat; tanpa identitas individu):',
         prospekLines,
         '',
         'B. KONSULTASI',
@@ -134,22 +176,26 @@ function summarize(reportDate, stats, businessData = null) {
 }
 
 export async function GET(req) {
-    const auth = await requireAdminPermission(req, 'reports.daily.read');
+    const auth = await requireAdminSession(req);
     if (!auth.authorized) return auth.response;
-    if (!auth.admin) {
+    if (!['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(auth.admin.role)) {
         return NextResponse.json(
             { success: false, code: 'FORBIDDEN_DAILY_REPORT', message: 'Laporan harian hanya dapat diakses Super Admin, Admin Konsultan, dan Admin Viewer.' },
             { status: 403 }
         );
     }
 
-    const requestedDate = new URL(req.url).searchParams.get('date') || jakartaDate();
+    const requestedDate = new URL(req.url).searchParams.get('date') || previousJakartaDate();
     const reportDate = parseDate(requestedDate);
     if (!reportDate) {
         return NextResponse.json({ success: false, message: 'Tanggal laporan tidak valid. Gunakan YYYY-MM-DD.' }, { status: 400 });
     }
-    if (reportDate > jakartaDate()) {
-        return NextResponse.json({ success: false, message: 'Laporan untuk tanggal mendatang belum tersedia.' }, { status: 400 });
+    if (reportDate >= jakartaDate()) {
+        return NextResponse.json({
+            success: false,
+            code: 'REPORT_DATE_MUST_BE_COMPLETED_LOCAL_DAY',
+            message: 'Snapshot Laporan Harian V2 hanya tersedia untuk tanggal lampau yang sudah selesai menurut Asia/Jakarta.'
+        }, { status: 400 });
     }
 
     const [year, month, day] = reportDate.split('-').map(Number);
@@ -158,19 +204,16 @@ export async function GET(req) {
 
     try {
         const supabase = getSupabaseAdmin();
-        const [statsResult, leadsResult, pendaftarResult, schedulesResult, closingsResult, unpaidResult, submissionsResult] = await Promise.all([
+        const [statsResult, leadsResult, schedulesResult, closingsResult, unpaidResult, submissionsResult, supplementResult, snapshotResult] = await Promise.all([
             supabase.rpc('kdj_get_bot_daily_report_stats', {
                 p_start_at: startAt.toISOString(),
                 p_end_at: endAt.toISOString()
             }),
             supabase
                 .from('kdj_lead_qualifications')
-                .select('phone_local, recommendation_category, confirmed_category, recommendation_operational_status, confirmed_operational_status, created_at')
+                .select('recommendation_category, confirmed_category, recommendation_operational_status, confirmed_operational_status, created_at')
                 .gte('created_at', startAt.toISOString())
                 .lt('created_at', endAt.toISOString()),
-            supabase
-                .from('pendaftar')
-                .select('no_wa, nama_leads, nama_lengkap'),
             supabase
                 .from('jadwal_konsultasi')
                 .select('id, status, created_at')
@@ -190,7 +233,16 @@ export async function GET(req) {
                 .from('kdj_registration_events')
                 .select('id')
                 .gte('created_at', startAt.toISOString())
-                .lt('created_at', endAt.toISOString())
+                .lt('created_at', endAt.toISOString()),
+            supabase.rpc('kdj_get_admin_daily_report_d06_supplement', {
+                p_report_date: reportDate
+            }),
+            supabase
+                .from('kdj_admin_daily_report_runs')
+                .select('id, report_date, report_version, generated_at, coverage_complete, coverage_note, snapshot')
+                .eq('report_date', reportDate)
+                .eq('report_version', 2)
+                .maybeSingle()
         ]);
 
         if (statsResult.error) {
@@ -202,28 +254,18 @@ export async function GET(req) {
             }, { status: 503 });
         }
 
-        const applicantMap = new Map((pendaftarResult.data || []).map((a) => [
-            a.no_wa,
-            a.nama_leads || a.nama_lengkap || 'Nama belum tersedia'
-        ]));
-
         const leads = leadsResult.data || [];
         let prospek = 0;
         let dingin = 0;
         let bimbang = 0;
         let unclassified = 0;
         let masihBertanya = 0;
-        const prospekList = [];
 
         for (const l of leads) {
             const cat = l.confirmed_category || l.recommendation_category || 'UNCLASSIFIED';
             const op = l.confirmed_operational_status || l.recommendation_operational_status || 'NORMAL';
             if (cat === 'PROSPEK') {
                 prospek++;
-                prospekList.push({
-                    name: applicantMap.get(l.phone_local) || 'Nama belum tersedia',
-                    phone: l.phone_local
-                });
             } else if (cat === 'DINGIN') {
                 dingin++;
             } else if (cat === 'BIMBANG') {
@@ -245,7 +287,6 @@ export async function GET(req) {
             bimbang,
             unclassified,
             masihBertanya,
-            prospekList,
             scheduled: schedules.length,
             completed: schedules.filter((s) => s.status === 'Selesai').length,
             closingToday: (closingsResult.data || []).length,
@@ -253,12 +294,134 @@ export async function GET(req) {
             submittedToday: (submissionsResult.data || []).length
         };
 
+        let supplement;
+        if (supplementResult.error) {
+            const missing = isMissingRpc(supplementResult.error, 'kdj_get_admin_daily_report_d06_supplement');
+            supplement = {
+                available: false,
+                code: missing ? 'D06_SUPPLEMENT_NOT_AVAILABLE' : 'D06_SUPPLEMENT_READ_FAILED',
+                message: missing
+                    ? 'Supplement D-06 belum tersedia pada database ini. Terapkan migrasi #17 setelah persetujuan Staging/Production; angka supplement tidak ditampilkan sebagai nol.'
+                    : 'Supplement D-06 gagal dibaca. Angka supplement tidak ditampilkan sebagai nol; periksa status RPC dan koneksi database.'
+            };
+        } else {
+            supplement = { available: true, data: supplementResult.data };
+        }
+
+        let snapshot;
+        if (snapshotResult.error) {
+            const missing = ['42P01', 'PGRST205'].includes(String(snapshotResult.error.code || '').toUpperCase());
+            if (!missing) throw snapshotResult.error;
+            snapshot = {
+                available: false,
+                exists: false,
+                report_version: 2,
+                message: 'Tabel snapshot Laporan Harian V2 belum tersedia pada database ini.'
+            };
+        } else {
+            snapshot = snapshotSummary(snapshotResult.data || null);
+        }
+
         return NextResponse.json(
-            { success: true, report: summarize(reportDate, statsResult.data || {}, businessData) },
+            {
+                success: true,
+                report: summarize(reportDate, statsResult.data || {}, businessData),
+                snapshot,
+                supplement,
+                delivery: {
+                    enabled: false,
+                    flag: 'KDJ_ADMIN_DAILY_REPORT_DELIVERY_ENABLED',
+                    message: 'Delivery WA otomatis sedang OFF (KDJ_ADMIN_DAILY_REPORT_DELIVERY_ENABLED tidak aktif); snapshot tersimpan untuk dibaca di Portal.'
+                }
+            },
             { headers: { 'Cache-Control': 'no-store' } }
         );
     } catch (error) {
         console.error('[-] /api/admin/reports/daily:', error?.message || error);
         return NextResponse.json({ success: false, message: 'Laporan harian gagal dibuat. Data operasional tidak diubah.' }, { status: 503 });
+    }
+}
+
+export async function POST(req) {
+    const auth = await requireAdminSession(req);
+    if (!auth.authorized) return auth.response;
+    if (auth.admin?.role !== 'Super Admin') {
+        return NextResponse.json({
+            success: false,
+            code: 'FORBIDDEN_DAILY_REPORT_GENERATE',
+            message: 'Generate Snapshot V2 hanya dapat dilakukan oleh Super Admin.'
+        }, { status: 403 });
+    }
+
+    const body = await req.json().catch(() => null);
+    const reportDate = parseDate(body?.date);
+    if (!reportDate) {
+        return NextResponse.json({
+            success: false,
+            code: 'INVALID_REPORT_DATE',
+            message: 'Tanggal snapshot tidak valid. Gunakan YYYY-MM-DD.'
+        }, { status: 400 });
+    }
+    if (reportDate >= jakartaDate()) {
+        return NextResponse.json({
+            success: false,
+            code: 'REPORT_DATE_MUST_BE_COMPLETED_LOCAL_DAY',
+            message: 'Snapshot V2 hanya dapat dibuat untuk tanggal lampau yang sudah selesai menurut Asia/Jakarta.'
+        }, { status: 400 });
+    }
+
+    try {
+        const supabase = getSupabaseAdmin();
+        const { data, error } = await supabase.rpc('kdj_generate_admin_daily_report', {
+            p_report_date: reportDate
+        });
+        if (error) {
+            if (isMissingRpc(error, 'kdj_generate_admin_daily_report')) {
+                return NextResponse.json({
+                    success: false,
+                    code: 'DAILY_REPORT_V2_NOT_AVAILABLE',
+                    message: 'RPC Generate Snapshot V2 belum tersedia pada database ini. Terapkan migrasi V2 melalui proses Staging/Production yang disetujui.'
+                }, { status: 503 });
+            }
+            if (error.code === '22023') {
+                return NextResponse.json({
+                    success: false,
+                    code: 'REPORT_DATE_MUST_BE_COMPLETED_LOCAL_DAY',
+                    message: 'Database menolak tanggal yang belum selesai atau tidak valid.'
+                }, { status: 400 });
+            }
+            throw error;
+        }
+        if (data?.success !== true || data?.report_version !== 2) {
+            return NextResponse.json({
+                success: false,
+                code: 'DAILY_REPORT_V2_NOT_CONFIRMED',
+                message: 'Database belum mengonfirmasi pembuatan snapshot versi 2.'
+            }, { status: 409 });
+        }
+
+        return NextResponse.json({
+            success: true,
+            actor_source: 'authenticated_server_session',
+            report_date: reportDate,
+            report_version: 2,
+
+            snapshot_immutable: true,
+            delivery_rows_created: Number(data.delivery_rows_created || 0),
+            coverage_complete: data.coverage_complete === true,
+            recipient_conflicts: Number(data.recipient_conflicts || 0),
+            delivery: {
+                enabled: false,
+                flag: 'KDJ_ADMIN_DAILY_REPORT_DELIVERY_ENABLED',
+                message: 'Delivery WA otomatis sedang OFF (KDJ_ADMIN_DAILY_REPORT_DELIVERY_ENABLED tidak aktif); snapshot tersimpan untuk dibaca di Portal. Generate dapat membuat baris antrean PENDING, tetapi endpoint ini tidak melakukan claim atau pengiriman.'
+            }
+        }, { headers: { 'Cache-Control': 'no-store' } });
+    } catch (error) {
+        console.error('[-] /api/admin/reports/daily POST:', error?.code, error?.message);
+        return NextResponse.json({
+            success: false,
+            code: 'DAILY_REPORT_V2_GENERATE_FAILED',
+            message: 'Generate Snapshot V2 gagal. Snapshot lama tidak diubah.'
+        }, { status: 503 });
     }
 }

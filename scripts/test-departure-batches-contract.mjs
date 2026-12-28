@@ -5,86 +5,108 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
-const migration = fs.readFileSync(
-    path.join(root, 'supabase', 'migrations', '20261118074116_kdj_departure_batches_v1.sql'),
-    'utf8'
-).replace(/\r\n?/g, '\n');
-const batchRoute = fs.readFileSync(
-    path.join(root, 'app', 'api', 'admin', 'departure-batches', 'route.js'),
-    'utf8'
-).replace(/\r\n?/g, '\n');
-const customerPaymentUi = fs.readFileSync(
-    path.join(root, 'app', 'components', 'DeparturePaymentSection.jsx'),
-    'utf8'
-).replace(/\r\n?/g, '\n');
-const adminPaymentReview = fs.readFileSync(
-    path.join(root, 'app', 'api', 'admin', 'departure-payments', 'review', 'route.js'),
-    'utf8'
-).replace(/\r\n?/g, '\n');
+const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8').replace(/\r\n?/g, '\n');
+
+const migration = read('supabase', 'migrations', '20261118074116_kdj_departure_batches_v1.sql');
+const aclMigration = read('supabase', 'migrations', '20261118074256_kdj_departure_batches_service_role_acl_hardening.sql');
+const h45Migration = read('supabase', 'migrations', '20261228103000_kdj_h45_payment_exception_v1.sql');
+const api = read('app', 'api', 'admin', 'departure-followups', 'route.js');
+const panel = read('app', 'admin', 'components', 'AdminDepartureFollowupPanel.jsx');
+const batchApi = read('app', 'api', 'admin', 'departure-batches', 'route.js');
+const batchPanel = read('app', 'admin', 'components', 'AdminDepartureBatchPanel.jsx');
+const customerPaymentUi = read('app', 'components', 'DeparturePaymentSection.jsx');
+const adminPaymentReview = read('app', 'api', 'admin', 'departure-payments', 'review', 'route.js');
+const adminPage = read('app', 'admin', 'page.js');
+const access = read('app', 'admin', 'lib', 'admin-access.js');
 
 assert.match(migration, /CREATE TABLE public\.kdj_departure_batches/);
-assert.match(migration, /departure_month date NOT NULL/);
-assert.match(migration, /EXTRACT\(DAY FROM departure_month\) = 1/);
-assert.match(migration, /estimated_departure_date date/);
-assert.match(migration, /confirmed_departure_date date/);
-assert.match(migration, /date_trunc\('month', estimated_departure_date\)::date = departure_month/);
-assert.match(migration, /date_trunc\('month', confirmed_departure_date\)::date = departure_month/);
-assert.match(migration, /ALTER TABLE public\.kdj_departure_orders\s+ADD COLUMN departure_batch_id uuid/);
-assert.match(migration, /CREATE TABLE public\.kdj_departure_batch_events/);
-assert.match(migration, /'DATE_CONFIRMED'/);
-assert.match(migration, /'DATE_CHANGED'/);
-assert.match(migration, /'ORDER_ASSIGNED'/);
-assert.match(migration, /'ORDER_REASSIGNED'/);
-assert.match(migration, /role = 'Super Admin'/);
-assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
-assert.match(migration, /REVOKE ALL ON TABLE public\.kdj_departure_batches FROM PUBLIC, anon, authenticated/);
-assert.match(migration, /Asia\/Jakarta/);
+assert.match(migration, /CREATE OR REPLACE FUNCTION public\.kdj_get_departure_h45_followup_status/);
+assert.match(migration, /CREATE OR REPLACE FUNCTION public\.kdj_admin_list_departure_h45_followups/);
+assert.match(migration, /CREATE OR REPLACE FUNCTION public\.kdj_get_nearest_departure_wave/);
+assert.match(migration, /'CONFIRMED'/);
+assert.match(migration, /'ESTIMATED'/);
+assert.match(migration, /'MONTH_ONLY'/);
+assert.match(migration, /COALESCE\(b\.confirmed_departure_date, b\.estimated_departure_date\)/);
+assert.ok(!migration.includes('pg_catalog.coalesce'), 'COALESCE must remain SQL syntax, not a schema-qualified function');
+assert.match(migration, /p_departure_month < pg_catalog\.date_trunc\('month', pg_catalog\.now\(\) AT TIME ZONE 'Asia\/Jakarta'\)::date/);
+assert.match(migration, /ESTIMATED_DEPARTURE_DATE_IN_PAST/);
+assert.match(migration, /CONFIRMED_DEPARTURE_DATE_IN_PAST/);
+assert.match(migration, /WHERE o\.remaining_amount_idr > 0/);
+assert.match(migration, /o\.payment_status IS DISTINCT FROM 'PAID'/);
+assert.match(migration, /pending_verification_count integer/);
+assert.match(migration, /b\.confirmed_departure_date - 45/);
+assert.match(migration, /<= 45 THEN 'H45_FOLLOW_UP'/);
+assert.match(migration, /<= 30 THEN 'H30_TARGET'/);
+assert.match(migration, /<= 7 THEN 'H7_URGENT'/);
+assert.match(migration, /payment_restriction_applies', false/);
+assert.match(migration, /REVOKE ALL ON FUNCTION public\.kdj_admin_list_departure_h45_followups\(\) FROM PUBLIC, anon, authenticated/);
+assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.kdj_admin_list_departure_h45_followups\(\) TO service_role/);
+assert.match(migration, /REVOKE ALL ON FUNCTION public\.kdj_get_nearest_departure_wave\(\) FROM PUBLIC, anon, authenticated/);
+assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.kdj_get_nearest_departure_wave\(\) TO service_role/);
+assert.match(migration, /GRANT SELECT ON TABLE public\.kdj_departure_batches TO service_role/);
+assert.ok(!migration.includes('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.kdj_departure_batches'), 'Service role uses audited mutation RPCs rather than direct table writes');
+assert.match(aclMigration, /REVOKE ALL ON TABLE public\.kdj_departure_batches FROM service_role/);
+assert.match(aclMigration, /REVOKE ALL ON TABLE public\.kdj_departure_batch_events FROM service_role/);
+assert.match(aclMigration, /GRANT SELECT ON TABLE public\.kdj_departure_batches TO service_role/);
+assert.match(aclMigration, /GRANT SELECT ON TABLE public\.kdj_departure_batch_events TO service_role/);
 
-assert.match(batchRoute, /requireAdminSession/);
-assert.match(batchRoute, /auth\.admin\?\.role !== 'Super Admin'/);
-assert.match(batchRoute, /KDJ_DEPARTURE_BATCH_FEATURE_ENABLED !== 'true'/);
-assert.match(batchRoute, /kdj_admin_create_departure_batch/);
-assert.match(batchRoute, /kdj_admin_confirm_departure_batch/);
-assert.match(batchRoute, /kdj_admin_change_departure_batch_date/);
-assert.match(batchRoute, /kdj_admin_assign_departure_order_batch/);
-assert.match(batchRoute, /supabase\.rpc\(functionName, params\)/);
-assert.ok(!/\.insert\s*\(|\.update\s*\(|\.delete\s*\(/.test(batchRoute), 'Admin batch route must not direct-DML batch state');
-
+// Baseline remains historical; the new additive migration enforces payment restrictions.
 const policyFunction = migration.split('CREATE OR REPLACE FUNCTION public.kdj_get_departure_h45_followup_status')[1];
-assert.ok(policyFunction, 'H-45 follow-up helper exists');
+assert.ok(policyFunction, 'Legacy H-45 follow-up helper exists');
 assert.ok(policyFunction.includes('v_batch.confirmed_departure_date - 45'));
 assert.ok(!policyFunction.includes('v_batch.estimated_departure_date - 45'), 'Estimate must never drive H-45');
-assert.ok(policyFunction.includes("'h45_followup_triggered', v_days_until_departure <= 45"));
-assert.ok(policyFunction.includes("'payment_restriction_applies', false"), 'H-45 must not apply payment restrictions');
-assert.equal((policyFunction.match(/'payment_restriction_applies', false/g) || []).length, 4,
-    'H-45 must not restrict payment when the date/batch is missing, inactive, or confirmed');
-assert.ok(!policyFunction.includes('partial_installments_allowed'), 'Follow-up helper must not replace actual payment-state validation');
-assert.ok(!policyFunction.includes('requires_full_settlement'), 'H-45 must never require full settlement');
-assert.ok(!migration.includes('h45_enforcement_ready'), 'H-45 must not be described as payment enforcement');
+assert.ok(policyFunction.includes("'payment_restriction_applies', false"), 'The historic function remains untouched.');
+assert.ok(!policyFunction.includes('partial_installments_allowed'));
+assert.ok(h45Migration.includes("'payment_restriction_applies', (v_today_wib > v_h45_due_date AND NOT v_exception_active)"));
+assert.ok(h45Migration.includes('H45_FULL_PAYMENT_REQUIRED'));
+assert.ok(h45Migration.includes("status = 'CONFIRMED'"));
+assert.ok(h45Migration.includes('v_today_wib <= v_exception.exception_due_date'));
+assert.ok(h45Migration.includes('bound_confirmed_departure_date = v_batch.confirmed_departure_date'));
+assert.ok(h45Migration.includes('H45_EXCEPTION_INVALIDATED_BY_DATE_CHANGE'));
 
-assert.match(customerPaymentUi, /bukan batas akhir pembayaran/);
-assert.match(customerPaymentUi, /tetap dapat dicicil seperti biasa setelah H-45/);
-assert.ok(!customerPaymentUi.includes('hingga maksimal H-45'), 'Customer copy must not describe H-45 as the payment cutoff');
+assert.match(api, /requireAdminSession/);
+assert.match(api, /'Super Admin', 'Admin Verifikator', 'Admin Viewer'/);
+assert.match(api, /KDJ_DEPARTURE_BATCH_FEATURE_ENABLED !== 'true'/);
+assert.match(api, /supabase\.rpc\('kdj_admin_list_departure_h45_followups'\)/);
+assert.match(api, /const \{ whatsapp, \.\.\.safeRow \} = row/);
+assert.match(api, /phone_masked: maskPhone\(whatsapp\)/);
+assert.ok(!api.includes('callWaBotApi'));
+assert.ok(!/\.insert\s*\(|\.update\s*\(|\.delete\s*\(/.test(api));
+
+assert.match(access, /function canViewDeparturePayments/);
+assert.match(adminPage, /canViewDeparturePayments\(adminUser\?\.role\) \? \[\{ id: 'departure-followups'/);
+assert.match(adminPage, /onClick=\{\(\) => handleNavigateTab\(item\.id\)\}/);
+assert.match(adminPage, /activeTab === 'departure-followups' && canViewDeparturePayments\(adminUser\.role\) && <AdminDepartureFollowupPanel \/>/);
+
+assert.match(batchApi, /requireAdminSession/);
+assert.match(batchApi, /auth\.admin\?\.role !== 'Super Admin'/);
+assert.match(batchApi, /KDJ_DEPARTURE_BATCH_FEATURE_ENABLED !== 'true'/);
+for (const action of ['CREATE', 'UPDATE_ESTIMATE', 'CONFIRM_DATE', 'CHANGE_DATE', 'ASSIGN_ORDER']) {
+    assert.ok(batchApi.includes("'" + action + "'"), 'Batch API must support ' + action);
+}
+assert.match(batchApi, /kdj_admin_list_departure_h45_followups|kdj_departure_orders/);
+assert.match(batchApi, /student_name: student\.nama_lengkap/);
+assert.ok(!batchApi.includes(".gt('remaining_amount_idr', 0)"));
+assert.ok(!/\.insert\s*\(|\.update\s*\(|\.delete\s*\(/.test(batchApi));
+assert.match(batchPanel, /Buat Gelombang Baru/);
+assert.match(batchPanel, /Perkiraan tanggal keberangkatan/);
+assert.match(batchPanel, /Konfirmasi tanggal final/);
+assert.match(batchPanel, /tanggal final terkonfirmasi/);
+assert.match(batchPanel, /Penempatan Order/);
+assert.match(batchPanel, /Riwayat Gelombang/);
+assert.ok(batchPanel.includes('wajib lunas penuh'));
+assert.ok(batchPanel.includes('exception aktif'));
+assert.ok(!batchPanel.includes('H-45 tidak membatasi cicilan'));
+assert.match(batchApi, /currentJakartaDate/);
+assert.match(batchApi, /currentJakartaMonthStart/);
+assert.match(adminPage, /adminUser\?\.role === 'Super Admin' \? \[\{ id: 'departure-batches'/);
+assert.match(adminPage, /activeTab === 'departure-batches' && adminUser\.role === 'Super Admin' && <AdminDepartureBatchPanel \/>/);
+
+assert.match(customerPaymentUi, /wajib berupa pelunasan penuh/);
+assert.match(customerPaymentUi, /payment_restriction_applies/);
+assert.ok(!customerPaymentUi.includes('tetap dapat dicicil seperti biasa setelah H-45'));
 assert.match(adminPaymentReview, /BELUM LUNAS \(PEMBAYARAN BERTAHAP\)/);
-assert.ok(!adminPaymentReview.includes('H-45'), 'Installment approval notification must not imply a follow-up was triggered at every payment');
-assert.ok(!adminPaymentReview.includes('Maksimal H-45'), 'Admin notification must not describe H-45 as a payment cutoff');
+assert.ok(!adminPaymentReview.includes('H-45'));
+assert.ok(!adminPaymentReview.includes('Maksimal H-45'));
 
-function expectedH45Status(daysUntilDeparture) {
-    return {
-        h45FollowupTriggered: daysUntilDeparture <= 45,
-        paymentRestrictionApplies: false
-    };
-}
-
-assert.deepEqual(expectedH45Status(46), {
-    h45FollowupTriggered: false,
-    paymentRestrictionApplies: false
-});
-for (const days of [45, 44, 30, 7, 1, 0, -1]) {
-    assert.deepEqual(expectedH45Status(days), {
-        h45FollowupTriggered: true,
-        paymentRestrictionApplies: false
-    }, `H-45 follow-up at ${days} days must not restrict payment`);
-}
-
-console.log('[PASS] Departure batch month/year, estimate/final separation, audit/RBAC, and H-45 follow-up-only contract.');
+console.log('[PASS] Departure batch month/year, estimate/final separation, audit/RBAC, and confirmed-date H-45 enforcement contract.');

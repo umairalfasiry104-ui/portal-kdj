@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { toViewerAcademicDocumentDto } from '@/lib/admin-academic-preview.mjs';
+import { normalizeApplicantDocumentType } from '@/lib/applicant-document-validation.js';
 import {
   getSupabaseAdmin,
   requireAdminSession,
@@ -37,7 +39,7 @@ function forbidden(message) {
   );
 }
 
-function toAdminPendaftarDto(item, { canReadVerification, canReadFinance, signedDocs, signedBukti }) {
+function toAdminPendaftarDto(item, { canReadVerification, canReadFinance, academicDocs, signedBukti }) {
   const result = {
     id: item.id,
     no_wa: item.no_wa,
@@ -54,20 +56,28 @@ function toAdminPendaftarDto(item, { canReadVerification, canReadFinance, signed
       tanggal_lahir: item.tanggal_lahir ?? null,
       nama_orang_tua_wali: item.nama_orang_tua_wali ?? null,
       no_wa_orang_tua_wali: item.no_wa_orang_tua_wali ?? null,
+      email: item.email ?? null,
+      passport_status: item.passport_status || 'BELUM_ADA',
+      is_minor: item.is_minor === true,
+      parent_consent_granted: item.parent_consent_granted === true,
+      parent_consent_at: item.parent_consent_at ?? null,
+      parent_consent_version: item.parent_consent_version ?? null,
+      ijazah_original_confirmed: item.ijazah_original_confirmed === true,
       jenis_kelamin: item.jenis_kelamin ?? null,
       no_paspor: item.no_paspor ?? null,
       alamat_lengkap: item.alamat_lengkap ?? null,
       asal_sekolah: item.asal_sekolah ?? null,
       tahun_lulus: item.tahun_lulus ?? null,
       status_pendaftaran: item.status_pendaftaran ?? null,
-      dokumen_pendaftar: signedDocs,
+      dokumen_pendaftar: academicDocs,
       catatan_admin: item.catatan_admin ?? ''
     });
   }
 
   if (canReadFinance) {
     Object.assign(result, {
-      // Finance needs this non-sensitive state to scope package invoice eligibility.
+      // Finance receives only the operational status needed to scope payment
+      // panels; academic biodata and document details remain verifier-only.
       status_pendaftaran: item.status_pendaftaran ?? null,
       status_pembayaran: item.status_pembayaran ?? 'Belum Bayar',
       nominal_tagihan: item.nominal_tagihan ?? null,
@@ -83,10 +93,10 @@ export async function GET(req) {
     const authCheck = await requireAdminSession(req);
     if (!authCheck.authorized) return authCheck.response;
 
-    const admin = authCheck.admin;
     const role = authCheck.admin.role;
-    const canReadVerification = hasAdminPermission(admin, 'pendaftar.verification.read');
-    const canReadFinance = hasAdminPermission(admin, 'pendaftar.finance.read');
+    const isViewer = role === 'Admin Viewer';
+    const canReadVerification = hasAdminPermission(authCheck.admin, 'pendaftar.verification.read');
+    const canReadFinance = hasAdminPermission(authCheck.admin, 'pendaftar.finance.read');
 
     if (!canReadVerification && !canReadFinance) {
       return forbidden('Peran Admin Anda tidak memiliki izin untuk melihat data pendaftar.');
@@ -95,20 +105,24 @@ export async function GET(req) {
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from('pendaftar')
-      .select('id, no_wa, nama_leads, nama_lengkap, pilihan_kampus, pilihan_jurusan, updated_at, tempat_lahir, tanggal_lahir, nama_orang_tua_wali, no_wa_orang_tua_wali, jenis_kelamin, no_paspor, alamat_lengkap, asal_sekolah, tahun_lulus, status_pendaftaran, catatan_admin, status_pembayaran, nominal_tagihan, bukti_bayar_url, dokumen_pendaftar (*)')
+      .select('id, no_wa, nama_leads, nama_lengkap, pilihan_kampus, pilihan_jurusan, updated_at, tempat_lahir, tanggal_lahir, nama_orang_tua_wali, no_wa_orang_tua_wali, email, passport_status, is_minor, parent_consent_granted, parent_consent_at, parent_consent_version, ijazah_original_confirmed, jenis_kelamin, no_paspor, alamat_lengkap, asal_sekolah, tahun_lulus, status_pendaftaran, catatan_admin, status_pembayaran, nominal_tagihan, bukti_bayar_url, dokumen_pendaftar (*)')
+      .is('archived_at', null)
       .order('updated_at', { ascending: false });
 
     if (error) throw error;
 
     const enriched = await Promise.all((data || []).map(async (item) => {
-      const signedDocs = canReadVerification
-        ? await Promise.all((item.dokumen_pendaftar || [])
+      const academicRows = canReadVerification
+        ? (item.dokumen_pendaftar || [])
+            .map((doc) => ({ ...doc, jenis_dokumen: normalizeApplicantDocumentType(doc.jenis_dokumen) }))
             .filter((doc) => ACADEMIC_DOC_TYPES.has(doc.jenis_dokumen))
-            .map(async (doc) => ({
-              ...doc,
-              file_path: await createSignedStorageUrl(supabase, doc.file_path)
-            })))
         : [];
+      const academicDocs = isViewer
+        ? academicRows.map((doc) => toViewerAcademicDocumentDto(doc, item.id))
+        : await Promise.all(academicRows.map(async (doc) => ({
+            ...doc,
+            file_path: await createSignedStorageUrl(supabase, doc.file_path)
+          })));
 
       const signedBukti = canReadFinance && item.bukti_bayar_url
         ? await createSignedStorageUrl(supabase, item.bukti_bayar_url)
@@ -117,7 +131,7 @@ export async function GET(req) {
       return toAdminPendaftarDto(item, {
         canReadVerification,
         canReadFinance,
-        signedDocs,
+        academicDocs,
         signedBukti
       });
     }));
@@ -137,11 +151,11 @@ export async function POST(req) {
     const authCheck = await requireAdminSession(req);
     if (!authCheck.authorized) return authCheck.response;
 
-    const admin = authCheck.admin;
-    const role = admin.role;
-    const canReadFinance = hasAdminPermission(admin, 'pendaftar.finance.read');
-    const canWriteVerification = hasAdminPermission(admin, 'pendaftar.verification.write');
-    const canWriteAdminNote = hasAdminPermission(admin, 'pendaftar.catatan_admin.write');
+    const role = authCheck.admin.role;
+    const canReadFinance = hasAdminPermission(authCheck.admin, 'pendaftar.finance.read');
+    const canWriteVerification = hasAdminPermission(authCheck.admin, 'pendaftar.verification.write');
+
+    const canWriteAdminNote = hasAdminPermission(authCheck.admin, 'pendaftar.catatan_admin.write');
 
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -188,8 +202,8 @@ export async function POST(req) {
     if (hasNoteChange && !canWriteAdminNote) {
       return forbidden('Peran Admin Anda tidak diizinkan mengubah catatan berkas.');
     }
-    if (hasPaymentChange && admin.role !== 'Super Admin') {
-      return forbidden('Perubahan status pembayaran generik hanya dapat dilakukan Super Admin. Gunakan workflow pembayaran untuk transaksi baru.');
+    if (hasPaymentChange && role !== 'Super Admin') {
+      return forbidden('Verifikasi dan perubahan pembayaran hanya dapat dilakukan oleh Super Admin.');
     }
 
     if (hasRegistrationChange) {
@@ -248,7 +262,7 @@ export async function POST(req) {
     const supabase = getSupabaseAdmin();
     const { data: existing, error: findError } = await supabase
       .from('pendaftar')
-      .select('id, no_wa, nama_leads, nama_lengkap, status_pendaftaran, status_pembayaran, catatan_admin')
+      .select('id, no_wa, nama_leads, nama_lengkap, status_pendaftaran, status_pembayaran, catatan_admin, passport_status')
       .eq('id', pendaftar_id)
       .maybeSingle();
 
@@ -267,6 +281,10 @@ export async function POST(req) {
       .maybeSingle();
 
     if (paymentLedgerError) throw paymentLedgerError;
+
+    const finalStatusRegistration = hasRegistrationChange
+      ? status_pendaftaran
+      : (existing.status_pendaftaran || 'Submitted');
 
     if (hasPaymentChange && paymentLedger) {
       return NextResponse.json(
@@ -292,25 +310,27 @@ export async function POST(req) {
           {
             success: false,
             code: 'PAYMENT_NOT_PAID',
-            message: 'Status Submitted/Approved hanya dapat ditetapkan setelah pembayaran dikonfirmasi Lunas.'
+            message: 'Status Submitted/Revisi/Approved hanya dapat ditetapkan setelah pembayaran dikonfirmasi Lunas.'
           },
           { status: 409 }
         );
       }
     }
 
-    if (docIds.length > 0) {
+    let applicantDocs = [];
+    if (docIds.length > 0 || (finalStatusRegistration === 'Approved' && (hasRegistrationChange || hasDocumentChanges))) {
       const { data: ownedDocs, error: docLookupError } = await supabase
         .from('dokumen_pendaftar')
-        .select('id, jenis_dokumen')
-        .eq('pendaftar_id', pendaftar_id)
-        .in('id', docIds);
+        .select('id, jenis_dokumen, status_dokumen')
+        .eq('pendaftar_id', pendaftar_id);
 
       if (docLookupError) throw docLookupError;
-      const ownedAcademicIds = new Set((ownedDocs || [])
-        .filter((doc) => ACADEMIC_DOC_TYPES.has(doc.jenis_dokumen))
+      applicantDocs = ownedDocs || [];
+
+      const ownedAcademicIds = new Set(applicantDocs
+        .filter((doc) => ACADEMIC_DOC_TYPES.has(normalizeApplicantDocumentType(doc.jenis_dokumen)))
         .map((doc) => doc.id));
-      if (ownedAcademicIds.size !== docIds.length) {
+      if (ownedAcademicIds.size < docIds.length || docIds.some((id) => !ownedAcademicIds.has(id))) {
         return NextResponse.json(
           { success: false, message: 'Dokumen tidak ditemukan, bukan milik pendaftar ini, atau bukan dokumen akademik.' },
           { status: 400 }
@@ -318,9 +338,43 @@ export async function POST(req) {
       }
     }
 
-    const finalStatusRegistration = hasRegistrationChange
-      ? status_pendaftaran
-      : (existing.status_pendaftaran || 'Submitted');
+    if (finalStatusRegistration === 'Approved' && (hasRegistrationChange || hasDocumentChanges)) {
+      // Payment eligibility was checked above. Keep the existing legacy-LUNAS
+      // compatibility path when no new payment-ledger row exists.
+      if (!['SUDAH_ADA', 'BELUM_ADA'].includes(existing.passport_status)) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'PASSPORT_STATUS_UNRESOLVED',
+            message: 'Status paspor belum valid. Lengkapi status paspor sebelum menyetujui pendaftaran.'
+          },
+          { status: 409 }
+        );
+      }
+
+      const requiredDocumentTypes = ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'];
+      if (existing.passport_status === 'SUDAH_ADA') requiredDocumentTypes.push('paspor');
+      const nextDocumentStatuses = new Map(docUpdates.map((update) => [update.id, update.status_dokumen]));
+      const normalizedApplicantDocs = applicantDocs.map((doc) => ({
+        type: normalizeApplicantDocumentType(doc.jenis_dokumen),
+        status: nextDocumentStatuses.get(doc.id) ?? doc.status_dokumen
+      }));
+      const documentsApproved = requiredDocumentTypes.every((type) => {
+        const matchingDocs = normalizedApplicantDocs.filter((doc) => doc.type === type);
+        return matchingDocs.length > 0 && matchingDocs.every((doc) => doc.status === 'approved');
+      });
+
+      if (!documentsApproved) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'REQUIRED_DOCUMENTS_NOT_APPROVED',
+            message: 'Status Approved memerlukan Pasfoto, Ijazah, Transkrip, dan Akta Kelahiran berstatus approved. Paspor juga wajib approved jika status paspor SUDAH_ADA.'
+          },
+          { status: 409 }
+        );
+      }
+    }
     const finalStatusPayment = hasPaymentChange
       ? status_pembayaran
       : (existing.status_pembayaran || 'Belum Bayar');

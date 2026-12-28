@@ -17,20 +17,29 @@ export async function POST(req) {
 
         const body = await req.json().catch(() => null);
         const paymentId = body?.payment_id;
-        const deadlineValue = body?.new_deadline_at;
         const reason = body?.reason;
 
+        if (Object.prototype.hasOwnProperty.call(body || {}, 'new_deadline_at')) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    code: 'CLIENT_DEADLINE_NOT_ALLOWED',
+                    message: 'Deadline tidak dapat ditentukan dari client. Tagihan akan diperpanjang otomatis 24 jam dari waktu server.'
+                },
+                { status: 400 }
+            );
+        }
+
         if (
+            !body || typeof body !== 'object' || Array.isArray(body) ||
             typeof paymentId !== 'string' ||
             !UUID_PATTERN.test(paymentId) ||
-            typeof deadlineValue !== 'string' ||
-            !Number.isFinite(Date.parse(deadlineValue)) ||
             typeof reason !== 'string' ||
             reason.trim().length < 3 ||
             reason.length > 1000
         ) {
             return NextResponse.json(
-                { success: false, message: 'ID tagihan, deadline baru, atau alasan pembukaan tidak valid.' },
+                { success: false, message: 'ID tagihan atau alasan pembukaan tidak valid.' },
                 { status: 400 }
             );
         }
@@ -40,7 +49,7 @@ export async function POST(req) {
             'kdj_admin_reopen_registration_payment',
             {
                 p_payment_id: paymentId,
-                p_new_deadline: new Date(deadlineValue).toISOString(),
+                p_new_deadline: null,
                 p_reason: reason.trim(),
                 p_actor_admin_id: authCheck.admin.id
             }
@@ -54,7 +63,7 @@ export async function POST(req) {
                 return NextResponse.json({ success: false, message: 'Tagihan tidak ditemukan.' }, { status: 404 });
             }
             if (error.code === '22023') {
-                return NextResponse.json({ success: false, message: 'Status tagihan atau deadline baru tidak memenuhi aturan.' }, { status: 409 });
+                return NextResponse.json({ success: false, message: 'Tagihan belum kedaluwarsa atau statusnya tidak dapat dibuka kembali.' }, { status: 409 });
             }
             throw error;
         }

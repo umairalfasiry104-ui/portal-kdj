@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
+
+const route = read('app/api/admin/reports/daily/route.js');
+const panel = read('app/admin/components/AdminDailyReportPanel.jsx');
+const recovery = read('app/api/admin/daily-report/recovery/route.js');
+const recoveryTest = read('scripts/test-admin-daily-report-recovery.mjs');
+const legacyReportTest = read('scripts/test-daily-reporting-contract.mjs');
+const paymentProgressTest = read('scripts/test-registration-payment-progress-contract.mjs');
+const generateMigration = read('supabase/migrations/20261112132807_kdj_daily_admin_reports_v2.sql');
+const supplementMigration = read('supabase/migrations/20261228163000_kdj_auto_archive_and_daily_report_v1.sql');
+const phonePatch = read('supabase/migrations/20261125035817_support_jordan_yemen_whatsapp_numbers.sql');
+const packageJson = JSON.parse(read('package.json'));
+const testRunner = read('scripts/run-local-tests.mjs');
+
+assert.match(generateMigration, /CREATE OR REPLACE FUNCTION public\.kdj_generate_admin_daily_report\(\s*p_report_date date\s*\)/);
+assert.match(route, /rpc\('kdj_generate_admin_daily_report',\s*\{\s*p_report_date: reportDate\s*\}\)/);
+assert.doesNotMatch(route, /kdj_generate_admin_daily_report'\s*,\s*\{[^}]*p_actor_admin_id|body\.actor_admin_id|body\.admin_id/);
+assert.match(route, /auth\.admin\?\.role !== 'Super Admin'/);
+assert.match(route, /actor_source: 'authenticated_server_session'/);
+assert.doesNotMatch(route, /report_run_id: data\.report_run_id/);
+assert.match(generateMigration, /report_version integer NOT NULL DEFAULT 2 CHECK \(report_version = 2\)/);
+assert.match(generateMigration, /UNIQUE \(report_date, report_version\)/);
+assert.match(generateMigration, /ON CONFLICT \(report_date, report_version\) DO NOTHING/);
+assert.match(generateMigration, /ON CONFLICT \(report_run_id, admin_id\) DO NOTHING/);
+assert.match(generateMigration, /INSERT INTO public\.kdj_admin_daily_report_deliveries/);
+assert.match(generateMigration, /'delivery_rows_created', v_delivery_count/);
+assert.match(phonePatch, /to_regprocedure\('public\.kdj_generate_admin_daily_report\(date\)'\)::oid/);
+assert.match(phonePatch, /private\.kdj_normalize_supported_phone\(raw_phone\.digits\) AS phone_local/);
+
+assert.match(supplementMigration, /CREATE OR REPLACE FUNCTION public\.kdj_get_admin_daily_report_d06_supplement\(\s*p_report_date date\s*\)/);
+assert.match(supplementMigration, /RETURNS jsonb[\s\S]*?STABLE[\s\S]*?SECURITY DEFINER/);
+assert.match(route, /rpc\('kdj_get_admin_daily_report_d06_supplement',\s*\{\s*p_report_date: reportDate\s*\}\)/);
+assert.match(route, /D06_SUPPLEMENT_NOT_AVAILABLE/);
+assert.match(route, /D06_SUPPLEMENT_READ_FAILED/);
+assert.match(route, /angka supplement tidak ditampilkan sebagai nol/);
+assert.match(supplementMigration, /'refund_requests'/);
+assert.match(supplementMigration, /'departure_orders'/);
+assert.match(supplementMigration, /'departure_payments'/);
+assert.match(supplementMigration, /'handover_sessions'/);
+assert.match(supplementMigration, /'business_event_notification_outbox'/);
+assert.match(supplementMigration, /'archive'/);
+assert.match(supplementMigration, /'unknown_current'/);
+
+assert.match(route, /reportDate >= jakartaDate\(\)/);
+assert.match(route, /REPORT_DATE_MUST_BE_COMPLETED_LOCAL_DAY/);
+assert.match(route, /timeZone: 'Asia\/Jakarta'/);
+assert.match(route, /previousJakartaDate\(\)/);
+assert.match(route, /export async function GET\(req\)/);
+assert.match(route, /export async function POST\(req\)/);
+assert.match(route, /Cache-Control': 'no-store'/);
+assert.match(route, /KDJ_ADMIN_DAILY_REPORT_DELIVERY_ENABLED/);
+assert.match(route, /tidak melakukan claim atau pengiriman/);
+assert.doesNotMatch(route, /sendMessage|callWaBotApi|fetch\(['"]\/api\/.*notify|kdj_claim_admin_daily_report_deliveries/);
+assert.doesNotMatch(route, /select\([^)]*recipient_phone|select\([^)]*phone_local|select\([^)]*no_wa/);
+assert.doesNotMatch(route, /applicantMap|phone:\s*l\.phone_local/);
+assert.match(route, /Detail individu tidak ditampilkan/);
+
+assert.match(panel, /Mode pemicu: Manual dari Portal/);
+assert.match(panel, /Scheduler otomatis pukul 08\.00 WIB belum diaktifkan/);
+assert.match(panel, /Delivery WhatsApp otomatis: OFF/);
+assert.match(panel, /Generate Snapshot V2/);
+assert.match(panel, /Muat Ringkasan/);
+assert.match(panel, /Snapshot Laporan Harian V2/);
+assert.match(panel, /Supplement D-06/);
+assert.match(panel, /OUTBOX UNKNOWN saat ini/);
+assert.match(panel, /archive\.auto_unarchived_on_date/);
+assert.match(panel, /archive\.total_archived_now/);
+assert.match(panel, /reportDateRef\.current\.max = previousDayInJakarta\(\)/);
+assert.doesNotMatch(panel, /eslint-disable|setInterval\(|cron\.schedule|08:00.*schedule/i);
+assert.doesNotMatch(panel, /\/api\/.*notify|sendMessage|callWaBotApi/);
+
+assert.match(recovery, /auth\.admin\?\.role !== 'Super Admin'/);
+assert.match(recovery, /maskPhone\(row\.recipient_phone\)/);
+assert.match(recovery, /kdj_admin_retry_failed_daily_report_delivery/);
+assert.match(recovery, /kdj_admin_reconcile_daily_report_delivery/);
+assert.match(recoveryTest, /Super Admin-only/);
+assert.match(legacyReportTest, /manual Portal generation/i);
+assert.match(paymentProgressTest, /Daily Report v2/);
+assert.ok(testRunner.includes('fs.readdirSync(scriptsDir)'));
+assert.ok(testRunner.includes('/^test.*\\.mjs$/'));
+assert.ok(fs.existsSync(path.join(root, 'scripts', 'test-d06d-daily-report-contract.mjs')));
+
+console.log('PASS: exact V2 generate/supplement RPC signatures, Jakarta completed-day guard, and immutable snapshot contract.');
+console.log('PASS: generate inserts delivery queue rows but Portal never claims/sends; OFF notice is explicit.');
+console.log('PASS: supplement missing/error is represented as unavailable, never fabricated zeroes.');
+console.log('PASS: Super Admin-only manual generation; recovery RBAC, masked recipient, FAILED retry and UNKNOWN reconciliation remain intact.');
+console.log('PASS: no scheduler/cron/interval, no raw phone PII, and legacy daily-report/payment-progress contracts are retained.');

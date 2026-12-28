@@ -28,7 +28,7 @@ export async function GET(req) {
 
     return NextResponse.json({
       success: true,
-      consented: Boolean(data?.consent_granted && !data?.opted_out_at && data?.consent_text_version === CONSENT_TEXT_VERSION),
+      consented: Boolean(data?.consent_granted && !data?.opted_out_at && ['KDJ-WA-FU-2.0', 'KDJ-WA-FU-3.0'].includes(data?.consent_text_version)),
       consented_at: data?.consented_at || null,
       text_version: data?.consent_text_version || null
     }, { headers: { 'Cache-Control': 'no-store' } });

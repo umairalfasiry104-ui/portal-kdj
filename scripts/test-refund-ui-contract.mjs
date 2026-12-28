@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
+
+const adminPage = read('app/admin/page.js');
+const access = read('app/admin/lib/admin-access.js');
+const departureAdmin = read('app/admin/components/AdminDepartureReviewPanel.jsx');
+const refundAdmin = read('app/admin/components/AdminRefundManagementPanel.jsx');
+const adminDocuments = read('app/admin/components/AdminFinancialDocumentsPanel.jsx');
+assert.ok(adminPage.includes("adminHasPermission('dokumen.financial.read')"));
+assert.ok(adminPage.includes("adminPermissions={adminUser?.permissions || []}"));
+const applicantDeparture = read('app/components/DeparturePaymentSection.jsx');
+const applicantDocuments = read('app/components/FinancialDocumentsList.jsx');
+const applicantRefundApi = read('app/api/refunds/route.js');
+const adminRefundApi = read('app/api/admin/refunds/route.js');
+const financialDocumentsApi = read('app/api/financial-documents/route.js');
+const departurePaymentsApi = read('app/api/departure-payments/route.js');
+
+assert.match(access, /canViewDeparturePayments\(role\)[\s\S]*?\['Super Admin', 'Admin Keuangan'\]/);
+assert.match(departureAdmin, /const effectivePermissions = Array.isArray\(adminPermissions\)/);
+assert.match(departureAdmin, /const canRead = adminRole === 'Super Admin' \|\| effectivePermissions\.includes\('departure\.payment\.read'\)/);
+assert.match(departureAdmin, /const canReview = adminRole === 'Super Admin' \|\| effectivePermissions\.includes\('departure\.payment\.review'\)/);
+assert.match(departureAdmin, /const canApproveH45Exception = adminRole === 'Super Admin' \|\| effectivePermissions\.includes\('pendaftar\.finance\.h45_exception\.approve'\)/);
+assert.match(departureAdmin, /<AdminRefundManagementPanel/);
+assert.match(departureAdmin, /activeRefundLock/);
+assert.match(departureAdmin, /packages=\{activePackages\}/);
+assert.match(departureAdmin, /activePackages = \(Array\.isArray\(info\?\.packages\)/);
+assert.match(departureAdmin, /manualPackageBlocked = activeRefundLock/);
+assert.match(departureAdmin, /isPending && canReview && !activeRefundLock/);
+assert.match(adminPage, /<AdminDepartureReviewPanel[\s\S]*?pendaftarId=\{selectedUser\.id\}/);
+assert.match(adminPage, /adminPermissions=\{adminUser\?\.permissions \|\| \[\]\}/);
+assert.ok(adminPage.includes("adminHasPermission('dokumen.financial.read')"));
+
+assert.match(refundAdmin, /new Set\(\['Super Admin', 'Admin Keuangan'\]\)/);
+assert.match(refundAdmin, /if \(!ALLOWED_ROLES\.has\(adminRole\)\) return null/);
+assert.match(refundAdmin, /order_lifecycle_status/);
+assert.match(refundAdmin, /REQUESTED[\s\S]*?APPROVED/);
+assert.match(refundAdmin, /FULL_PACKAGE/);
+assert.match(refundAdmin, /PACKAGE_PRICE_DIFFERENCE/);
+assert.match(refundAdmin, /KDJ_ERROR/);
+assert.match(refundAdmin, /APPROVED_EXCEPTION/);
+assert.match(refundAdmin, /requestReason\.trim\(\)\.length < 3/);
+assert.match(refundAdmin, /deductionReason\.trim\(\)\.length < 3/);
+assert.match(refundAdmin, /netAmount <= 0/);
+assert.match(refundAdmin, /Gross:[\s\S]*?Potongan:[\s\S]*?Bersih:/);
+assert.match(refundAdmin, /\/api\/admin\/refunds\/' \+ refund\.id \+ '\/evidence\?type=/);
+assert.match(refundAdmin, /\/api\/admin\/refunds\/' \+ refund\.id \+ '\/evidence/);
+assert.match(refundAdmin, /\/decision/);
+assert.match(refundAdmin, /\/transfer/);
+assert.match(refundAdmin, /Selesaikan Transfer/);
+assert.match(refundAdmin, /decision_reason/);
+assert.match(refundAdmin, /NON_REFUNDABLE/);
+assert.match(refundAdmin, /REFUND AKTIF — CICILAN &amp; GANTI PAKET TERKUNCI/);
+
+assert.match(adminRefundApi, /transfer_proof_filename/);
+assert.match(adminRefundApi, /order_lifecycle_status/);
+assert.match(adminRefundApi, /pendaftarId/);
+assert.match(adminRefundApi, /function authorize\(auth, permission\)/);
+assert.match(adminRefundApi, /hasAdminPermission\(auth\.admin, permission\)/);
+assert.match(adminRefundApi, /authorize\(auth, 'departure\.payment\.read'\)/);
+assert.match(adminRefundApi, /authorize\(auth, 'departure\.payment\.review'\)/);
+assert.doesNotMatch(adminRefundApi, /deduction_evidence_path|transfer_proof_path|deduction_evidence_sha256|transfer_proof_sha256/);
+
+assert.match(applicantDeparture, /fetch\('\/api\/refunds'/);
+assert.match(applicantDeparture, /non-refundable \(hangus jika batal sepihak\)/i);
+assert.match(applicantDeparture, /activeRefundLock/);
+assert.match(applicantDeparture, /refund\.public_reason/);
+assert.match(applicantDeparture, /refund\.order_lifecycle_status === 'CANCELLED'/);
+assert.match(applicantDeparture, /Anda tetap dapat memilih paket baru/);
+assert.doesNotMatch(applicantDeparture, /\/api\/admin\/refunds|signed_url|storage_path|evidence_path|transfer_proof_path|deduction_evidence_path/i);
+assert.doesNotMatch(applicantDeparture, /Ajukan Refund|Pengajuan Refund|onClick[^\n]*Refund|<form[^>]*refund/i);
+assert.match(applicantRefundApi, /public_reason/);
+assert.match(applicantRefundApi, /order_lifecycle_status/);
+assert.doesNotMatch(applicantRefundApi, /storage_path|evidence_path|signed_url|sha256|admin_id|request_reason|decision_reason/i);
+assert.match(departurePaymentsApi, /\.eq\('order_lifecycle_status', 'ACTIVE'\)/);
+assert.match(departurePaymentsApi, /hasAdminPermission\(adminAuth\.admin, 'departure\.payment\.read'\)/);
+assert.doesNotMatch(adminRefundApi, /hasAdminPermission\(auth\.admin\?\.role/);
+
+assert.match(financialDocumentsApi, /kdj_financial_document_events/);
+assert.match(financialDocumentsApi, /refund_request_id/);
+assert.match(financialDocumentsApi, /refund_archive/);
+assert.match(adminDocuments, /Arsip — VOID \/ Tidak Berlaku/);
+assert.match(adminDocuments, /refund_archive\.refund_request_id/);
+assert.match(applicantDocuments, /ARSIP — VOID \/ TIDAK BERLAKU/);
+assert.match(applicantDocuments, /document\.refund_archive\?\.refund_request_id/);
+assert.match(applicantDocuments, /const downloadBlocked = isSuperseded \|\| isVoid/);
+assert.match(applicantDocuments, /\{downloadBlocked \? \(/);
+
+console.log('[PASS] D-04b UI contract: restricted admin refund panel, lifecycle/history/evidence workflow, applicant read-only-safe summary, cancellation re-selection, and VOID archive download rules.');

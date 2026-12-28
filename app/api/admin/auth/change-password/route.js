@@ -4,8 +4,8 @@ import {
   SHARED_AUTH_RATE_LIMITS,
   checkSharedAuthLock,
   checkSharedRateLimit,
-  clearSharedAuthFailures,
   getClientIpAddress,
+  getAdminPasswordChangeThrottleKeyHash,
   getSupabaseAdmin,
   hashAdminPassword,
   isCanonicalAdminRole,
@@ -129,27 +129,34 @@ export async function POST(req) {
     }
 
     const nextHash = await hashAdminPassword(newPassword);
-    const nextSessionVersion = currentSessionVersion + 1;
-    const { data: updatedAdmin, error: updateError } = await supabase
-      .from('admins')
-      .update({
-        password_hash: nextHash,
-        must_change_password: false,
-        session_version: nextSessionVersion,
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', admin.id)
-      .eq('session_version', currentSessionVersion)
-      .eq('password_hash', admin.password_hash)
-      .select('id, username, email, no_wa, nama_admin, role, is_active, session_version, must_change_password')
-      .maybeSingle();
+    const { data: changeResult, error: changeError } = await supabase.rpc(
+      'kdj_admin_change_password_audited',
+      {
+        p_admin_id: admin.id,
+        p_expected_session_version: currentSessionVersion,
+        p_expected_password_hash: admin.password_hash,
+        p_expected_must_change_password: isFirstLoginChange,
+        p_new_password_hash: nextHash,
+        p_password_change_key_hash: getAdminPasswordChangeThrottleKeyHash(admin.id)
+      }
+    );
 
-    if (updateError) throw updateError;
-    if (!updatedAdmin) {
-      return jsonError('Data akun berubah selama proses. Login kembali dan ulangi.', 409, 'ADMIN_PASSWORD_CONFLICT');
+    if (changeError) {
+      if (changeError.code === 'P0002') {
+        return jsonError('Akun Admin tidak ditemukan atau sudah tidak aktif. Login kembali.', 401);
+      }
+      throw changeError;
     }
 
-    await clearSharedAuthFailures(supabase, lockScope, admin.id);
+    if (changeResult?.success !== true || !changeResult.admin) {
+      return jsonError(
+        'Data akun berubah selama proses. Login kembali dan ulangi.',
+        409,
+        'ADMIN_PASSWORD_CONFLICT'
+      );
+    }
+
+    const updatedAdmin = changeResult.admin;
 
     const response = NextResponse.json({
       success: true,

@@ -22,7 +22,8 @@ const finance = permissionMap.match(/'Admin Keuangan': Object\.freeze\(\[([\s\S]
 const verifier = permissionMap.match(/'Admin Verifikator': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
 assert.ok(finance, 'Admin Keuangan permission map is required.');
 assert.match(finance, /pendaftar\.finance\.read/);
-assert.match(finance, /pendaftar\.finance\.write/);
+assert.match(finance, /pendaftar\.finance\.h45_exception\.approve/);
+assert.doesNotMatch(finance, /pendaftar\.finance\.write/);
 assert.match(finance, /pendaftar\.registration_payment\.review/);
 assert.match(finance, /pendaftar\.registration_payment\.reopen/);
 assert.match(finance, /dokumen\.payment_proof\.read/);
@@ -30,22 +31,24 @@ assert.doesNotMatch(finance, /pendaftar\.notification|pendaftar\.verification\.w
 assert.ok(verifier, 'Admin Verifikator permission map is required.');
 assert.match(verifier, /pendaftar\.verification\.read/);
 assert.match(verifier, /dokumen\.academic\.review/);
-assert.doesNotMatch(verifier, /pendaftar\.finance|pendaftar\.registration_payment|pendaftar\.notification|payment_proof/);
+assert.doesNotMatch(verifier, /pendaftar\.finance|pendaftar\.registration_payment|payment_proof/);
 
 assert.match(access, /canAccessPendaftarTab[\s\S]*?'Admin Keuangan'/);
-assert.match(access, /canViewDeparturePayments[\s\S]*?pendaftar\.finance\.read/);
-assert.match(access, /canReviewDeparturePayments[\s\S]*?pendaftar\.finance\.write/);
+assert.match(access, /canViewDeparturePayments\(role\)[\s\S]*?\['Super Admin', 'Admin Keuangan'\]/);
+assert.match(access, /canReviewDeparturePayments[\s\S]*?\['Super Admin', 'Admin Keuangan'\]/);
 
-assert.match(departureReadRoute, /hasAdminPermission\(adminAuth\.admin, 'pendaftar\.finance\.read'\)/);
+assert.match(departureReadRoute, /hasAdminPermission\(adminAuth\.admin, 'departure\.payment\.read'\)/);
 assert.match(departureReadRoute, /status: 403/);
 const financeDtoBlock = adminPendaftarRoute.match(/if \(canReadFinance\) \{([\s\S]*?)\n  \}/)?.[1] || '';
 assert.match(financeDtoBlock, /status_pendaftaran: item\.status_pendaftaran/);
 assert.doesNotMatch(financeDtoBlock, /dokumen_pendaftar|no_paspor|alamat_lengkap|no_wa_orang_tua_wali/);
-assert.match(departureReviewRoute, /hasAdminPermission\(auth\.admin, 'pendaftar\.finance\.write'\)/);
-assert.match(departureFollowupRoute, /hasAdminPermission\(auth\.admin, 'pendaftar\.finance\.read'\)/);
-assert.match(statusPanel, /const canView = role === 'Super Admin';/);
+assert.match(departureReviewRoute, /hasAdminPermission\(auth\.admin, 'departure\.payment\.review'\)/);
+assert.match(departureFollowupRoute, /const VIEW_ROLES = \['Super Admin', 'Admin Verifikator', 'Admin Viewer'\]/);
+assert.match(departureFollowupRoute, /requireAdminSession\(req\)/);
+assert.doesNotMatch(departureFollowupRoute, /\.insert\s*\(|\.update\s*\(|\.delete\s*\(/);
+assert.match(statusPanel, /const canView = role === 'Super Admin' || effectivePermissions.includes\('pendaftar.notification.read'\)/);
 
-const allowedCampuses = security.match(/export const ALLOWED_KAMPUS = \[([\s\S]*?)\];/)?.[1] || '';
+const allowedCampuses = security.match(/export const ALLOWED_KAMPUS = Object\.freeze\(\[([\s\S]*?)\]\);/)?.[1] || '';
 assert.ok(allowedCampuses, 'ALLOWED_KAMPUS must remain explicit.');
 assert.doesNotMatch(allowedCampuses, /Mutah|Mu'tah/i);
 assert.doesNotMatch(applicantPage, /Mutah University|Mu&apos;tah University/i);

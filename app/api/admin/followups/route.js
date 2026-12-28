@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
+import { callWaBotApi, getSupabaseAdmin, requireAdminSession } from '@/lib/security';
 
 const TEMPLATE_NAME = /^[a-z0-9_]{1,120}$/;
 const PHONE_NUMBER_ID = /^[0-9]{5,30}$/;
@@ -15,6 +15,12 @@ function asText(value, max = 500) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
+function jakartaBusinessDate() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
+}
+
 export async function GET(req) {
   const auth = await requireAdminSession(req);
   if (!auth.authorized) return auth.response;
@@ -24,12 +30,13 @@ export async function GET(req) {
 
   try {
     const supabase = getSupabaseAdmin();
-    const [gateResult, jobsResult, profilesResult, qualificationResult, heartbeatResult, replyEventsResult, gateEventsResult] = await Promise.all([
+    const businessDate = jakartaBusinessDate();
+    const [gateResult, jobsResult, profilesResult, qualificationResult, heartbeatResult, replyEventsResult, gateEventsResult, wwebGateResult, dailyCounterResult, holidaysResult] = await Promise.all([
       supabase.from('kdj_followup_delivery_gate')
         .select('delivery_enabled, compliance_status, approved_channel, approved_at, review_reference, approved_phone_number_id, approved_templates, approved_template_language')
         .eq('id', 1).maybeSingle(),
       supabase.from('kdj_followup_jobs')
-        .select('id, phone_local, step, due_at, status, held_reason, attempt_count, stop_reason, created_at, sent_at, last_error, provider_message_id')
+        .select('id, phone_local, step, due_at, status, held_reason, attempt_count, stop_reason, created_at, sent_at, last_error, last_error_code, last_error_message, provider_message_id, dispatch_lane, send_started_at, reconciled_by_admin_id, reconciled_at, reconcile_note')
         .order('due_at', { ascending: true }).limit(150),
       supabase.from('kdj_followup_profiles')
         .select('profile_id, phone_local, consent_granted, consent_text_version, opted_out_at, last_inbound_at, sequence_status, stop_reason, admin_stopped_at, admin_stop_reason')
@@ -46,10 +53,19 @@ export async function GET(req) {
         .order('received_at', { ascending: false }).limit(50),
       supabase.from('kdj_followup_delivery_gate_events')
         .select('id, action, reason, created_at, actor_admin_id')
-        .order('created_at', { ascending: false }).limit(20)
+        .order('created_at', { ascending: false }).limit(20),
+      supabase.from('kdj_followup_wweb_gate')
+        .select('delivery_enabled, daily_fu_limit, daily_total_outbound_limit, min_delay_seconds, max_delay_seconds, consecutive_failures, circuit_breaker_threshold, circuit_breaker_tripped_at, circuit_breaker_reason, updated_at')
+        .eq('id', 1).maybeSingle(),
+      supabase.from('kdj_outbound_daily_counters')
+        .select('business_date, fu_campaign_sent, scheduled_outbound_sent, fu_campaign_reserved, scheduled_outbound_reserved, updated_at')
+        .eq('business_date', businessDate).maybeSingle(),
+      supabase.from('kdj_holiday_calendar')
+        .select('holiday_date, label, is_active, created_at, updated_at')
+        .order('holiday_date', { ascending: true }).limit(250)
     ]);
 
-    for (const result of [gateResult, jobsResult, profilesResult, qualificationResult, heartbeatResult, replyEventsResult, gateEventsResult]) {
+    for (const result of [gateResult, jobsResult, profilesResult, qualificationResult, heartbeatResult, replyEventsResult, gateEventsResult, wwebGateResult, dailyCounterResult, holidaysResult]) {
       if (result.error) throw result.error;
     }
 
@@ -92,6 +108,12 @@ export async function GET(req) {
     return NextResponse.json({
       success: true,
       gate,
+      wweb: {
+        gate: wwebGateResult.data || { delivery_enabled: false, daily_fu_limit: 15, daily_total_outbound_limit: 60, min_delay_seconds: 15, max_delay_seconds: 60, consecutive_failures: 0, circuit_breaker_threshold: 3, circuit_breaker_tripped_at: null },
+        counters: dailyCounterResult.data || { business_date: businessDate, fu_campaign_sent: 0, scheduled_outbound_sent: 0, fu_campaign_reserved: 0, scheduled_outbound_reserved: 0 },
+        business_date: businessDate,
+        holidays: holidaysResult.data || []
+      },
       worker: {
         ready: workerReady,
         status: heartbeat?.status || 'UNKNOWN',
@@ -100,7 +122,7 @@ export async function GET(req) {
       },
       summary: {
         profiles: profiles.length,
-        consented: profiles.filter((profile) => profile.consent_granted && profile.consent_text_version === 'KDJ-WA-FU-2.0' && !profile.opted_out_at).length,
+        consented: profiles.filter((profile) => profile.consent_granted && ['KDJ-WA-FU-2.0', 'KDJ-WA-FU-3.0'].includes(profile.consent_text_version) && !profile.opted_out_at).length,
         opted_out: profiles.filter((profile) => Boolean(profile.opted_out_at)).length,
         jobs: jobs.length,
         jobs_by_status: counts
@@ -113,7 +135,7 @@ export async function GET(req) {
       profiles: profiles.slice(0, 100).map((profile) => ({
         profile_id: profile.profile_id,
         phone_masked: maskPhone(profile.phone_local),
-        consent_granted: profile.consent_granted && profile.consent_text_version === 'KDJ-WA-FU-2.0',
+        consent_granted: profile.consent_granted && ['KDJ-WA-FU-2.0', 'KDJ-WA-FU-3.0'].includes(profile.consent_text_version),
         consent_text_version: profile.consent_text_version,
         opted_out: Boolean(profile.opted_out_at),
         last_inbound_at: profile.last_inbound_at,
@@ -145,7 +167,7 @@ export async function GET(req) {
       dispatch_enabled: dispatchEnabled,
       note: dispatchEnabled
         ? 'Worker Cloud API sehat dan release gate disetujui. Pengiriman tetap mengikuti consent v2, template Meta yang disetujui, dan eligibility database.'
-        : 'Pengiriman otomatis belum aktif penuh. Dibutuhkan worker Cloud API sehat, persetujuan gate Super Admin, dan template Meta yang disetujui.'
+        : 'Cloud API tetap terpisah dan tidak diaktifkan oleh konfigurasi WWeb. Gate WWeb juga memerlukan flag worker Bot dan persetujuan manual Super Admin.'
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('[-] /api/admin/followups GET:', error?.message || error);
@@ -167,6 +189,109 @@ export async function POST(req) {
 
   try {
     const supabase = getSupabaseAdmin();
+
+    if (body.action === 'WWEB_GATE_UPDATE') {
+      const reason = asText(body.reason, 500);
+      const enabled = body.delivery_enabled === true;
+      const dailyLimit = Number(body.daily_fu_limit);
+      const resetCircuitBreaker = body.reset_circuit_breaker === true;
+      if (reason.length < 3 || !Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 30) {
+        return NextResponse.json({ success: false, message: 'Alasan wajib minimal 3 karakter dan batas harian FU harus 1–30.' }, { status: 422 });
+      }
+      const { data, error } = await supabase.rpc('kdj_admin_update_followup_wweb_gate', {
+        p_actor_admin_id: auth.admin.id,
+        p_delivery_enabled: enabled,
+        p_daily_fu_limit: dailyLimit,
+        p_reset_circuit_breaker: resetCircuitBreaker,
+        p_reason: reason
+      });
+      if (error) {
+        if (error.code === '42501') return NextResponse.json({ success: false, message: 'Hanya Super Admin yang dapat mengubah gate WWeb.' }, { status: 403 });
+        if (error.message?.includes('CIRCUIT_BREAKER_RESET_REQUIRED') || error.message?.includes('INVALID_WWEB_GATE_UPDATE')) {
+          return NextResponse.json({ success: false, message: 'Circuit breaker masih aktif. Reset wajib disertai alasan sebelum gate dapat dibuka.' }, { status: 409 });
+        }
+        throw error;
+      }
+      return NextResponse.json({ success: true, result: data, message: enabled ? 'Gate WWeb diaktifkan. Worker tetap mensyaratkan flag lingkungan Bot.' : 'Gate WWeb dinonaktifkan.' });
+    }
+
+    if (body.action === 'HOLIDAY_UPSERT' || body.action === 'HOLIDAY_DELETE') {
+      const holidayDate = asText(body.holiday_date, 10);
+      const label = asText(body.label, 160);
+      if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(holidayDate) || (body.action === 'HOLIDAY_UPSERT' && !label)) {
+        return NextResponse.json({ success: false, message: 'Tanggal libur harus YYYY-MM-DD dan label wajib diisi.' }, { status: 422 });
+      }
+      const { data, error } = await supabase.rpc('kdj_admin_upsert_holiday_calendar', {
+        p_actor_admin_id: auth.admin.id,
+        p_action: body.action === 'HOLIDAY_DELETE' ? 'DELETE' : 'UPSERT',
+        p_holiday_date: holidayDate,
+        p_label: body.action === 'HOLIDAY_UPSERT' ? label : null,
+        p_is_active: body.is_active !== false
+      });
+      if (error) {
+        if (error.code === '42501') return NextResponse.json({ success: false, message: 'Hanya Super Admin yang dapat mengelola kalender libur.' }, { status: 403 });
+        throw error;
+      }
+      return NextResponse.json({ success: true, result: data, message: body.action === 'HOLIDAY_DELETE' ? 'Hari libur dihapus.' : 'Hari libur disimpan.' });
+    }
+
+    if (body.action === 'MANUAL_SEND') {
+      const jobId = String(body.job_id || '');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
+        return NextResponse.json({ success: false, message: 'ID job Follow Up tidak valid.' }, { status: 400 });
+      }
+      const { data, error } = await supabase.rpc('kdj_admin_followup_manual_send', {
+        p_job_id: jobId,
+        p_actor_admin_id: auth.admin.id
+      });
+      if (error) {
+        if (error.code === '42501') return NextResponse.json({ success: false, message: 'Hanya Super Admin yang dapat mengirim manual.' }, { status: 403 });
+        throw error;
+      }
+      if (data?.success !== true || !data?.job) {
+        return NextResponse.json({ success: false, result: data, message: 'Job tidak eligible, gate tertutup, atau kuota harian penuh.' }, { status: 409 });
+      }
+      try {
+        const botResult = await callWaBotApi(
+          '/process-followup-wweb-manual',
+          { job: data.job },
+          { timeoutMs: 75_000, retryOnNetworkError: false, idempotencyKey: 'followup-manual:' + jobId + ':' + data.job.claim_token }
+        );
+        if (botResult.ok && botResult.data?.success === true) {
+          return NextResponse.json({ success: true, result: botResult.data, message: 'Follow Up manual berhasil dikirim.' });
+        }
+        return NextResponse.json({ success: false, pending_reconciliation: true, result: botResult.data, message: 'Hasil pengiriman belum dapat dikonfirmasi. Jangan kirim ulang; periksa status job.' }, { status: 202 });
+      } catch (botError) {
+        console.error('[-] Manual follow-up send request outcome is uncertain:', botError?.message || botError);
+        return NextResponse.json({ success: false, pending_reconciliation: true, message: 'Koneksi Bot terputus setelah job direservasi. Jangan kirim ulang; tunggu rekonsiliasi lease.' }, { status: 202 });
+      }
+    }
+
+    if (body.action === 'RECONCILE_JOB') {
+      const jobId = String(body.job_id || '');
+      const action = asText(body.reconcile_action, 40);
+      const reason = asText(body.reason, 1000);
+      const providerMessageId = asText(body.provider_message_id, 240);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)
+          || !['MARK_SENT', 'MARK_FAILED_RETRYABLE', 'CANCEL_SEQUENCE'].includes(action)
+          || reason.length < 3
+          || (action === 'MARK_SENT' && !providerMessageId)) {
+        return NextResponse.json({ success: false, message: 'ID job, aksi, alasan (minimal 3 karakter), dan provider ID untuk MARK_SENT wajib valid.' }, { status: 422 });
+      }
+      const { data, error } = await supabase.rpc('kdj_admin_reconcile_followup_job', {
+        p_job_id: jobId,
+        p_actor_admin_id: auth.admin.id,
+        p_action: action,
+        p_reason: reason,
+        p_provider_message_id: action === 'MARK_SENT' ? providerMessageId : null
+      });
+      if (error) {
+        if (error.code === '42501') return NextResponse.json({ success: false, message: 'Hanya Super Admin yang dapat merekonsiliasi job.' }, { status: 403 });
+        throw error;
+      }
+      if (data?.success !== true) return NextResponse.json({ success: false, result: data, message: 'Job tidak lagi berstatus UNKNOWN.' }, { status: 409 });
+      return NextResponse.json({ success: true, result: data, message: 'Rekonsiliasi Follow Up tersimpan.' });
+    }
 
     if (body.action === 'GATE_APPROVE' || body.action === 'GATE_BLOCK') {
       const reason = asText(body.reason, 500);
