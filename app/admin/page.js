@@ -2055,7 +2055,7 @@ useEffect(() => {
             {activeTab === 'lead-qualification' && canAccessLeadQualificationTab(adminUser) && <AdminLeadQualificationPanel isReadOnly={!adminHasPermission(adminUser, 'lead.qualification.manage')} />}
             {activeTab === 'lead-retention' && adminUser.role === 'Super Admin' && <AdminLeadRetentionPanel />}
             {activeTab === 'daily-report' && (adminUser.role === 'Super Admin' || adminUser.permissions?.includes('reports.daily.read')) && <AdminDailyReportPanel isSuperAdmin={adminUser.role === 'Super Admin'} />}
-            {activeTab === 'departure-followups' && canViewDeparturePayments(adminUser) && <AdminDepartureFollowupPanel adminUser={adminUser} />}
+            {activeTab === 'departure-followups' && canViewDeparturePayments(adminUser.role) && <AdminDepartureFollowupPanel />}
             {activeTab === 'departure-batches' && adminUser.role === 'Super Admin' && <AdminDepartureBatchPanel />}
             {activeTab === 'departure-packages' && adminUser.role === 'Super Admin' && <AdminDeparturePackageMasterPanel />}
 
