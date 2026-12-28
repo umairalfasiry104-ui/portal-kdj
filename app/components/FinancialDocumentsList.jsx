@@ -23,8 +23,8 @@ function formatDate(value, withTime = false) {
 
 function statusLabel(status) {
     if (status === 'PAID') return 'LUNAS';
-    if (status === 'SUPERSEDED') return 'ARSIP — SUPERSEDED / TIDAK BERLAKU';
-    if (status === 'VOID') return 'ARSIP — VOID / TIDAK BERLAKU';
+    if (status === 'SUPERSEDED') return 'DIGANTIKAN';
+    if (status === 'VOID') return 'DIBATALKAN';
     return 'DITERBITKAN';
 }
 
@@ -120,11 +120,7 @@ export default function FinancialDocumentsList({
                 </p>
             ) : (
                 <div className={compact ? 'space-y-2' : 'space-y-2.5'}>
-                    {documents.map((document) => {
-                        const isSuperseded = document.status === 'SUPERSEDED';
-                        const isVoid = document.status === 'VOID';
-                        const downloadBlocked = isSuperseded || isVoid;
-                        return (
+                    {documents.map((document) => (
                         <article
                             key={document.id}
                             className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
@@ -149,20 +145,6 @@ export default function FinancialDocumentsList({
                                     </span>
                                 </div>
                                 <p className="mt-1 text-sm font-black text-slate-900">{formatRupiah(document.amount_idr)}</p>
-                                {document.discount_summary?.discount_amount_idr > 0 && (
-                                    <div className="mt-1 text-[10px] leading-relaxed">
-                                        <p className="font-semibold text-slate-500 line-through">
-                                            Harga dasar: {formatRupiah(document.discount_summary.base_amount_idr)}
-                                        </p>
-                                        <p className="font-semibold text-emerald-700">
-                                            {document.discount_summary.kind === 'PLATINUM' ? 'Diskon Platinum' : 'Potongan pendaftaran'}
-                                            {document.discount_summary.code ? ' (' + document.discount_summary.code + ')' : ''}: −{formatRupiah(document.discount_summary.discount_amount_idr)}
-                                        </p>
-                                        {document.discount_summary.net_amount_idr > 0 && (
-                                            <p className="font-bold text-slate-700">Harga net: {formatRupiah(document.discount_summary.net_amount_idr)}</p>
-                                        )}
-                                    </div>
-                                )}
                                 <p className="text-[10px] text-slate-500">
                                     Terbit {formatDate(document.issued_at, true)}
                                     {document.due_at ? ' • Jatuh tempo ' + formatDate(document.due_at) : ''}
@@ -178,44 +160,15 @@ export default function FinancialDocumentsList({
                                         Invoice pengganti; arsip sebelumnya tetap tersimpan.
                                     </p>
                                 )}
-                                {document.status === 'VOID' && (
-                                    <div className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 text-[10px] text-red-800">
-                                        <p className="font-extrabold">Arsip — VOID / Tidak Berlaku</p>
-                                        {document.refund_archive?.refund_request_id && (
-                                            <p className="mt-0.5">Referensi refund: <span className="font-mono">{document.refund_archive.refund_request_id}</span></p>
-                                        )}
-                                        {document.refund_archive?.refund_type && <p>Jenis: {document.refund_archive.refund_type}</p>}
-                                        {document.refund_archive?.reason && <p>Alasan arsip: {document.refund_archive.reason}</p>}
-                                    </div>
-                                )}
                             </div>
-                            {downloadBlocked ? (
-                                <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
-                                    <span className="rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-[10px] font-bold text-slate-500">
-                                        PDF tidak tersedia — Tidak Berlaku
-                                    </span>
-                                    {document.replacement_document_id ? (
-                                        <a
-                                            href={'/api/financial-documents/' + document.replacement_document_id + '/download'}
-                                            className="text-[10px] font-bold text-blue-700 underline"
-                                        >
-                                            Buka invoice aktif {document.replacement_document_number || 'pengganti'}
-                                        </a>
-                                    ) : (
-                                        <span className="text-[10px] text-slate-500">Hubungi Admin KDJ untuk dokumen pengganti.</span>
-                                    )}
-                                </div>
-                            ) : (
-                                <a
-                                    href={'/api/financial-documents/' + document.id + '/download'}
-                                    className="inline-flex shrink-0 items-center justify-center rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#042444]"
-                                >
-                                    Unduh PDF
-                                </a>
-                            )}
+                            <a
+                                href={'/api/financial-documents/' + document.id + '/download'}
+                                className="inline-flex shrink-0 items-center justify-center rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#042444]"
+                            >
+                                Unduh PDF
+                            </a>
                         </article>
-                        );
-                    })}
+                    ))}
                 </div>
             )}
         </section>

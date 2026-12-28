@@ -1,6 +1,6 @@
-# KDJ Change Request & Change-Impact Review ΓÇö Financial Documents v0.5
+# KDJ Change Request & Change-Impact Review — Financial Documents v0.5
 
-## CR-CIR-KDJ-FIN-DOC-2026-11-17-01 ┬╖ v0.5 DRAFT
+## CR-CIR-KDJ-FIN-DOC-2026-11-17-01 · v0.5 DRAFT
 ### Invoice, Kwitansi, PDFKit, private storage, and WhatsApp delivery
 
 | Control | Value |
@@ -133,7 +133,7 @@ Arabic/RTL student names and mixed-direction text are not yet validated in the P
 
 DRAFT / NOT APPROVED FOR HOSTED MIGRATION OR PRODUCTION ACTIVATION.
 
-## 9. Production database application record ΓÇö 25 November 2026
+## 9. Production database application record — 25 November 2026
 
 Owner explicitly instructed to apply the financial-document migration to Production and align Vercel Production environment. Migration `kdj_financial_documents_v1` was successfully applied to Supabase Production project `faoxkegwhpcuubtiserj` and appears in migration history as version `20261125064651`.
 

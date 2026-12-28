@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, requireAdminSession, hasAdminPermission } from '@/lib/security';
+import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(req, context) {
     const auth = await requireAdminSession(req);
     if (!auth.authorized) return auth.response;
+    if (auth.admin?.role !== 'Super Admin') {
+        return NextResponse.json({ success: false, message: 'Akses hanya tersedia untuk Super Admin.' }, { status: 403 });
+    }
 
     try {
         const { id: documentId } = await context.params;
@@ -17,18 +20,6 @@ export async function POST(req, context) {
         const action = typeof body?.action === 'string' ? body.action : '';
         const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 1000) : '';
         const outboxId = typeof body?.outbox_id === 'string' ? body.outbox_id : '';
-
-        if (action === 'RESEND') {
-            if (!hasAdminPermission(auth.admin, 'dokumen.financial.resend')) {
-                return NextResponse.json({ success: false, code: 'FORBIDDEN_ROLE_PERMISSION', message: 'Izin kirim ulang dokumen keuangan tidak tersedia untuk peran Admin ini.' }, { status: 403 });
-            }
-        } else if (action === 'RECONCILE_SENT' || action === 'RECONCILE_NOT_SENT') {
-            if (auth.admin?.role !== 'Super Admin') {
-                return NextResponse.json({ success: false, code: 'FORBIDDEN_ROLE_PERMISSION', message: 'Rekonsiliasi status UNKNOWN hanya dapat dilakukan Super Admin.' }, { status: 403 });
-            }
-        } else {
-            return NextResponse.json({ success: false, message: 'Aksi tidak dikenal.' }, { status: 400 });
-        }
 
         if (!UUID_PATTERN.test(outboxId) || reason.length < 3) {
             return NextResponse.json({ success: false, message: 'Data tindakan pengiriman tidak valid.' }, { status: 400 });
@@ -63,6 +54,8 @@ export async function POST(req, context) {
                 p_reason: reason,
                 p_actor_admin_id: auth.admin.id
             };
+        } else {
+            return NextResponse.json({ success: false, message: 'Aksi tidak dikenal.' }, { status: 400 });
         }
 
         const { data, error } = await supabase.rpc(rpcName, params);

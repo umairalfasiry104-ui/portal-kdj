@@ -52,17 +52,6 @@ export async function POST(request) {
             );
         }
 
-        if (!['ISSUED', 'PAID'].includes(document.status)) {
-            return NextResponse.json(
-                {
-                    success: false,
-                    code: 'FINANCIAL_DOCUMENT_NOT_DELIVERABLE',
-                    message: 'Dokumen sudah tidak berlaku untuk pengiriman otomatis.'
-                },
-                { status: 409, headers: { 'Cache-Control': 'no-store, private' } }
-            );
-        }
-
         const rendered = await ensureFinancialDocumentPdf(supabase, document);
         const downloadUrl = await createFinancialDocumentSignedUrl(
             supabase,
@@ -85,16 +74,13 @@ export async function POST(request) {
     } catch (error) {
         const message = String(error?.message || 'FINANCIAL_DOCUMENT_RENDER_FAILED');
         const signatureNotConfigured = message.includes('KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED');
-        const assetVersionMismatch = message.includes('KDJ_ISSUER_SIGNATURE_HASH_MISMATCH') || message.includes('KDJ_LOGO_ASSET_HASH_MISMATCH');
-        const status = signatureNotConfigured ? 503 : assetVersionMismatch ? 409 : 500;
+        const status = signatureNotConfigured ? 503 : 500;
         return NextResponse.json({
             success: false,
             code: message.split(/[\s:]/)[0].slice(0, 100),
             message: signatureNotConfigured
                 ? 'Tanda tangan penerbit belum dikonfigurasi di server.'
-                : assetVersionMismatch
-                    ? 'Aset penerbit pada snapshot berbeda dari versi yang tersedia.'
-                    : 'Dokumen belum dapat disiapkan.'
+                : 'Dokumen belum dapat disiapkan.'
         }, {
             status,
             headers: { 'Cache-Control': 'no-store, private' }
