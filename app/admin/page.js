@@ -96,6 +96,12 @@ export default function AdminDashboard() {
     const [showPendaftarDetail, setShowPendaftarDetail] = useState(false);
     const [pendaftarSearch, setPendaftarSearch] = useState('');
     const [pendaftarStatusFilter, setPendaftarStatusFilter] = useState('all');
+    const [showEmailModal, setShowEmailModal] = useState(false);
+    const [emailDraft, setEmailDraft] = useState('');
+    const [emailChangeReason, setEmailChangeReason] = useState('');
+    const [emailChangeLoading, setEmailChangeLoading] = useState(false);
+    const [emailChangeFeedback, setEmailChangeFeedback] = useState(null);
+
     const [statusBaru, setStatusBaru] = useState('');
     const [statusPembayaranBaru, setStatusPembayaranBaru] = useState('');
     const [paymentReview, setPaymentReview] = useState(undefined);
@@ -771,6 +777,75 @@ useEffect(() => {
     }
   };
 
+    const openEmailChangeModal = () => {
+        if (adminUser?.role !== 'Super Admin' || !selectedUser?.id) return;
+        setEmailDraft(selectedUser.email || '');
+        setEmailChangeReason('');
+        setEmailChangeFeedback(null);
+        setShowEmailModal(true);
+    };
+
+    const handleUpdatePendaftarEmail = async (event) => {
+        event.preventDefault();
+        if (adminUser?.role !== 'Super Admin' || !selectedUser?.id) return;
+        if (emailDraft.trim().length < 3 || emailDraft.trim().length > 254) {
+            setEmailChangeFeedback({ type: 'error', message: 'Masukkan alamat email yang valid.' });
+            return;
+        }
+        if (emailChangeReason.trim().length < 5 || emailChangeReason.trim().length > 500) {
+            setEmailChangeFeedback({ type: 'error', message: 'Alasan perubahan wajib 5–500 karakter.' });
+            return;
+        }
+
+        setEmailChangeLoading(true);
+        setEmailChangeFeedback(null);
+        try {
+            const response = await fetch(
+                `/api/admin/pendaftar/${encodeURIComponent(selectedUser.id)}/email`,
+                {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: emailDraft,
+                        reason: emailChangeReason.trim()
+                    })
+                }
+            );
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success !== true) {
+                setEmailChangeFeedback({
+                    type: 'error',
+                    message: result?.message || 'Email pendaftar belum dapat diperbarui.'
+                });
+                return;
+            }
+
+            const updatedEmail = result.email;
+            setPendaftarList((current) => current.map((item) => (
+                item.id === selectedUser.id ? { ...item, email: updatedEmail } : item
+            )));
+            setSelectedUser((current) => (
+                current?.id === selectedUser.id ? { ...current, email: updatedEmail } : current
+            ));
+            setEmailChangeFeedback({
+                type: 'success',
+                message: result.status === 'NOOP'
+                    ? 'Email sudah sesuai; tidak ada perubahan.'
+                    : 'Email berhasil diperbarui. OTP email sebelumnya dibatalkan.'
+            });
+            setShowEmailModal(false);
+            setEmailDraft('');
+            setEmailChangeReason('');
+        } catch {
+            setEmailChangeFeedback({
+                type: 'error',
+                message: 'Gangguan jaringan saat memperbarui email.'
+            });
+        } finally {
+            setEmailChangeLoading(false);
+        }
+    };
+
     const handleDocStatusChange = (docId, newStatus) => {
         setDocUpdates((prev) =>
             prev.map((d) => (d.id === docId ? { ...d, status_dokumen: newStatus } : d))
@@ -1184,6 +1259,7 @@ useEffect(() => {
                             </div>
                         ))}
                     </div>
+
                     <div className="grid min-w-0 grid-cols-1 items-start gap-4 overflow-x-hidden lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)] xl:gap-5">
                     <section className={(showPendaftarDetail ? 'hidden' : 'flex') + ' min-w-0 h-[calc(100dvh-190px)] flex-col overflow-hidden rounded-2xl border border-slate-200 border-t-4 border-t-[#06315b] bg-white shadow-sm lg:flex lg:h-[calc(100dvh-180px)]'}>
                         <div className="shrink-0 border-b border-slate-100 bg-white p-4">
@@ -1271,6 +1347,36 @@ useEffect(() => {
                             <p className="text-xs text-slate-500">
                                 WA: {selectedUser.no_wa} {'\u2022'} Paspor: {selectedUser.no_paspor || '-'}
                             </p>
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Email akun</span>
+                                        {selectedUser.email ? (
+                                            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-800">Terhubung</span>
+                                        ) : (
+                                            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800">Belum terhubung</span>
+                                        )}
+                                    </div>
+                                    <p className="mt-1 break-all text-xs font-semibold text-slate-800">{selectedUser.email || 'Belum ada email yang ditautkan'}</p>
+                                </div>
+                                {adminUser?.role === 'Super Admin' && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <button type="button" onClick={openEmailChangeModal} className="shrink-0 rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-extrabold text-amber-300 shadow-sm transition hover:bg-[#042444]">
+                                            {selectedUser.email ? 'Ubah Email' : 'Tautkan Email'}
+                                        </button>
+
+                                    </div>
+                                )}
+                            </div>
+                            {emailChangeFeedback && (
+                                <div role={emailChangeFeedback.type === 'error' ? 'alert' : 'status'} className={`mt-3 rounded-lg border px-3 py-2 text-xs font-semibold ${
+                                    emailChangeFeedback.type === 'error'
+                                        ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                        : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                }`}>
+                                    {emailChangeFeedback.message}
+                                </div>
+                            )}
                             </div>
 
                             {/* DATA LENGKAP PENDAFTAR - READ ONLY */}
@@ -2274,6 +2380,64 @@ useEffect(() => {
           </div>
         </div>
       )}
+
+            {showEmailModal && adminUser?.role === 'Super Admin' && selectedUser && (
+                <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-[2px]">
+                    <form onSubmit={handleUpdatePendaftarEmail} className="my-auto w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                        <div className="border-b border-slate-100 bg-[#06315b] px-5 py-4 text-white">
+                            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-amber-300">Administrasi Akun</p>
+                            <h3 className="mt-1 text-lg font-extrabold">{selectedUser.email ? 'Ubah Email Pendaftar' : 'Tautkan Email Pendaftar'}</h3>
+                            <p className="mt-1 text-xs text-slate-200">Perubahan dicatat pada audit Admin.</p>
+                        </div>
+                        <div className="space-y-4 p-5">
+                            <div>
+                                <label htmlFor="admin-new-applicant-email" className="mb-1.5 block text-xs font-bold text-slate-700">Email Baru</label>
+                                <input
+                                    id="admin-new-applicant-email"
+                                    type="email"
+                                    required
+                                    maxLength={254}
+                                    autoComplete="email"
+                                    value={emailDraft}
+                                    onChange={(event) => setEmailDraft(event.target.value)}
+                                    placeholder="nama@domain.com"
+                                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-100"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="admin-email-change-reason" className="mb-1.5 block text-xs font-bold text-slate-700">Alasan Perubahan</label>
+                                <textarea
+                                    id="admin-email-change-reason"
+                                    required
+                                    minLength={5}
+                                    maxLength={500}
+                                    rows={3}
+                                    value={emailChangeReason}
+                                    onChange={(event) => setEmailChangeReason(event.target.value)}
+                                    placeholder="Jelaskan dasar penautan atau perubahan email..."
+                                    className="w-full resize-y rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-100"
+                                />
+                                <p className="mt-1 text-right text-[10px] text-slate-400">{emailChangeReason.trim().length}/500 karakter</p>
+                            </div>
+                            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                                <strong>Perhatian:</strong> Email ini langsung dapat digunakan untuk login melalui Email OTP. Jika email sebelumnya diganti, seluruh OTP aktif yang dikirim ke email lama akan dibatalkan.
+                            </div>
+                            {emailChangeFeedback?.type === 'error' && (
+                                <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{emailChangeFeedback.message}</p>
+                            )}
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4">
+                            <button type="button" disabled={emailChangeLoading} onClick={() => setShowEmailModal(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-100 disabled:opacity-50">
+                                Batal
+                            </button>
+                            <button type="submit" disabled={emailChangeLoading || emailDraft.trim().length < 3 || emailChangeReason.trim().length < 5} className="rounded-xl bg-[#06315b] px-4 py-2.5 text-xs font-extrabold text-amber-300 shadow-sm transition hover:bg-[#042444] disabled:cursor-not-allowed disabled:opacity-50">
+                                {emailChangeLoading ? 'Menyimpan...' : 'Simpan Email'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
             </main>
         </div>
   );
