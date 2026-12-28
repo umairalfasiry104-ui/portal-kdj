@@ -93,6 +93,9 @@ export default function AdminDashboard() {
     const [manualBookingRequest, setManualBookingRequest] = useState(null);
 
     const [selectedUser, setSelectedUser] = useState(null);
+    const [showPendaftarDetail, setShowPendaftarDetail] = useState(false);
+    const [pendaftarSearch, setPendaftarSearch] = useState('');
+    const [pendaftarStatusFilter, setPendaftarStatusFilter] = useState('all');
     const [statusBaru, setStatusBaru] = useState('');
     const [statusPembayaranBaru, setStatusPembayaranBaru] = useState('');
     const [paymentReview, setPaymentReview] = useState(undefined);
@@ -457,6 +460,7 @@ useEffect(() => {
 
     const handleSelectUser = async (u) => {
     setSelectedUser(u);
+    setShowPendaftarDetail(true);
     setStatusBaru(u.status_pendaftaran || 'Submitted');
     setStatusPembayaranBaru(u.status_pembayaran || 'Belum Bayar');
     setCatatanAdmin(u.catatan_admin || '');
@@ -817,6 +821,7 @@ useEffect(() => {
         }
         await fetchPendaftar();
         setSelectedUser(null);
+        setShowPendaftarDetail(false);
       } else {
         alert('✕ Gagal update: ' + (data?.message || 'Terjadi kesalahan pada server.'));
       }
@@ -843,6 +848,7 @@ useEffect(() => {
     setPendaftarList([]);
     setJadwalList([]);
     setSelectedUser(null);
+    setShowPendaftarDetail(false);
     setPassword('');
     setAuthMsg('');
   };
@@ -910,9 +916,25 @@ useEffect(() => {
     }
   ].filter((group) => group.items.length > 0);
 
+  const filteredPendaftarList = pendaftarList.filter((item) => {
+    const q = pendaftarSearch.trim().toLowerCase();
+    const searchable = [item.nama_leads, item.nama_lengkap, item.no_wa, item.email, item.pilihan_kampus].filter(Boolean).join(' ').toLowerCase();
+    const matchesSearch = !q || searchable.includes(q);
+    const normalized = String(item.status_pendaftaran || 'Submitted').toLowerCase();
+    const matchesStatus = pendaftarStatusFilter === 'all' || normalized === pendaftarStatusFilter.toLowerCase();
+    return matchesSearch && matchesStatus;
+  });
+  const pendaftarKpis = [
+    { label: 'Total pendaftar', value: pendaftarList.length },
+    { label: 'Leads Baru', value: pendaftarList.filter((item) => item.status_pendaftaran === 'Leads Baru').length },
+    { label: 'Sudah bayar', value: pendaftarList.filter((item) => ['Lunas', 'Sudah Bayar', 'PAID'].includes(String(item.status_pembayaran || '').trim())).length },
+    { label: 'Belum punya email', value: pendaftarList.some((item) => Object.prototype.hasOwnProperty.call(item, 'email')) ? pendaftarList.filter((item) => !String(item.email || '').trim()).length : '—' }
+  ];
+
   const handleNavigateTab = (tab) => {
     setActiveTab(tab);
     setIsSidebarOpen(false);
+    if (tab !== 'pendaftar') setShowPendaftarDetail(false);
   };
 
     // ================= LOGIN ADMIN (USERNAME/EMAIL + PASSWORD) =================
@@ -1153,23 +1175,53 @@ useEffect(() => {
 
             {/* TAB PENDAFTAR */}
             {activeTab === 'pendaftar' && (
-                <div className="mx-auto grid max-w-[1600px] grid-cols-1 items-start gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(280px,0.92fr)_minmax(0,1.65fr)] xl:gap-6">
-                    <div className="min-w-0 overflow-hidden rounded-2xl border-t-4 border-[#06315b] bg-white shadow-sm lg:sticky lg:top-[98px] lg:flex lg:max-h-[calc(100dvh-114px)] lg:flex-col">
-                        <div className="p-5 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3">
-                            <h2 className="font-extrabold text-[#06315b]">Daftar Calon Mahasiswa</h2>
-                            <button onClick={fetchPendaftar} className="text-xs font-bold text-[#06315b] hover:underline">
-                                <AdminIcon name="refresh" className="mr-1 inline h-3.5 w-3.5" />Refresh Data
-                            </button>
+                <div className="mx-auto max-w-[1600px] min-w-0 overflow-x-hidden p-3 sm:p-5 lg:p-6">
+                    <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+                        {pendaftarKpis.map((kpi) => (
+                            <div key={kpi.label} className="min-w-0 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                                <p className="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">{kpi.label}</p>
+                                <p className="mt-1 text-2xl font-black tabular-nums text-[#06315b]">{kpi.value}</p>
+                            </div>
+                        ))}
+                    </div>
+                    <div className="grid min-w-0 grid-cols-1 items-start gap-4 overflow-x-hidden lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)] xl:gap-5">
+                    <section className={(showPendaftarDetail ? 'hidden' : 'flex') + ' min-w-0 h-[calc(100dvh-190px)] flex-col overflow-hidden rounded-2xl border border-slate-200 border-t-4 border-t-[#06315b] bg-white shadow-sm lg:flex lg:h-[calc(100dvh-180px)]'}>
+                        <div className="shrink-0 border-b border-slate-100 bg-white p-4">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h2 className="font-extrabold text-[#06315b]">Daftar Calon Mahasiswa</h2>
+                                    <p className="mt-0.5 text-[11px] text-slate-500">{filteredPendaftarList.length} dari {pendaftarList.length} data</p>
+                                </div>
+                                <button type="button" onClick={fetchPendaftar} className="inline-flex items-center rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-bold text-[#06315b] transition hover:border-amber-300 hover:bg-amber-50">
+                                    <AdminIcon name="refresh" className="mr-1.5 inline h-3.5 w-3.5" />Refresh
+                                </button>
+                            </div>
+                            <div className="space-y-2">
+                                <label className="relative block">
+                                    <AdminIcon name="users" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                    <input type="search" value={pendaftarSearch} onChange={(event) => setPendaftarSearch(event.target.value)} placeholder="Cari nama, WhatsApp, email, kampus..." className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-xs outline-none transition focus:border-amber-400 focus:bg-white focus:ring-2 focus:ring-amber-100" />
+                                </label>
+                                <select value={pendaftarStatusFilter} onChange={(event) => setPendaftarStatusFilter(event.target.value)} aria-label="Filter status pendaftaran" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none transition focus:border-amber-400">
+                                    <option value="all">Semua status</option>
+                                    <option value="Leads Baru">Leads Baru</option>
+                                    <option value="Submitted">Submitted</option>
+                                    <option value="Approved">Approved</option>
+                                    <option value="Rejected">Rejected</option>
+                                    <option value="Revisi Diajukan">Revisi Diajukan</option>
+                                </select>
+                            </div>
                         </div>
-                        <div className="max-h-[60vh] divide-y divide-slate-100 overflow-y-auto overscroll-contain lg:max-h-none lg:min-h-0 lg:flex-1">
-                            {pendaftarList.map((item) => {
+                        <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain">
+                            {filteredPendaftarList.length ? filteredPendaftarList.map((item) => {
                                 const st = (item.status_pendaftaran || '').toLowerCase();
                                 return (
-                                    <div
+                                    <button
+                                        type="button"
                                         key={item.id}
                                         onClick={() => handleSelectUser(item)}
-                                        className={`flex cursor-pointer flex-col gap-2 p-4 text-left transition hover:bg-slate-50 sm:flex-row sm:items-start sm:justify-between ${
-                                            selectedUser?.id === item.id ? 'bg-amber-50/70 border-l-4 border-[#06315b]' : ''
+                                        aria-pressed={selectedUser?.id === item.id}
+                                        className={`flex w-full min-w-0 cursor-pointer items-start justify-between gap-3 border-l-4 p-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400 ${
+                                            selectedUser?.id === item.id ? 'border-l-[#06315b] bg-amber-50/70' : 'border-l-transparent'
                                         }`}
                                     >
                                         <div className="min-w-0 flex-1">
@@ -1191,15 +1243,24 @@ useEffect(() => {
                                         }`}>
                                             {item.status_pendaftaran?.replace('_', ' ') || 'Submitted'}
                                         </span>
-                                    </div>
+                                    </button>
                                 );
-                            })}
+                            }) : (
+                                <div className="px-5 py-12 text-center">
+                                    <AdminIcon name="users" className="mx-auto h-8 w-8 text-slate-300" />
+                                    <p className="mt-3 text-sm font-bold text-slate-600">Data tidak ditemukan</p>
+                                    <p className="mt-1 text-xs text-slate-400">Ubah kata kunci atau filter status.</p>
+                                </div>
+                            )}
                         </div>
-                    </div>
+                    </section>
 
-                    <div className="lg:col-span-2 min-w-0">
+                    <div className={(showPendaftarDetail ? 'flex' : 'hidden') + ' min-w-0 flex-col overflow-hidden lg:flex'}>
+                        <button type="button" onClick={() => setShowPendaftarDetail(false)} className="mb-3 inline-flex w-fit items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-[#06315b] shadow-sm transition hover:border-amber-300 hover:bg-amber-50 lg:hidden">
+                            ← Kembali ke Daftar
+                        </button>
                         {selectedUser ? (
-                        <form onSubmit={handleUpdateAndNotify} className="bg-white rounded-2xl shadow-sm border-t-4 border-amber-400 p-4 sm:p-6 space-y-5">
+                        <form onSubmit={handleUpdateAndNotify} className="min-w-0 h-[calc(100dvh-190px)] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 border-t-4 border-t-amber-400 bg-white p-4 shadow-sm sm:p-6 lg:h-[calc(100dvh-180px)] lg:p-7 space-y-5">
                             <div className="border-b border-slate-100 pb-3">
                             <h3 className="font-extrabold text-base text-[#06315b]">
                                 {selectedUser.nama_leads || selectedUser.nama_lengkap || 'Calon Mahasiswa'}
@@ -1285,7 +1346,7 @@ useEffect(() => {
                             )}
 
                             {/* PAYMENT REVIEW: NEW LEDGER + LEGACY COMPATIBILITY */}
-                            {adminHasPermission('pendaftar.registration_payment.review') && (
+                            {adminHasPermission('pendaftar.finance.read') && adminHasPermission('pendaftar.registration_payment.review') && (
                                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                                     <label className="block text-xs font-extrabold text-[#06315b] uppercase">Verifikasi Pembayaran Pendaftaran</label>
 
@@ -1323,7 +1384,7 @@ useEffect(() => {
                                             {paymentReview.proof ? (
                                                 <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
                                                     <p className="text-xs font-bold text-slate-700">
-                                                        Bukti pembayaran #{paymentReview.proof.attempt_no} Â· {paymentReview.proof.status}
+                                                        Bukti pembayaran #{paymentReview.proof.attempt_no} · {paymentReview.proof.status}
                                                     </p>
                                                     <p className="text-[11px] text-slate-500 break-all">{paymentReview.proof.original_filename}</p>
                                                     {paymentReview.proof.signed_url && (
@@ -1491,7 +1552,7 @@ useEffect(() => {
                                                                     <p className="text-xs font-bold text-slate-800">{document.label}</p>
                                                                     <p className="text-[10px] text-slate-500">
                                                                         {currentDocument
-                                                                            ? `Tersedia Â· versi ${currentDocument.version_no} Â· ${currentDocument.original_filename}`
+                                                                            ? `Tersedia · versi ${currentDocument.version_no} · ${currentDocument.original_filename}`
                                                                             : 'Belum tersedia'}
                                                                     </p>
                                                                 </div>
@@ -1749,6 +1810,7 @@ useEffect(() => {
                         </div>
                         )}
                     </div>
+                    </div>
                 </div>
             )}
 
@@ -1819,7 +1881,7 @@ useEffect(() => {
                                                         {formatJakartaDateTime(j.jadwal_pilihan)}
                                                     </p>
                                                     <p className="text-[10px] text-slate-500 mt-2">
-                                                        Durasi sesi: 120 menit Â· Kalender diblokir: 150 menit termasuk buffer.
+                                                        Durasi sesi: 120 menit · Kalender diblokir: 150 menit termasuk buffer.
                                                     </p>
 
                                                     {(() => {
@@ -1893,7 +1955,7 @@ useEffect(() => {
                                                                                 className="rounded-md bg-amber-50 border border-amber-200 p-2"
                                                                             >
                                                                                 <p className="text-[10px] font-bold text-slate-800">
-                                                                                    {alertEvent.event_type} Â· {alertEvent.status}
+                                                                                    {alertEvent.event_type} · {alertEvent.status}
                                                                                 </p>
 
                                                                                 {alertEvent.last_error && (

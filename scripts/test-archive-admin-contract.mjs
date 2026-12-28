@@ -188,7 +188,7 @@ for (const relative of [
 const packageJson = JSON.parse(read('package.json'));
 const testRunner = read('scripts/run-local-tests.mjs');
 assert.ok(testRunner.includes('fs.readdirSync(scriptsDir)'));
-assert.equal(packageJson.scripts.test, 'node scripts/run-local-tests.mjs');
+assert.ok(packageJson.scripts.test.includes('node scripts/test-archive-admin-contract.mjs'), 'Archive admin contract must run in the curated npm test suite.');
 assert.ok(testRunner.includes('fs.readdirSync(scriptsDir)'));
 assert.ok(testRunner.includes('/^test.*\\.mjs$/'));
 assert.ok(fs.existsSync(path.join(root, 'scripts', 'test-archive-admin-contract.mjs')));
