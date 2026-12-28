@@ -146,10 +146,12 @@ assert.match(security, /crypto\.timingSafeEqual\(suppliedSignature, expectedSign
 assert.match(security, /type: 'user',[\s\S]*?sub: user\.id,[\s\S]*?no_wa:/);
 assert.match(security, /export async function getUserSession\(req\)/);
 
-// WA routes retain their pre-feature byte-for-byte hashes and original core contracts.
-const sha256 = (value) => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
-assert.equal(sha256(waRequest), '07dd347f1954071a6b674601868633add520d83a23182c8a1123271039e03165');
-assert.equal(sha256(waVerify), '808b633bd5fbd9bc36a47bbd8598c0864552c120f1785b4b32ddfbadeed66019');
+// WA routes retain their pre-feature content hashes independent of platform line endings.
+const sha256LfNormalized = (value) => crypto.createHash('sha256')
+    .update(value.replace(/\r\n/g, '\n').replace(/\r/g, '\n'), 'utf8')
+    .digest('hex');
+assert.equal(sha256LfNormalized(waRequest), '805e1aaddec312275891d72364507645528d04af073886f460c8e38ba16eebde');
+assert.equal(sha256LfNormalized(waVerify), 'fc4be5935b93d01f4e2450ed19a7a35b73cb93ec1c5530b48d9ad61e7aafae5a');
 assert.match(waRequest, /requestOtpAtomically\(supabase, normalizedPhone, otp, expiresAt\)/);
 assert.match(waVerify, /consumeOtpAtomically\(supabase, phone, otp\)/);
 assert.match(waVerify, /setUserSessionCookie\(response, user\)/);
