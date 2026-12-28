@@ -84,7 +84,24 @@ export default function PortalKDJ() {
     const [phone, setPhone] = useState('');
     const [otp, setOtp] = useState('');
     const [authStep, setAuthStep] = useState(1);
+    const [authChannel, setAuthChannel] = useState(
+        process.env.NEXT_PUBLIC_DEFAULT_AUTH_CHANNEL === 'whatsapp' ? 'whatsapp' : 'email'
+    );
+    const [emailAddress, setEmailAddress] = useState('');
+    const [emailOtp, setEmailOtp] = useState('');
+    const [emailAuthStep, setEmailAuthStep] = useState(1);
+    const [emailOnboardingToken, setEmailOnboardingToken] = useState('');
+    const [onboardingPhone, setOnboardingPhone] = useState('');
+    const [emailRetryAfter, setEmailRetryAfter] = useState(0);
     const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        if (emailRetryAfter <= 0) return undefined;
+        const timer = setTimeout(() => {
+            setEmailRetryAfter((current) => Math.max(0, current - 1));
+        }, 1000);
+        return () => clearTimeout(timer);
+    }, [emailRetryAfter]);
     const [uploadingDoc, setUploadingDoc] = useState('');
     const [message, setMessage] = useState('');
     const [user, setUser] = useState(null);
@@ -403,6 +420,137 @@ export default function PortalKDJ() {
         } finally {
             setLoading(false);
         }
+    };
+
+    const handleEmailAuthenticatedUser = (customer) => {
+        setUser(customer);
+        setBuktiBayarUrl(customer.bukti_bayar_url || '');
+        localStorage.setItem('kdj_user', JSON.stringify(customer));
+        setFormData({
+            nama_lengkap: customer.nama_lengkap || '',
+            email: customer.email || emailAddress,
+            passport_status: customer.passport_status || 'BELUM_ADA',
+            nama_orang_tua_wali: customer.nama_orang_tua_wali || '',
+            no_wa_orang_tua_wali: customer.no_wa_orang_tua_wali || '',
+            parent_consent_granted: customer.parent_consent_granted === true,
+            ijazah_original_confirmed: customer.ijazah_original_confirmed === true,
+            tempat_lahir: customer.tempat_lahir || '',
+            tanggal_lahir: customer.tanggal_lahir || '',
+            jenis_kelamin: customer.jenis_kelamin || 'Laki-laki',
+            no_paspor: customer.no_paspor || '',
+            alamat_lengkap: customer.alamat_lengkap || '',
+            asal_sekolah: customer.asal_sekolah || '',
+            tahun_lulus: customer.tahun_lulus || '',
+            pilihan_kampus: customer.pilihan_kampus || 'University of Jordan',
+            pilihan_jurusan: customer.pilihan_jurusan ?? 'Fiqh wa Ushul'
+        });
+        if (customer.no_wa) fetchUploadedDocs(customer.no_wa);
+    };
+
+    const handleRequestEmailOtp = async (event) => {
+        event?.preventDefault();
+        setLoading(true);
+        setMessage('');
+        try {
+            const response = await fetch('/api/auth/request-email-otp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: emailAddress })
+            });
+            const result = await response.json().catch(() => null);
+            if (response.status === 429) {
+                const retryAfter = Math.max(1, Number(response.headers.get('Retry-After')) || 1);
+                setEmailRetryAfter(retryAfter);
+                setMessage('❌ ' + (result?.message || 'Terlalu banyak permintaan.') + ' Coba kembali dalam ' + retryAfter + ' detik.');
+            } else if (response.ok && result?.success === true) {
+                setEmailAuthStep(2);
+                setEmailOtp('');
+                setEmailOnboardingToken('');
+                setEmailRetryAfter(60);
+                setMessage('✅ ' + result.message);
+            } else {
+                setMessage('❌ ' + (result?.message || 'Gagal mengirim kode OTP email.'));
+            }
+        } catch {
+            setMessage('❌ Gagal menghubungi server email OTP.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleVerifyEmailOtp = async (event) => {
+        event.preventDefault();
+        setLoading(true);
+        setMessage('');
+        try {
+            const response = await fetch('/api/auth/verify-email-otp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: emailAddress, otp: emailOtp })
+            });
+            const result = await response.json().catch(() => null);
+            if (response.status === 429) {
+                const retryAfter = Math.max(1, Number(response.headers.get('Retry-After')) || 1);
+                setEmailRetryAfter(retryAfter);
+                setMessage('❌ ' + (result?.message || 'Terlalu banyak percobaan.') + ' Coba kembali dalam ' + retryAfter + ' detik.');
+                return;
+            }
+            if (!response.ok || result?.success !== true) {
+                setMessage('❌ ' + (result?.message || 'Kode OTP email belum dapat diverifikasi.'));
+                return;
+            }
+            if (result.needsPhone === true) {
+                setEmailOnboardingToken(result.onboardingToken || '');
+                setEmailAddress(result.email || emailAddress);
+                setEmailAuthStep(3);
+                setMessage('✅ Email Anda berhasil diverifikasi. Lengkapi nomor WhatsApp aktif untuk membuat akun Portal KDJ.');
+                return;
+            }
+            if (result.user) {
+                handleEmailAuthenticatedUser(result.user);
+            } else {
+                setMessage('❌ Respons login email tidak lengkap. Silakan coba kembali.');
+            }
+        } catch {
+            setMessage('❌ Terjadi kesalahan jaringan saat memverifikasi email.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleCompleteEmailOnboarding = async (event) => {
+        event.preventDefault();
+        setLoading(true);
+        setMessage('');
+        try {
+            const response = await fetch('/api/auth/complete-email-onboarding', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    onboardingToken: emailOnboardingToken,
+                    phone: onboardingPhone
+                })
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success !== true || !result.user) {
+                setMessage('❌ ' + (result?.message || 'Gagal menyelesaikan pendaftaran awal.'));
+                return;
+            }
+            handleEmailAuthenticatedUser(result.user);
+        } catch {
+            setMessage('❌ Terjadi kesalahan jaringan saat menyelesaikan pendaftaran awal.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleChangeEmail = () => {
+        setEmailAuthStep(1);
+        setEmailOtp('');
+        setEmailOnboardingToken('');
+        setOnboardingPhone('');
+        setEmailRetryAfter(0);
+        setMessage('');
     };
 
     const handleSaveStep = async (nextStep) => {
@@ -960,7 +1108,7 @@ export default function PortalKDJ() {
                                             placeholder="nama@email.com"
                                             className={inputClass}
                                         />
-                                        <p className="mt-1 text-[10px] text-slate-500">Email disimpan sebagai data kontak. Login melalui Email OTP belum diaktifkan pada tahap ini.</p>
+                                        <p className="mt-1 text-[10px] text-slate-500">Email ini disimpan sebagai kontak utama dan dapat digunakan untuk login melalui Email OTP. Pastikan alamat email selalu aktif dan dapat Anda akses.</p>
                                     </div>
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nomor WhatsApp Terdaftar</label>
@@ -1560,8 +1708,37 @@ export default function PortalKDJ() {
                             Login / Pendaftaran Mahasiswa
                         </h2>
                         <p className="text-slate-500 text-xs mt-0.5">
-                            Masukkan nomor WhatsApp aktif untuk menerima kode OTP
+                            {authChannel === 'email'
+                                ? 'Masuk menggunakan alamat email aktif Anda'
+                                : 'Masuk menggunakan nomor WhatsApp aktif'}
                         </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 mb-5 rounded-xl bg-slate-100 p-1">
+                        <button
+                            type="button"
+                            onClick={() => { setAuthChannel('email'); setMessage(''); }}
+                            aria-pressed={authChannel === 'email'}
+                            className={`rounded-lg px-3 py-2.5 text-sm font-extrabold transition ${
+                                authChannel === 'email'
+                                    ? 'bg-[#06315b] text-amber-400 shadow'
+                                    : 'text-slate-500 hover:text-[#06315b]'
+                            }`}
+                        >
+                            Email
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { setAuthChannel('whatsapp'); setMessage(''); }}
+                            aria-pressed={authChannel === 'whatsapp'}
+                            className={`rounded-lg px-3 py-2.5 text-sm font-extrabold transition ${
+                                authChannel === 'whatsapp'
+                                    ? 'bg-[#06315b] text-amber-400 shadow'
+                                    : 'text-slate-500 hover:text-[#06315b]'
+                            }`}
+                        >
+                            WhatsApp
+                        </button>
                     </div>
 
                     {message && (
@@ -1570,60 +1747,176 @@ export default function PortalKDJ() {
                         </div>
                     )}
 
-                    {authStep === 1 ? (
-                        <form onSubmit={handleRequestOtp} className="space-y-4">
-                            <div>
-                                <label className="block text-xs font-bold text-[#06315b] mb-1">
-                                    Nomor WhatsApp (Format 08xx)
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="Contoh: 0851xxxxxxxx"
-                                    value={phone}
-                                    onChange={(e) => setPhone(e.target.value)}
-                                    className="w-full px-4 py-3 bg-slate-50 text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#06315b]"
-                                />
-                            </div>
-                            <button
-                                type="submit"
-                                disabled={loading}
-                                className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-[#06315b] font-extrabold rounded-xl text-sm transition shadow-md"
-                            >
-                                {loading ? 'Mengirim OTP...' : 'Kirim Kode OTP via WhatsApp'}
-                            </button>
-                        </form>
+                    {authChannel === 'email' ? (
+                        <div className="space-y-4">
+                            {emailAuthStep === 1 && (
+                                <form onSubmit={handleRequestEmailOtp} className="space-y-4">
+                                    <div>
+                                        <label className="block text-xs font-bold text-[#06315b] mb-1">
+                                            Email Aktif
+                                        </label>
+                                        <input
+                                            type="email"
+                                            required
+                                            maxLength={254}
+                                            autoComplete="email"
+                                            placeholder="nama@email.com"
+                                            value={emailAddress}
+                                            onChange={(event) => setEmailAddress(event.target.value)}
+                                            className="w-full px-4 py-3 bg-slate-50 text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#06315b]"
+                                        />
+                                    </div>
+                                    <button
+                                        type="submit"
+                                        disabled={loading}
+                                        className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-[#06315b] font-extrabold rounded-xl text-sm transition shadow-md disabled:opacity-60"
+                                    >
+                                        {loading ? 'Mengirim OTP...' : 'Kirim Kode OTP via Email'}
+                                    </button>
+                                </form>
+                            )}
+
+                            {emailAuthStep === 2 && (
+                                <form onSubmit={handleVerifyEmailOtp} className="space-y-4">
+                                    <div>
+                                        <p className="text-xs text-center text-slate-600 mb-2">
+                                            Kode verifikasi dikirim ke <strong>{emailAddress}</strong>
+                                        </p>
+                                        <label className="block text-xs font-bold text-[#06315b] mb-1 text-center">
+                                            Masukkan 6 Digit Kode OTP
+                                        </label>
+                                        <input
+                                            type="text"
+                                            required
+                                            inputMode="numeric"
+                                            autoComplete="one-time-code"
+                                            pattern="[0-9]{6}"
+                                            maxLength={6}
+                                            placeholder="123456"
+                                            value={emailOtp}
+                                            onChange={(event) => setEmailOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                                            className="w-full text-center tracking-widest text-2xl font-bold px-4 py-3 bg-slate-50 text-slate-900 placeholder:text-slate-300 border border-slate-300 rounded-xl focus:outline-none focus:border-[#06315b]"
+                                        />
+                                    </div>
+                                    <button
+                                        type="submit"
+                                        disabled={loading}
+                                        className="w-full py-3 bg-[#06315b] hover:bg-[#042444] text-amber-400 font-extrabold rounded-xl text-sm transition shadow-md disabled:opacity-60"
+                                    >
+                                        {loading ? 'Memverifikasi...' : 'Verifikasi Kode OTP'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleRequestEmailOtp}
+                                        disabled={loading || emailRetryAfter > 0}
+                                        className="w-full py-2 text-xs text-[#06315b] hover:underline font-bold disabled:text-slate-400 disabled:no-underline"
+                                    >
+                                        {emailRetryAfter > 0
+                                            ? 'Kirim ulang dalam ' + emailRetryAfter + ' detik'
+                                            : 'Kirim ulang kode OTP'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleChangeEmail}
+                                        disabled={loading}
+                                        className="w-full py-1.5 text-xs text-slate-500 hover:text-[#06315b] font-semibold"
+                                    >
+                                        &larr; Ganti Email
+                                    </button>
+                                </form>
+                            )}
+
+                            {emailAuthStep === 3 && (
+                                <form onSubmit={handleCompleteEmailOnboarding} className="space-y-4">
+                                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800 leading-relaxed">
+                                        <strong>Email berhasil diverifikasi.</strong>
+                                        <p className="mt-1">Email {emailAddress} siap digunakan untuk akun Portal KDJ Anda. Lengkapi nomor WhatsApp aktif untuk melanjutkan ke formulir pendaftaran.</p>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-[#06315b] mb-1">
+                                            Nomor WhatsApp Aktif
+                                        </label>
+                                        <input
+                                            type="tel"
+                                            inputMode="tel"
+                                            autoComplete="tel"
+                                            required
+                                            maxLength={20}
+                                            placeholder="Contoh: 08xxxxxxxxxx"
+                                            value={onboardingPhone}
+                                            onChange={(event) => setOnboardingPhone(event.target.value)}
+                                            className="w-full px-4 py-3 bg-slate-50 text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#06315b]"
+                                        />
+                                    </div>
+                                    <button
+                                        type="submit"
+                                        disabled={loading || !emailOnboardingToken}
+                                        className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-[#06315b] font-extrabold rounded-xl text-sm transition shadow-md disabled:opacity-60"
+                                    >
+                                        {loading ? 'Menyiapkan akun...' : 'Lanjutkan ke Formulir Pendaftaran'}
+                                    </button>
+                                    <p className="text-[11px] leading-relaxed text-slate-500 text-center">
+                                        Peserta lama yang emailnya belum terhubung dengan akun dapat menghubungi Admin KDJ untuk proses penautan. Login WhatsApp sementara dapat tidak tersedia.
+                                    </p>
+                                </form>
+                            )}
+                        </div>
                     ) : (
-                        <form onSubmit={handleVerifyOtp} className="space-y-4">
-                            <div>
-                                <label className="block text-xs font-bold text-[#06315b] mb-1 text-center">
-                                    Masukkan 6 Digit Kode OTP
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    maxLength={6}
-                                    placeholder="123456"
-                                    value={otp}
-                                    onChange={(e) => setOtp(e.target.value)}
-                                    className="w-full text-center tracking-widest text-2xl font-bold px-4 py-3 bg-slate-50 text-slate-900 placeholder:text-slate-300 border border-slate-300 rounded-xl focus:outline-none focus:border-[#06315b]"
-                                />
-                            </div>
-                            <button
-                                type="submit"
-                                disabled={loading}
-                                className="w-full py-3 bg-[#06315b] hover:bg-[#042444] text-amber-400 font-extrabold rounded-xl text-sm transition shadow-md"
-                            >
-                                {loading ? 'Memverifikasi...' : 'Verifikasi & Masuk Portal'}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setAuthStep(1)}
-                                className="w-full py-1.5 text-xs text-slate-500 hover:text-[#06315b] font-semibold"
-                            >
-                                &larr; Ganti Nomor WhatsApp
-                            </button>
-                        </form>
+                        authStep === 1 ? (
+                            <form onSubmit={handleRequestOtp} className="space-y-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-[#06315b] mb-1">
+                                        Nomor WhatsApp (Format 08xx)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="Contoh: 0851xxxxxxxx"
+                                        value={phone}
+                                        onChange={(e) => setPhone(e.target.value)}
+                                        className="w-full px-4 py-3 bg-slate-50 text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#06315b]"
+                                    />
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={loading}
+                                    className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-[#06315b] font-extrabold rounded-xl text-sm transition shadow-md"
+                                >
+                                    {loading ? 'Mengirim OTP...' : 'Kirim Kode OTP via WhatsApp'}
+                                </button>
+                            </form>
+                        ) : (
+                            <form onSubmit={handleVerifyOtp} className="space-y-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-[#06315b] mb-1 text-center">
+                                        Masukkan 6 Digit Kode OTP
+                                    </label>
+                                    <input
+                                        type="text"
+                                        required
+                                        maxLength={6}
+                                        placeholder="123456"
+                                        value={otp}
+                                        onChange={(e) => setOtp(e.target.value)}
+                                        className="w-full text-center tracking-widest text-2xl font-bold px-4 py-3 bg-slate-50 text-slate-900 placeholder:text-slate-300 border border-slate-300 rounded-xl focus:outline-none focus:border-[#06315b]"
+                                    />
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={loading}
+                                    className="w-full py-3 bg-[#06315b] hover:bg-[#042444] text-amber-400 font-extrabold rounded-xl text-sm transition shadow-md"
+                                >
+                                    {loading ? 'Memverifikasi...' : 'Verifikasi & Masuk Portal'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setAuthStep(1)}
+                                    className="w-full py-1.5 text-xs text-slate-500 hover:text-[#06315b] font-semibold"
+                                >
+                                    &larr; Ganti Nomor WhatsApp
+                                </button>
+                            </form>
+                        )
                     )}
                 </div>
             </main>
