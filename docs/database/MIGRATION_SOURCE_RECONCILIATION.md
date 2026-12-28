@@ -79,3 +79,30 @@ The replacement consent RPC preserves existing v2 Portal consent text and opt-ou
 File supabase/migrations/20261212233000_kdj_financial_document_outbox_superseded_guard.sql is a forward-only source change, NOT applied to Production. It restricts Outbox claim to documents with status ISSUED or PAID; immediately terminally fails pending rows whose document is SUPERSEDED, VOID, or otherwise not deliverable, and appends an event without incrementing attempts. A status-change trigger applies the same protection to future transitions. A service-role-only RPC rechecks the outbox claim token and current document status just before the Bot calls WhatsApp, and the internal render route rejects non-deliverable status. The Admin resend RPC also rejects those documents.
 
 Production was inspected read-only and had 11 pending Outbox rows, all with attempts=0, no lease, no sent timestamp and no rendered PDF; two link to SUPERSEDED invoices. None were edited or sent during this work. On a separately approved migration release, the one-time cleanup in the migration will mark those two non-deliverable pending rows FAILED with an audit event (zero attempts incremented), while valid ISSUED/PAID rows remain eligible.
+
+
+## Jordan/Yemen phone migration — original source restored
+
+Production `schema_migrations` identifies the applied version as
+`20261125035817_support_jordan_yemen_whatsapp_numbers`, immediately before
+`20261125064651_kdj_financial_documents_v1`.
+
+The original source artifact was found read-only at:
+`C:\\Users\\umair\\KDJ-intl-phone-support\\portal-kdj\\supabase\\migrations\\20261125033451_support_jordan_yemen_whatsapp_numbers.sql`.
+
+The two helper definitions were compared with the supplied read-only Production
+function definitions. The normalization/alias algorithms, accepted and rejected
+number patterns, `LANGUAGE plpgsql`, `IMMUTABLE`, empty `search_path`, and
+`REVOKE ALL` grants match. The original SQL was copied byte-for-byte to:
+`supabase/migrations/20261125035817_support_jordan_yemen_whatsapp_numbers.sql`.
+
+- Original source SHA-256: `74EAF5F6FF037E4E2E46B6B6E600B0F90A4AA78049798B84AC07E08D669D49E8`.
+- Reconciled file SHA-256: `74EAF5F6FF037E4E2E46B6B6E600B0F90A4AA78049798B84AC07E08D669D49E8`.
+- Byte identity: **MATCH**; source file remained unchanged.
+- Provenance: source filename version `20261125033451` → applied Production version
+  `20261125035817`, using the existing migration timestamp-reconciliation convention.
+
+**CRITICAL — ALREADY APPLIED IN PRODUCTION. NEVER RUN THIS MIGRATION MANUALLY AGAIN.**
+The local copy exists to restore the historical migration chain for disposable
+local replay/recovery only. It must not be re-applied to Production or any
+database already containing this version.

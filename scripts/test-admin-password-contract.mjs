@@ -23,4 +23,19 @@ const secondHash = await hashAdminPassword(password);
 assert.notEqual(secondHash, hash, 'Each password hash must use a unique salt');
 assert.equal(await verifyAdminPassword(password, secondHash), true);
 
-console.log('PASS: Admin password policy, scrypt hashing, verification, wrong-password rejection, and unique salts.');
+const migration = await import('node:fs').then(({ default: fs }) =>
+  fs.readFileSync(new URL('../supabase/migrations/20261227160000_kdj_admin_lifecycle_security_v1.sql', import.meta.url), 'utf8')
+);
+const passwordRoute = await import('node:fs').then(({ default: fs }) =>
+  fs.readFileSync(new URL('../app/api/admin/auth/change-password/route.js', import.meta.url), 'utf8')
+);
+assert.match(migration, /p_expected_session_version integer/);
+assert.match(migration, /p_expected_password_hash text/);
+assert.match(migration, /p_expected_must_change_password boolean/);
+assert.match(migration, /session_version = v_admin\.session_version \+ 1/);
+assert.match(migration, /password_hash = p_new_password_hash,[\s\S]*must_change_password = false/);
+assert.match(migration, /admin_password_changed/);
+assert.match(passwordRoute, /kdj_admin_change_password_audited/);
+assert.match(passwordRoute, /p_password_change_key_hash: getAdminPasswordChangeThrottleKeyHash\(admin\.id\)/);
+
+console.log('PASS: Admin password policy, scrypt hashing, verification, optimistic concurrency, first-login state, single session-version increment, and audited password change.');

@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
+import { normalizeApplicantDocumentType } from '@/lib/applicant-document-validation.js';
 import {
     getSupabaseAdmin,
     getUserSession,
     normalizePhoneLocal,
+    normalizeInternationalPhone,
     getPhoneCandidates,
-    ALLOWED_KAMPUS,
     ALLOWED_GENDER,
     normalizeJurusan,
+    isRegistrationChoiceAllowed,
     callWaBotApi
 } from '@/lib/security';
 
@@ -17,6 +19,13 @@ const CUSTOMER_UPDATE_COLUMNS = [
     'nama_lengkap',
     'nama_orang_tua_wali',
     'no_wa_orang_tua_wali',
+    'email',
+    'passport_status',
+    'is_minor',
+    'parent_consent_granted',
+    'parent_consent_at',
+    'parent_consent_version',
+    'ijazah_original_confirmed',
     'tempat_lahir',
     'tanggal_lahir',
     'jenis_kelamin',
@@ -40,6 +49,13 @@ function toCustomerUpdateDto(record) {
         nama_lengkap: record.nama_lengkap,
         nama_orang_tua_wali: record.nama_orang_tua_wali ?? null,
         no_wa_orang_tua_wali: record.no_wa_orang_tua_wali ?? null,
+        email: record.email ?? null,
+        passport_status: record.passport_status || 'BELUM_ADA',
+        is_minor: record.is_minor === true,
+        parent_consent_granted: record.parent_consent_granted === true,
+        parent_consent_at: record.parent_consent_at ?? null,
+        parent_consent_version: record.parent_consent_version ?? null,
+        ijazah_original_confirmed: record.ijazah_original_confirmed === true,
         tempat_lahir: record.tempat_lahir,
         tanggal_lahir: record.tanggal_lahir,
         jenis_kelamin: record.jenis_kelamin,
@@ -72,6 +88,29 @@ function isValidDateString(dateStr) {
         parsed.toISOString().slice(0, 10) === dateStr
     );
 }
+
+function jakartaTodayIso() {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).formatToParts(new Date());
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return [values.year, values.month, values.day].join('-');
+}
+
+function calculateIsMinor(dateOfBirth) {
+    if (typeof dateOfBirth !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return false;
+    const [birthYear, birthMonth, birthDay] = dateOfBirth.split('-').map(Number);
+    const [todayYear, todayMonth, todayDay] = jakartaTodayIso().split('-').map(Number);
+    let age = todayYear - birthYear;
+    if (todayMonth < birthMonth || (todayMonth === birthMonth && todayDay < birthDay)) age -= 1;
+    return age < 18;
+}
+
+const PARENT_CONSENT_VERSION = 'KDJ-PARENT-CONSENT-2026-12-v1';
+const ACTIVE_PASSPORT_STATUSES = new Set(['SUDAH_ADA', 'BELUM_ADA']);
 
 export async function POST(req) {
     try {
@@ -109,6 +148,10 @@ const requiredFields = [
     'tanggal_lahir',
     'jenis_kelamin',
     'no_paspor',
+    'passport_status',
+    'email',
+    'parent_consent_granted',
+    'ijazah_original_confirmed',
     'nama_orang_tua_wali',
     'no_wa_orang_tua_wali',
     'alamat_lengkap',
@@ -138,6 +181,8 @@ const stringFields = [
     'nama_lengkap',
     'tempat_lahir',
     'no_paspor',
+    'passport_status',
+    'email',
     'nama_orang_tua_wali',
     'no_wa_orang_tua_wali',
     'alamat_lengkap',
@@ -188,6 +233,15 @@ if (invalidStringFields.length > 0) {
     );
 }
 
+for (const field of ['parent_consent_granted', 'ijazah_original_confirmed']) {
+    if (body[field] !== undefined && typeof body[field] !== 'boolean') {
+        return NextResponse.json(
+            { success: false, message: `${field} harus berupa boolean.` },
+            { status: 422 }
+        );
+    }
+}
+
 const {
     no_wa,
     nama_lengkap,
@@ -202,7 +256,11 @@ const {
     tahun_lulus,
     pilihan_kampus,
     pilihan_jurusan,
-    is_final_submit
+    is_final_submit,
+    email,
+    passport_status,
+    parent_consent_granted,
+    ijazah_original_confirmed
 } = body;
 
 if (
@@ -219,6 +277,19 @@ if (
 }
 
 const is_initial_submit = body.is_initial_submit === true;
+const referralCode = typeof body.referral_code === 'string' ? body.referral_code.trim().toUpperCase() : '';
+if (body.referral_code !== undefined && body.referral_code !== null && typeof body.referral_code !== 'string') {
+    return NextResponse.json(
+        { success: false, code: 'REFERRAL_CODE_INVALID', message: 'Kode promo harus berupa teks.' },
+        { status: 422 }
+    );
+}
+if (referralCode.length > 40 || (referralCode && !/^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(referralCode))) {
+    return NextResponse.json(
+        { success: false, code: 'REFERRAL_CODE_INVALID', message: 'Format kode promo tidak valid.' },
+        { status: 422 }
+    );
+}
 if (
     body.is_initial_submit !== undefined &&
     typeof body.is_initial_submit !== 'boolean'
@@ -228,13 +299,6 @@ if (
         { status: 422 }
     );
 }
-if (is_initial_submit && is_final_submit === true) {
-    return NextResponse.json(
-        { success: false, message: 'Submit data awal dan submit berkas harus dilakukan pada tahap terpisah.' },
-        { status: 422 }
-    );
-}
-
 if (
     body.is_revision !== undefined &&
     typeof body.is_revision !== 'boolean'
@@ -301,14 +365,21 @@ if (hasPayloadPhone) {
             ? no_wa_orang_tua_wali.trim()
             : '';
         const cleanParentPhone = rawParentPhone
-            ? normalizePhoneLocal(rawParentPhone)
+            ? normalizeInternationalPhone(rawParentPhone)
             : null;
         const cleanPaspor = typeof no_paspor === 'string' ? no_paspor.trim() : '';
+        const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+        const cleanPassportStatus = typeof passport_status === 'string'
+            ? passport_status.trim().toUpperCase()
+            : 'BELUM_ADA';
+        const isMinor = calculateIsMinor(tanggal_lahir);
+        const parentConsentGranted = parent_consent_granted === true;
+        const originalIjazahConfirmed = ijazah_original_confirmed === true;
         const cleanAlamat = typeof alamat_lengkap === 'string' ? alamat_lengkap.trim() : '';
         const cleanSekolah = typeof asal_sekolah === 'string' ? asal_sekolah.trim() : '';
         const cleanGender = jenis_kelamin || 'Laki-laki';
-        const cleanKampus = pilihan_kampus || 'University of Jordan';
-        const cleanJurusan = normalizeJurusan(pilihan_jurusan || 'Syariah');
+        const cleanKampus = typeof pilihan_kampus === 'string' ? pilihan_kampus.trim() : '';
+        const cleanJurusan = normalizeJurusan(pilihan_jurusan);
 
         if (
             cleanNama.length > 150 ||
@@ -326,21 +397,30 @@ if (hasPayloadPhone) {
 
         if (hasParentPhone && rawParentPhone && !cleanParentPhone) {
             return NextResponse.json(
-                { success: false, message: 'Nomor WhatsApp orang tua/wali tidak valid. Gunakan nomor Indonesia 08... atau +62...' },
+                { success: false, message: 'Nomor WhatsApp orang tua/wali tidak valid. Gunakan nomor internasional E.164, misalnya +628..., +962..., atau +967....' },
+                { status: 422 }
+            );
+        }
+
+        if (cleanEmail && (
+            cleanEmail.length > 254
+            || !/^[^ @]+@[^ @]+[.][^ @]+$/.test(cleanEmail)
+        )) {
+            return NextResponse.json(
+                { success: false, code: 'INVALID_EMAIL', message: 'Alamat email tidak valid.' },
+                { status: 422 }
+            );
+        }
+
+        if (!ACTIVE_PASSPORT_STATUSES.has(cleanPassportStatus)) {
+            return NextResponse.json(
+                { success: false, message: 'Status paspor tidak valid.' },
                 { status: 422 }
             );
         }
 
         if (!ALLOWED_GENDER.includes(cleanGender)) {
             return NextResponse.json({ success: false, message: 'Jenis kelamin tidak valid.' }, { status: 422 });
-        }
-
-        if (!ALLOWED_KAMPUS.includes(cleanKampus)) {
-            return NextResponse.json({ success: false, message: 'Pilihan universitas tidak valid.' }, { status: 422 });
-        }
-
-        if (!cleanJurusan) {
-            return NextResponse.json({ success: false, message: 'Pilihan jurusan tidak valid.' }, { status: 422 });
         }
 
         if (tanggal_lahir && !isValidDateString(tanggal_lahir)) {
@@ -403,7 +483,7 @@ if (hasPayloadPhone) {
         const supabase = getSupabaseAdmin();
         const { data: currentRecord, error: fetchErr } = await supabase
             .from('pendaftar')
-            .select('id, no_wa, status_pendaftaran, status_pembayaran, bukti_bayar_url')
+            .select('id, no_wa, status_pendaftaran, status_pembayaran, bukti_bayar_url, pilihan_kampus, pilihan_jurusan, parent_consent_at')
             // Identitas utama berasal dari UUID sesi, bukan payload browser.
             // Filter nomor tambahan mengikat ulang record ke nomor sesi.
             .eq('id', session.sub)
@@ -426,6 +506,21 @@ if (hasPayloadPhone) {
             );
         }
 
+        const rawMajorValue = typeof pilihan_jurusan === 'string' ? pilihan_jurusan.trim() : '';
+        const isLegacyChoiceUnchanged = cleanKampus === currentRecord.pilihan_kampus
+            && (rawMajorValue || null) === (currentRecord.pilihan_jurusan || null);
+        if (!isRegistrationChoiceAllowed(
+            cleanKampus,
+            rawMajorValue,
+            currentRecord.pilihan_kampus,
+            currentRecord.pilihan_jurusan
+        )) {
+            return NextResponse.json(
+                { success: false, code: 'INVALID_CAMPUS_MAJOR_COMBINATION', message: 'Kombinasi kampus dan jurusan tidak sesuai dengan daftar pilihan aktif.' },
+                { status: 422 }
+            );
+        }
+
         const currentStatusNorm = (currentRecord.status_pendaftaran || '').toLowerCase();
         const isLockedStatus = ['submitted', 'menunggu verifikasi', 'revisi diajukan', 'approved', 'final_submit'].includes(currentStatusNorm);
         if (isLockedStatus) {
@@ -439,7 +534,22 @@ if (hasPayloadPhone) {
         }
 
         const isRevisionServer = currentStatusNorm === 'rejected';
-        let statusBaru = isRevisionServer ? 'Rejected' : 'draft_berkas';
+        const isInitialFinalSubmit = is_initial_submit && is_final_submit === true && !isRevisionServer;
+        let statusBaru = isRevisionServer
+            ? 'Revisi Diajukan'
+            : is_final_submit === true ? 'Submitted' : 'draft_berkas';
+
+        // Original diploma is a hard requirement; temporary SKL is never accepted.
+        if (is_final_submit === true && !originalIjazahConfirmed) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    code: 'ORIGINAL_IJAZAH_REQUIRED',
+                    message: 'Scan Ijazah asli SMA/MA/Pesantren sederajat wajib. SKL sementara atau surat keterangan lulus tidak diterima.'
+                },
+                { status: 422 }
+            );
+        }
 
         // Penegakan aturan Final Submit di sisi server (ACT-08 / T-14)
         if (is_final_submit === true) {
@@ -449,14 +559,18 @@ if (hasPayloadPhone) {
                 !tanggal_lahir ||
                 !cleanParentName ||
                 !cleanParentPhone ||
+                !cleanEmail ||
                 !cleanAlamat ||
                 !cleanSekolah ||
-                !parsedTahunLulus
+                !parsedTahunLulus ||
+                (cleanPassportStatus === 'SUDAH_ADA' && !cleanPaspor) ||
+                (isMinor && !parentConsentGranted) ||
+                !originalIjazahConfirmed
             ) {
                 return NextResponse.json(
                     {
                         success: false,
-                        message: 'Seluruh data diri, kontak orang tua/wali, dan informasi sekolah pada Step 1 & Step 2 wajib dilengkapi sebelum mengirim pendaftaran.'
+                        message: 'Lengkapi identitas, email, kontak orang tua/wali, persetujuan wali bagi pendaftar di bawah 18 tahun, status paspor, data pendidikan, dan pernyataan Ijazah asli sebelum mengirim pendaftaran.'
                     },
                     { status: 400 }
                 );
@@ -469,8 +583,9 @@ if (hasPayloadPhone) {
 
             if (docsErr) throw docsErr;
 
-            const uploadedTypes = new Set((docs || []).map((d) => d.jenis_dokumen));
+            const uploadedTypes = new Set((docs || []).map((d) => normalizeApplicantDocumentType(d.jenis_dokumen)));
             const requiredDocs = ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'];
+            if (cleanPassportStatus === 'SUDAH_ADA') requiredDocs.push('paspor');
             const missingDocs = requiredDocs.filter((reqDoc) => !uploadedTypes.has(reqDoc));
 
             if (missingDocs.length > 0) {
@@ -483,31 +598,24 @@ if (hasPayloadPhone) {
                 );
             }
 
-            const { data: paymentRecord, error: paymentLookupError } = await supabase
-                .from('kdj_registration_payments')
-                .select('status')
-                .eq('pendaftar_id', currentRecord.id)
-                .maybeSingle();
-
-            if (paymentLookupError) throw paymentLookupError;
-
-            // Existing applicants with legacy verified Lunas status remain readable.
-            const paymentIsPaid = paymentRecord
-                ? paymentRecord.status === 'PAID'
-                : currentRecord.status_pembayaran === 'Lunas';
-
-            if (!paymentIsPaid) {
-                return NextResponse.json(
-                    {
-                        success: false,
-                        code: 'PAYMENT_NOT_PAID',
-                        message: 'Pembayaran pendaftaran harus dikonfirmasi Lunas oleh Admin sebelum berkas dapat dikirim.'
-                    },
-                    { status: 403 }
-                );
-            }
-
+            // A completed form is submitted for academic review independently
+            // of registration-fee payment. The first invoice RPC, however,
+            // accepts only Draft/draft_berkas, so the initial row is staged
+            // as draft_berkas and promoted after invoice creation succeeds.
             statusBaru = isRevisionServer ? 'Revisi Diajukan' : 'Submitted';
+        }
+
+        const { data: formStartedData, error: formStartedError } = await supabase.rpc(
+            'kdj_record_pendaftar_form_started',
+            { p_pendaftar_id: currentRecord.id }
+        );
+        if (formStartedError || formStartedData?.success !== true) {
+            console.error(
+                '[-] Gagal mencatat form_started_at pendaftar:',
+                formStartedError?.code || 'RPC_INVALID_RESPONSE',
+                formStartedError?.message || ''
+            );
+            throw formStartedError || new Error('Gagal mencatat aktivitas pengisian formulir.');
         }
 
         const updatePayload = {
@@ -515,13 +623,24 @@ if (hasPayloadPhone) {
             tempat_lahir: cleanTempatLahir,
             tanggal_lahir: tanggal_lahir || null,
             jenis_kelamin: cleanGender,
-            no_paspor: cleanPaspor,
+            no_paspor: cleanPassportStatus === 'SUDAH_ADA' ? cleanPaspor : null,
+            passport_status: cleanPassportStatus,
+            email: cleanEmail || null,
+            is_minor: isMinor,
+            parent_consent_granted: parentConsentGranted,
+            parent_consent_at: parentConsentGranted
+                ? (currentRecord.parent_consent_at || new Date().toISOString())
+                : null,
+            parent_consent_version: parentConsentGranted ? PARENT_CONSENT_VERSION : null,
+            ijazah_original_confirmed: originalIjazahConfirmed,
             alamat_lengkap: cleanAlamat,
             asal_sekolah: cleanSekolah,
             tahun_lulus: parsedTahunLulus,
             pilihan_kampus: cleanKampus,
-            pilihan_jurusan: cleanJurusan,
-            status_pendaftaran: statusBaru,
+            pilihan_jurusan: cleanKampus === 'Markaz Lughah (WISE University)'
+                ? null
+                : (isLegacyChoiceUnchanged ? rawMajorValue : cleanJurusan),
+            status_pendaftaran: isInitialFinalSubmit ? 'draft_berkas' : statusBaru,
             updated_at: new Date().toISOString(),
             ...(hasParentName ? { nama_orang_tua_wali: cleanParentName } : {}),
             ...(hasParentPhone ? { no_wa_orang_tua_wali: cleanParentPhone } : {})
@@ -541,6 +660,7 @@ if (hasPayloadPhone) {
             throw updateErr || new Error('Gagal memperbarui data pendaftaran.');
         }
 
+        let responseUser = updatedUser;
         let payment = null;
         if (is_initial_submit) {
             if (isRevisionServer || isLockedStatus) {
@@ -552,11 +672,29 @@ if (hasPayloadPhone) {
 
             const { data: paymentData, error: paymentError } = await supabase.rpc(
                 'kdj_start_registration_payment',
-                { p_pendaftar_id: currentRecord.id }
+                {
+                    p_pendaftar_id: currentRecord.id,
+                    p_referral_code: isInitialFinalSubmit ? referralCode || null : null
+                }
             );
 
             if (paymentError) {
-                console.error('[-] Gagal membuat invoice pendaftaran:', paymentError.code, paymentError.message);
+                const errorMessage = String(paymentError.message || '');
+                const referralErrors = {
+                    REFERRAL_CODE_INVALID: 'Kode promo tidak ditemukan. Periksa kembali kode yang dimasukkan.',
+                    REFERRAL_CODE_INACTIVE: 'Kode promo sedang tidak aktif.',
+                    REFERRAL_CODE_EXPIRED: 'Kode promo belum berlaku atau sudah kedaluwarsa.',
+                    REFERRAL_CODE_QUOTA_EXHAUSTED: 'Kuota kode promo sudah habis.'
+                };
+                const referralError = Object.entries(referralErrors).find(([code]) => errorMessage.includes(code));
+                console.error('[-] Gagal membuat invoice pendaftaran:', paymentError.code, referralError?.[0] || paymentError.message);
+                if (referralError) {
+                    return NextResponse.json({
+                        success: false,
+                        code: referralError[0],
+                        message: referralError[1]
+                    }, { status: 409 });
+                }
                 throw paymentError;
             }
 
@@ -572,6 +710,24 @@ if (hasPayloadPhone) {
             }
 
             payment = paymentData;
+
+            if (isInitialFinalSubmit) {
+                const { data: submittedUser, error: submitStatusError } = await supabase
+                    .from('pendaftar')
+                    .update({
+                        status_pendaftaran: 'Submitted',
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('id', currentRecord.id)
+                    .in('no_wa', candidates)
+                    .select(CUSTOMER_UPDATE_COLUMNS)
+                    .single();
+
+                if (submitStatusError || !submittedUser) {
+                    throw submitStatusError || new Error('Form berhasil ditagihkan, tetapi status submit belum dapat diperbarui.');
+                }
+                responseUser = submittedUser;
+            }
         }
 
         // Pengiriman notifikasi WA dipisahkan dari keberhasilan transaksi DB (ACT-12, ACT-13, ACT-14)
@@ -587,8 +743,8 @@ if (hasPayloadPhone) {
                         name: updatedUser.nama_lengkap || 'Calon Mahasiswa',
                         status: statusBaru,
                         note: isRevisionServer
-                            ? 'Pendaftar telah memperbarui berkas dan bukti pembayaran revisi.'
-                            : `Pendaftaran ke ${updatedUser.pilihan_kampus} (${updatedUser.pilihan_jurusan}) beserta bukti pembayaran telah diterima.`
+                            ? 'Pendaftar telah memperbarui biodata dan berkas pendaftaran untuk pemeriksaan Admin.'
+                            : `Formulir pendaftaran ke ${updatedUser.pilihan_kampus} (${updatedUser.pilihan_jurusan || 'tanpa jurusan'}) beserta berkas awal telah dikirim. Pendaftar melanjutkan ke pembayaran.`
                     },
                     { retryOnNetworkError: true }
                 );
@@ -601,12 +757,18 @@ if (hasPayloadPhone) {
 
         return NextResponse.json({
             success: true,
-            user: toCustomerUpdateDto(updatedUser),
+            user: toCustomerUpdateDto(responseUser),
             ...(payment ? { payment } : {}),
             wa_notified: waNotified,
             correlation_id: correlationId
         });
     } catch (error) {
+        if (error?.code === '23505') {
+            return NextResponse.json(
+                { success: false, code: 'EMAIL_ALREADY_REGISTERED', message: 'Email tersebut sudah digunakan pada pendaftar lain.' },
+                { status: 409 }
+            );
+        }
         console.error('[-] Error /api/pendaftar POST:', error.message);
         return NextResponse.json(
             { success: false, message: 'Gagal menyimpan data pendaftaran.' },

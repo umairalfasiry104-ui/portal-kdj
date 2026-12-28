@@ -18,6 +18,14 @@ const outboxGuardMigration = fs.readFileSync(
     path.join(root, 'supabase', 'migrations', '20261212233000_kdj_financial_document_outbox_superseded_guard.sql'),
     'utf8'
 );
+const departurePackageChangeMigration = fs.readFileSync(
+    path.join(root, 'supabase', 'migrations', '20261228110000_kdj_departure_package_change_v1.sql'),
+    'utf8'
+);
+const referralCodesMigration = fs.readFileSync(
+    path.join(root, 'supabase', 'migrations', '20261228120000_kdj_referral_codes_engine_v1.sql'),
+    'utf8'
+);
 
 const db = new PGlite();
 
@@ -561,7 +569,32 @@ await db.exec(outboxGuardMigration);
     assert.match(storageModule, /upsert: false/);
     assert.match(customerRoute, /getUserSession/);
     assert.match(downloadRoute, /eq\('pendaftar_id', ownerId\)/);
+    assert.match(downloadRoute, /FINANCIAL_DOCUMENT_ARCHIVED/);
+    assert.match(customerRoute, /replacement_document_id/);
     assert.match(internalRoute, /timingSafeEqual/);
+
+    // D-03a3 extends only the existing event/document ledgers and reuses the
+    // established invoice creator; the dedicated PGlite test executes this migration.
+    assert.match(departurePackageChangeMigration, /ADD COLUMN IF NOT EXISTS actor_role/);
+    assert.match(departurePackageChangeMigration, /PACKAGE_CHANGED_MANUAL/);
+    assert.match(departurePackageChangeMigration, /kdj_create_financial_document/);
+    assert.match(departurePackageChangeMigration, /MANUAL_PACKAGE_CHANGE/);
+    assert.match(departurePackageChangeMigration, /FOR UPDATE/);
+    assert.doesNotMatch(departurePackageChangeMigration, /CREATE\s+TABLE/i);
+
+    // D-03b1 stores the discount/code on the existing immutable document snapshot.
+    assert.match(referralCodesMigration, /patch_registration_document_snapshot/);
+    assert.match(referralCodesMigration, /patch_registration_receipt_snapshot/);
+    assert.match(referralCodesMigration, /patch_departure_document_snapshot/);
+    assert.match(referralCodesMigration, /patch_departure_receipt_snapshot/);
+    assert.match(referralCodesMigration, /package_base_amount_idr/);
+    assert.match(referralCodesMigration, /package_discount_amount_idr/);
+    assert.match(referralCodesMigration, /package_referral_code_snapshot/);
+    assert.match(referralCodesMigration, /referral_registration_discount_snapshot_idr/);
+    assert.match(referralCodesMigration, /referral_platinum_extra_discount_snapshot_idr/);
+    assert.match(referralCodesMigration, /pg_get_functiondef/);
+    assert.doesNotMatch(referralCodesMigration, /CREATE\\s+TABLE\\s+public\\.(invoices|payment_transactions|receipts|referral_redemptions)/i);
+    assert.doesNotMatch(referralCodesMigration, /kdj_monthly_knowledge/);
 
     console.log('[PASS] Financial migration executed in isolated PostgreSQL (PGlite).');
     console.log('[PASS] Registration invoices, reopened invoices, verified receipts, and idempotency.');

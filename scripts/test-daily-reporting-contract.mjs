@@ -20,8 +20,8 @@ assert.match(migration, /FROM public\.pendaftar[\s\S]*chat_handler::text = 'HUMA
 assert.doesNotMatch(migration, /phone_local|recipient_phone|message_body|message_text|raw_message/i);
 
 const route = read('app/api/admin/reports/daily/route.js');
-assert.match(route, /requireAdminPermission\(req, 'reports\.daily\.read'\)/);
-assert.match(route, /reports\.daily\.read/);
+assert.match(route, /requireAdminSession/);
+assert.match(route, /\['Super Admin', 'Admin Konsultan'/);
 assert.match(route, /kdj_get_bot_daily_report_stats/);
 assert.match(route, /Asia\/Jakarta/);
 assert.match(route, /DAILY_REPORT_NOT_READY/);
@@ -29,11 +29,12 @@ assert.match(route, /data historis/);
 assert.doesNotMatch(route, /fetch\(['"]\/notify|sendMessage|callWaBotApi/);
 
 const panel = read('app/admin/components/AdminDailyReportPanel.jsx');
-assert.match(panel, /Generate \/ Refresh Report/);
+assert.match(panel, /Muat Ringkasan/);
+assert.match(panel, /Generate Snapshot V2/);
 assert.match(panel, /Salin untuk Human/);
 assert.match(panel, /navigator\.clipboard\.writeText/);
 assert.match(panel, /useRef\(null\)/, 'The report date input must use an uncontrolled ref.');
-assert.match(panel, /reportDateRef\.current\.value = todayInJakarta\(\)/, 'The WIB date must initialize after mount without render-time Date access.');
+assert.match(panel, /reportDateRef\.current\.value = previousDayInJakarta\(\)/, 'The date input must initialize to the previous completed WIB day after mount.');
 assert.match(panel, /encodeURIComponent\(selectedDate\)/, 'The API must use the date read from the input ref.');
 assert.match(panel, /Tidak ada auto-send/);
 assert.doesNotMatch(panel, /\/api\/.*notify|sendMessage|callWaBotApi/);

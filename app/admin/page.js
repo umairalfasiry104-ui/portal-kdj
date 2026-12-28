@@ -4,23 +4,30 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import AdminSystemPanel from './components/AdminSystemPanel';
 import AdminMonthlyKnowledgePanel from './components/AdminMonthlyKnowledgePanel';
+import AdminReferralCodesPanel from './components/AdminReferralCodesPanel';
+import AdminDeparturePackageMasterPanel from './components/AdminDeparturePackageMasterPanel';
 import AdminFollowupsPanel from './components/AdminFollowupsPanel';
 import AdminLeadQualificationPanel from './components/AdminLeadQualificationPanel';
 import AdminLeadRetentionPanel from './components/AdminLeadRetentionPanel';
 import AdminDailyReportPanel from './components/AdminDailyReportPanel';
 import AdminDepartureReviewPanel from './components/AdminDepartureReviewPanel';
+import AdminStudentProgressDocumentsPanel from './components/AdminStudentProgressDocumentsPanel';
 import AdminFinancialDocumentsPanel from './components/AdminFinancialDocumentsPanel';
 import AdminDepartureFollowupPanel from './components/AdminDepartureFollowupPanel';
 import AdminDepartureBatchPanel from './components/AdminDepartureBatchPanel';
 import RegistrationStatusNotificationsPanel from './components/RegistrationStatusNotificationsPanel';
 import AdminPasswordManager from './components/AdminPasswordManager';
 import AdminAccountsPanel from './components/AdminAccountsPanel';
+import AdminHandoverPanel from './components/AdminHandoverPanel';
+import AdminAcademicDocumentPreview from './components/AdminAcademicDocumentPreview';
 import { KDJLogoSquare } from './components/AdminBranding';
 import {
     canAccessPendaftarTab,
     canAccessJadwalTab,
     canAccessAdminsTab,
     canAccessLeadQualificationTab,
+    canAccessHandoverTab,
+    canAccessArchive,
     canViewDeparturePayments,
     getDefaultTabForRole
 } from './lib/admin-access';
@@ -30,14 +37,9 @@ import {
     normalizeScheduleMethodForForm
 } from './lib/admin-datetime';
 
-function adminHasPermission(admin, permission) {
-    if (admin?.role === 'Super Admin') return true;
-    return Array.isArray(admin?.permissions) && admin.permissions.includes(permission);
-}
-
-
 export default function AdminDashboard() {
     const [adminUser, setAdminUser] = useState(null);
+    const adminHasPermission = (permission) => adminUser?.role === 'Super Admin' || (Array.isArray(adminUser?.permissions) && adminUser.permissions.includes(permission));
     const [identifier, setIdentifier] = useState('');
     const [password, setPassword] = useState('');
     const [mustChangePassword, setMustChangePassword] = useState(false);
@@ -72,12 +74,11 @@ export default function AdminDashboard() {
     const [statusPembayaranBaru, setStatusPembayaranBaru] = useState('');
     const [paymentReview, setPaymentReview] = useState(undefined);
     const [paymentReviewReason, setPaymentReviewReason] = useState('');
-    const [paymentReopenDeadline, setPaymentReopenDeadline] = useState('');
     const [paymentReviewLoading, setPaymentReviewLoading] = useState(false);
     const [studentProgressInfo, setStudentProgressInfo] = useState(undefined);
     const [studentProgressLoading, setStudentProgressLoading] = useState(false);
     const [studentProgressReason, setStudentProgressReason] = useState('');
-    const [uploadingProgressDocument, setUploadingProgressDocument] = useState('');
+    const [uploadingAdminPassport, setUploadingAdminPassport] = useState(false);
 
     // State Verifikasi Cicilan Paket Keberangkatan
     const [departureReviewInfo, setDepartureReviewInfo] = useState(null);
@@ -89,6 +90,7 @@ export default function AdminDashboard() {
     const [catatanAdmin, setCatatanAdmin] = useState('');
     const [catatanPembayaran, setCatatanPembayaran] = useState('');
     const [docUpdates, setDocUpdates] = useState([]);
+    const [academicPreviewDocument, setAcademicPreviewDocument] = useState(null);
     const [loading, setLoading] = useState(false);
 
     const fetchPendaftar = useCallback(async () => {
@@ -106,9 +108,9 @@ export default function AdminDashboard() {
         }
     }, []);
 
-    const fetchAdmins = useCallback(async (adminOverride) => {
-        const effectiveAdmin = adminOverride;
-        if (!canAccessAdminsTab(effectiveAdmin)) {
+    const fetchAdmins = useCallback(async (roleOverride) => {
+        const effectiveRole = roleOverride;
+        if (!canAccessAdminsTab(effectiveRole)) {
             setAdminList([]);
             return;
         }
@@ -141,21 +143,21 @@ export default function AdminDashboard() {
         }
     }, []);
 
-    const loadRoleScopedData = useCallback((admin) => {
-        if (canAccessPendaftarTab(admin)) {
+    const loadRoleScopedData = useCallback((role) => {
+        if (canAccessPendaftarTab(role)) {
             void fetchPendaftar();
         } else {
             setPendaftarList([]);
         }
 
-        if (canAccessJadwalTab(admin)) {
+        if (canAccessJadwalTab(role)) {
             void fetchJadwal();
         } else {
             setJadwalList([]);
         }
 
-        if (canAccessAdminsTab(admin)) {
-            void fetchAdmins(admin);
+        if (canAccessAdminsTab(role)) {
+            void fetchAdmins(role);
         } else {
             setAdminList([]);
         }
@@ -263,39 +265,44 @@ export default function AdminDashboard() {
     };
 
 useEffect(() => {
-    const savedAdmin = localStorage.getItem('kdj_admin');
-    if (!savedAdmin) return;
-
     let cancelled = false;
 
-    const restoreCurrentAdmin = async () => {
+    const restoreAdminSession = async () => {
+        const savedAdmin = localStorage.getItem('kdj_admin');
+        if (!savedAdmin) return;
+
         try {
+            // Local storage is only a presence hint; effective permissions must
+            // always come from the server's current, database-backed session.
             const response = await fetch('/api/admin/session', { cache: 'no-store' });
             const result = await response.json().catch(() => null);
 
             if (cancelled) return;
-
-            if (response.status === 401 || response.status === 403 || !result?.success || !result?.admin) {
+            if (!response.ok || result?.success !== true || !result.admin) {
                 localStorage.removeItem('kdj_admin');
                 setAdminUser(null);
                 return;
             }
 
-            const currentAdmin = result.admin;
+            const currentAdmin = {
+                ...result.admin,
+                permissions: Array.isArray(result.admin.permissions)
+                    ? result.admin.permissions : []
+            };
             localStorage.setItem('kdj_admin', JSON.stringify(currentAdmin));
             setAdminUser(currentAdmin);
-            setActiveTab(getDefaultTabForRole(currentAdmin));
-            loadRoleScopedData(currentAdmin);
+            setActiveTab(getDefaultTabForRole(currentAdmin.role));
+            loadRoleScopedData(currentAdmin.role);
         } catch (error) {
-            if (cancelled) return;
-            console.error('Gagal memulihkan sesi Admin:', error);
-            localStorage.removeItem('kdj_admin');
-            setAdminUser(null);
+            if (!cancelled) {
+                console.error('Gagal memvalidasi sesi Admin:', error?.message || 'SESSION_VALIDATION_FAILED');
+                localStorage.removeItem('kdj_admin');
+                setAdminUser(null);
+            }
         }
     };
 
-    queueMicrotask(() => { void restoreCurrentAdmin(); });
-
+    void restoreAdminSession();
     return () => {
         cancelled = true;
     };
@@ -413,8 +420,8 @@ useEffect(() => {
         }
         setAdminUser(data.admin);
         localStorage.setItem('kdj_admin', JSON.stringify(data.admin));
-        setActiveTab(getDefaultTabForRole(data.admin));
-        loadRoleScopedData(data.admin);
+        setActiveTab(getDefaultTabForRole(data.admin?.role));
+        loadRoleScopedData(data.admin?.role);
       } else {
         setAuthMsg('❌ ' + (data.message || 'Gagal login Admin.'));
       }
@@ -431,16 +438,16 @@ useEffect(() => {
     setStatusPembayaranBaru(u.status_pembayaran || 'Belum Bayar');
     setCatatanAdmin(u.catatan_admin || '');
     setDocUpdates(u.dokumen_pendaftar || []);
+    setAcademicPreviewDocument(null);
     setPaymentReview(undefined);
     setPaymentReviewReason('');
-    setPaymentReopenDeadline('');
     setStudentProgressInfo(undefined);
     setStudentProgressReason('');
     setDepartureReviewInfo(null);
     setDepartureReviewReason('');
     setReviewingInstallmentId(null);
     setFinancialDocumentInfo([]);
-    if (adminUser?.role === 'Super Admin') {
+    if (adminHasPermission('dokumen.financial.read')) {
       setFinancialDocumentLoading(true);
       try {
         const response = await fetch('/api/financial-documents?pendaftar_id=' + encodeURIComponent(u.id), { cache: 'no-store' });
@@ -459,7 +466,7 @@ useEffect(() => {
     const isApprovedApplicant = String(u.status_pendaftaran || '').toLowerCase() === 'approved';
 
     // Ambil data cicilan jika status Approved dan peran Super Admin / Admin Keuangan
-    if (isApprovedApplicant && canViewDeparturePayments(adminUser)) {
+    if (isApprovedApplicant && adminHasPermission('departure.payment.read')) {
       setDepartureReviewLoading(true);
       try {
         const depRes = await fetch(`/api/departure-payments?pendaftar_id=${encodeURIComponent(u.id)}`, { cache: 'no-store' });
@@ -474,7 +481,7 @@ useEffect(() => {
       }
     }
 
-    if (adminUser?.role === 'Super Admin' && isApprovedApplicant) {
+    if (['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && isApprovedApplicant) {
       setStudentProgressLoading(true);
       try {
         const progressResponse = await fetch(
@@ -494,7 +501,7 @@ useEffect(() => {
       }
     }
 
-    if (!adminHasPermission(adminUser, 'pendaftar.finance.read')) return;
+    if (!adminHasPermission('pendaftar.registration_payment.review')) return;
 
     setPaymentReviewLoading(true);
     try {
@@ -528,30 +535,34 @@ useEffect(() => {
     setStudentProgressInfo(result);
   };
 
-  const handleUploadStudentProgressDocument = async (documentType, file) => {
+  const handleUploadAdminPassport = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
     if (!selectedUser || !file) return;
-    setUploadingProgressDocument(documentType);
+
+    setUploadingAdminPassport(true);
     try {
       const body = new FormData();
-      body.append('pendaftar_id', selectedUser.id);
-      body.append('document_type', documentType);
+      body.append('jenis_dokumen', 'paspor');
       body.append('file', file);
-
-      const response = await fetch('/api/student-progress', {
-        method: 'POST',
-        body
-      });
+      const response = await fetch(
+        `/api/admin/pendaftar/${encodeURIComponent(selectedUser.id)}/dokumen`,
+        { method: 'POST', body }
+      );
       const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.success) {
-        throw new Error(result?.message || 'Gagal mengunggah dokumen progres.');
+      if (!response.ok || result?.success !== true || !result.document) {
+        throw new Error(result?.message || 'Gagal mengunggah paspor pendaftar.');
       }
-
-      await reloadStudentProgress(selectedUser.id);
-      alert(`${documentType} berhasil diunggah. Versi sebelumnya tetap tersimpan dalam histori.`);
+      setDocUpdates((previous) => [...previous, result.document]);
+      setSelectedUser((previous) => previous ? {
+        ...previous,
+        passport_status: result.passport_status || 'SUDAH_ADA'
+      } : previous);
+      alert('Dokumen paspor berhasil diunggah sebagai versi baru. Status paspor diperbarui menjadi Sudah ada.');
     } catch (error) {
-      alert(error?.message || 'Gagal mengunggah dokumen progres.');
+      alert(error?.message || 'Gagal mengunggah paspor.');
     } finally {
-      setUploadingProgressDocument('');
+      setUploadingAdminPassport(false);
     }
   };
 
@@ -683,15 +694,10 @@ useEffect(() => {
   };
 
   const handleReopenRegistrationPayment = async () => {
+    if (!adminHasPermission('pendaftar.registration_payment.reopen')) return;
     if (!selectedUser || !paymentReview?.payment?.id) return;
-    if (!paymentReopenDeadline || paymentReviewReason.trim().length < 3) {
-      alert('Isi deadline baru (WIB) dan alasan pembukaan minimal 3 karakter.');
-      return;
-    }
-
-    const deadlineAt = new Date(`${paymentReopenDeadline}:00+07:00`);
-    if (Number.isNaN(deadlineAt.getTime()) || deadlineAt.getTime() <= Date.now()) {
-      alert('Deadline baru harus merupakan waktu di masa depan (WIB).');
+    if (paymentReviewReason.trim().length < 3) {
+      alert('Alasan pembukaan minimal 3 karakter.');
       return;
     }
 
@@ -702,7 +708,6 @@ useEffect(() => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           payment_id: paymentReview.payment.id,
-          new_deadline_at: deadlineAt.toISOString(),
           reason: paymentReviewReason.trim()
         })
       });
@@ -711,10 +716,9 @@ useEffect(() => {
         throw new Error(result?.message || 'Pembukaan kembali tagihan gagal.');
       }
 
-      alert('Tagihan berhasil dibuka kembali dengan deadline baru.');
+      alert('Tagihan berhasil dibuka kembali. Deadline baru berlaku otomatis 24 jam dari sekarang.');
       const currentUser = selectedUser;
       setPaymentReviewReason('');
-      setPaymentReopenDeadline('');
       await fetchPendaftar();
       await handleSelectUser(currentUser);
     } catch (error) {
@@ -740,16 +744,13 @@ useEffect(() => {
       pendaftar_id: selectedUser.id
     };
 
-    if (adminHasPermission(adminUser, 'pendaftar.verification.write')) {
+    if (['Super Admin', 'Admin Verifikator'].includes(role)) {
       payload.status_pendaftaran = statusBaru;
+      payload.catatan_admin = typeof catatanAdmin === 'string' ? catatanAdmin : '';
       payload.doc_updates = (docUpdates || []).map((d) => ({
         id: d.id,
         status_dokumen: d.status_dokumen || 'pending'
       }));
-    }
-
-    if (adminHasPermission(adminUser, 'pendaftar.catatan_admin.write')) {
-      payload.catatan_admin = typeof catatanAdmin === 'string' ? catatanAdmin : '';
     }
 
     if (role === 'Super Admin' && paymentReview === null) {
@@ -768,9 +769,7 @@ useEffect(() => {
       if (res.ok && data?.success) {
         const updatedLabel = role === 'Super Admin'
           ? 'Status pendaftaran dan pembayaran'
-          : adminHasPermission(adminUser, 'pendaftar.verification.write')
-            ? 'Status pendaftaran dan dokumen akademik'
-            : 'Catatan Admin';
+          : 'Status pendaftaran dan dokumen akademik';
 
         if (data.notification_enqueued) {
           alert(`${updatedLabel} berhasil disimpan. Notifikasi WhatsApp masuk antrean dan akan dikirim Bot saat WhatsApp siap.`);
@@ -809,54 +808,45 @@ useEffect(() => {
     setAuthMsg('');
   };
 
-  const handleAdminPasswordChanged = async (updatedAdmin) => {
+  const handleAdminPasswordChanged = (updatedAdmin) => {
     setMustChangePassword(false);
-    try {
-      const response = await fetch('/api/admin/session', { cache: 'no-store' });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.success || !result?.admin) {
-        throw new Error(result?.message || 'Sesi Admin tidak dapat dimuat ulang.');
-      }
-      const currentAdmin = result.admin;
-      setAdminUser(currentAdmin);
-      localStorage.setItem('kdj_admin', JSON.stringify(currentAdmin));
-      setActiveTab(getDefaultTabForRole(currentAdmin));
-      loadRoleScopedData(currentAdmin);
-    } catch (error) {
-      console.error('Gagal memuat ulang permission setelah ganti password:', error);
-      setAdminUser(updatedAdmin);
-      localStorage.setItem('kdj_admin', JSON.stringify({ ...updatedAdmin, permissions: [] }));
-    }
+    setAdminUser(updatedAdmin);
+    localStorage.setItem('kdj_admin', JSON.stringify(updatedAdmin));
+    setActiveTab(getDefaultTabForRole(updatedAdmin?.role));
+    loadRoleScopedData(updatedAdmin?.role);
   };
 
   const activeTabMeta = {
     pendaftar: { title: 'Data Pendaftar', section: 'Operasional', description: 'Kelola data pendaftaran, dokumen, dan status calon mahasiswa.' },
     'departure-batches': { title: 'Gelombang Keberangkatan', section: 'Keberangkatan', description: 'Kelola perkiraan dan tanggal keberangkatan setiap gelombang.' },
+    'departure-packages': { title: 'Master Paket Keberangkatan', section: 'Keberangkatan', description: 'Kelola harga dasar dan eligibility kampus/jurusan paket.' },
     'departure-followups': { title: 'Monitoring Pelunasan', section: 'Keberangkatan', description: 'Pantau progres pembayaran dan tindak lanjut keberangkatan.' },
     jadwal: { title: 'Jadwal Konsultasi', section: 'Operasional', description: 'Kelola jadwal konsultasi dan status konfirmasi.' },
     admins: { title: 'Tim Admin', section: 'Administrasi', description: 'Lihat direktori akun dan peran tim Admin.' },
     system: { title: 'Monitoring Sistem', section: 'Monitoring', description: 'Pantau kondisi layanan dan komponen sistem KDJ.' },
     'monthly-knowledge': { title: 'Promo Bulanan Minje', section: 'Knowledge', description: 'Kelola materi promo berdasarkan masa berlaku tanpa mengubah knowledge permanen.' },
+    'referral-codes': { title: 'Kode Promo / Referral', section: 'Knowledge', description: 'Kelola kode GENERAL_PROMO bulanan dan nominal diskon transaksi.' },
     'lead-qualification': { title: 'Kualifikasi Lead', section: 'Operasional', description: 'Tinjau rekomendasi Bot dan keputusan klasifikasi Admin.' },
     'lead-retention': { title: 'Retensi Data Lead', section: 'Administrasi', description: 'Tinjau data kedaluwarsa, legal hold, approval, dan penghapusan sesuai masa retensi.' },
     followups: { title: 'Follow Up', section: 'Monitoring', description: 'Pantau antrean dan status proses follow up.' },
-    'daily-report': { title: 'Laporan Harian Bot', section: 'Laporan', description: 'Tinjau ringkasan aktivitas Bot dan laporan harian.' }
+    'daily-report': { title: 'Laporan Harian Bot', section: 'Laporan', description: 'Tinjau ringkasan aktivitas Bot dan laporan harian.' },
+    handover: { title: 'Handover & Percakapan', section: 'Operasional', description: 'Kelola pengambilalihan percakapan, status Bot, pengingat, dan histori pesan.' }
   }[activeTab] || { title: 'Dashboard Admin', section: 'Workspace', description: 'Pusat pengelolaan operasional Kuliah di Jordan.' };
 
   const sidebarNavGroups = [
     {
       title: 'Operasional',
       items: [
-        ...(canAccessPendaftarTab(adminUser) ? [{ id: 'pendaftar', label: 'Data Pendaftar', icon: '▤', count: pendaftarList.length }] : []),
-        ...(canAccessJadwalTab(adminUser) ? [{ id: 'jadwal', label: 'Jadwal Konsultasi', icon: '◷', count: jadwalList.length }] : []),
-        ...(canAccessLeadQualificationTab(adminUser) ? [{ id: 'lead-qualification', label: 'Kualifikasi Lead', icon: '◎' }] : [])
+        ...(canAccessPendaftarTab(adminUser?.role) ? [{ id: 'pendaftar', label: 'Data Pendaftar', icon: '▤', count: pendaftarList.length }] : []),
+        ...(canAccessJadwalTab(adminUser?.role) ? [{ id: 'jadwal', label: 'Jadwal Konsultasi', icon: '◷', count: jadwalList.length }] : []),
+        ...(canAccessLeadQualificationTab(adminUser?.role) ? [{ id: 'lead-qualification', label: 'Kualifikasi Lead', icon: '◎' }] : [])
       ]
     },
     {
       title: 'Keberangkatan',
       items: [
-        ...(adminUser?.role === 'Super Admin' ? [{ id: 'departure-batches', label: 'Gelombang Keberangkatan', icon: '⇢' }] : []),
-        ...(canViewDeparturePayments(adminUser) ? [{ id: 'departure-followups', label: 'Monitoring Pelunasan', icon: '◫' }] : [])
+        ...(adminUser?.role === 'Super Admin' ? [{ id: 'departure-batches', label: 'Gelombang Keberangkatan', icon: '⇢' }, { id: 'departure-packages', label: 'Master Paket', icon: '▣' }] : []),
+        ...(canViewDeparturePayments(adminUser?.role) ? [{ id: 'departure-followups', label: 'Monitoring Pelunasan', icon: '◫' }] : [])
       ]
     },
     {
@@ -866,12 +856,19 @@ useEffect(() => {
       ]
     },
     {
+      title: 'Kode Promo',
+      items: [
+        ...(adminUser?.role === 'Super Admin' ? [{ id: 'referral-codes', label: 'Kode Promo Referral', icon: '🏷' }] : [])
+      ]
+    },
+    {
       title: 'Monitoring & Tim',
       items: [
         ...(adminUser?.role === 'Super Admin' ? [{ id: 'lead-retention', label: 'Retensi Data Lead', icon: '⌫' }] : []),
         ...(adminUser?.role === 'Super Admin' ? [{ id: 'followups', label: 'Follow Up', icon: '↗' }, { id: 'system', label: 'Monitoring Sistem', icon: '⌘' }] : []),
-        ...(canAccessAdminsTab(adminUser) ? [{ id: 'admins', label: 'Tim Admin', icon: '♙', count: adminList.length }] : []),
-        ...(adminHasPermission(adminUser, 'reports.daily.read') ? [{ id: 'daily-report', label: 'Laporan Harian Bot', icon: '▥' }] : [])
+        ...(canAccessAdminsTab(adminUser?.role) ? [{ id: 'admins', label: 'Tim Admin', icon: '♙', count: adminList.length }] : []),
+        ...(canAccessHandoverTab(adminUser?.role) ? [{ id: 'handover', label: 'Handover & Percakapan', icon: '⇄' }] : []),
+        ...(['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(adminUser?.role) ? [{ id: 'daily-report', label: 'Laporan Harian Bot', icon: '▥' }] : [])
       ]
     }
   ].filter((group) => group.items.length > 0);
@@ -1045,6 +1042,15 @@ useEffect(() => {
                             </div>
                         </div>
                     ))}
+                    {canAccessArchive(adminUser?.role) && (
+                        <Link
+                            href="/admin/arsip"
+                            className="mt-2 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-slate-300 transition hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                        >
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.08] text-base text-slate-300" aria-hidden="true">▱</span>
+                            <span>Arsip</span>
+                        </Link>
+                    )}
                 </nav>
 
                 <div className="border-t border-white/10 p-4">
@@ -1137,7 +1143,11 @@ useEffect(() => {
                                                 WA: <span className="font-mono">{item.no_wa}</span> • Kampus: <span className="font-bold text-[#06315b]">{item.pilihan_kampus || '-'}</span>
                                             </div>
                                             <div className="text-[11px] text-slate-400 mt-1">
-                                                Berkas Portal: {(item.dokumen_pendaftar || []).filter((doc) => ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'].includes(doc.jenis_dokumen)).length} / 4 • Bayar: <strong className="text-slate-600">{item.status_pembayaran || 'Belum Bayar'}</strong>
+                                                {adminHasPermission('pendaftar.finance.read') ? (
+                                                    <>Pembayaran: <strong className="text-slate-600">{item.status_pembayaran || 'Belum Bayar'}</strong></>
+                                                ) : (
+                                                    <>Berkas Portal: {(item.dokumen_pendaftar || []).filter((doc) => ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'].includes(doc.jenis_dokumen)).length} / 4</>
+                                                )}
                                             </div>
                                         </div>
                                         <span className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase ${
@@ -1170,7 +1180,7 @@ useEffect(() => {
                             </div>
 
                             {/* DATA LENGKAP PENDAFTAR - READ ONLY */}
-                            {adminHasPermission(adminUser, 'pendaftar.verification.read') && (
+                            {['Super Admin', 'Admin Verifikator', 'Admin Viewer'].includes(adminUser?.role) && (
                             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                                 <div className="border-b border-slate-200 pb-2">
                                 <h4 className="text-xs font-extrabold text-[#06315b] uppercase">
@@ -1189,7 +1199,12 @@ useEffect(() => {
                                     { label: 'Tanggal Lahir', value: selectedUser.tanggal_lahir },
                                     { label: 'Nama Orang Tua/Wali', value: selectedUser.nama_orang_tua_wali },
                                     { label: 'Nomor WhatsApp Orang Tua/Wali', value: selectedUser.no_wa_orang_tua_wali },
+                                    { label: 'Email', value: selectedUser.email },
+                                    { label: 'Status Paspor', value: selectedUser.passport_status },
                                     { label: 'Nomor Paspor', value: selectedUser.no_paspor },
+                                    { label: 'Di bawah 18 tahun', value: selectedUser.is_minor ? 'Ya' : 'Tidak' },
+                                    { label: 'Persetujuan Orang Tua/Wali', value: selectedUser.is_minor ? (selectedUser.parent_consent_granted ? 'Sudah disetujui' : 'Belum disetujui') : 'Tidak diperlukan' },
+                                    { label: 'Waktu Persetujuan Wali', value: selectedUser.parent_consent_at },
                                     { label: 'Nomor WhatsApp', value: selectedUser.no_wa },
                                     { label: 'Asal Sekolah / Pesantren', value: selectedUser.asal_sekolah },
                                     { label: 'Tahun Kelulusan', value: selectedUser.tahun_lulus },
@@ -1210,8 +1225,34 @@ useEffect(() => {
                             </div>
                             )}
 
+                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
+                                <section className="rounded-xl border border-sky-200 bg-sky-50/60 p-4 space-y-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <h4 className="text-xs font-extrabold uppercase text-[#06315b]">Dokumen Paspor</h4>
+                                            <p className="mt-1 text-[10px] text-slate-600">
+                                                Upload paspor yang belum tersedia melalui Portal atau unggah versi terbaru untuk kebutuhan administrasi H-45.
+                                            </p>
+                                        </div>
+                                        <label className="cursor-pointer rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#042444]">
+                                            {uploadingAdminPassport ? 'Mengunggah...' : 'Upload Paspor'}
+                                            <input
+                                                type="file"
+                                                accept=".pdf,.jpg,.jpeg,.png"
+                                                disabled={uploadingAdminPassport}
+                                                className="hidden"
+                                                onChange={handleUploadAdminPassport}
+                                            />
+                                        </label>
+                                    </div>
+                                    <p className="text-[10px] text-slate-500">
+                                        Status pendaftar: <strong>{selectedUser.passport_status || 'BELUM_ADA'}</strong>. Upload Admin membuat versi baru dan tidak menghapus versi sebelumnya.
+                                    </p>
+                                </section>
+                            )}
+
                             {/* PAYMENT REVIEW: NEW LEDGER + LEGACY COMPATIBILITY */}
-                            {adminHasPermission(adminUser, 'pendaftar.finance.read') && (
+                            {adminHasPermission('pendaftar.registration_payment.review') && (
                                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                                     <label className="block text-xs font-extrabold text-[#06315b] uppercase">Verifikasi Pembayaran Pendaftaran</label>
 
@@ -1265,7 +1306,7 @@ useEffect(() => {
                                                 <p className="text-xs text-slate-500">Belum ada bukti pembayaran aktif.</p>
                                             )}
 
-                                            {paymentReview.payment.status === 'PROOF_SUBMITTED' && paymentReview.proof?.status === 'SUBMITTED' && adminHasPermission(adminUser, 'pendaftar.registration_payment.review') && (
+                                            {paymentReview.payment.status === 'PROOF_SUBMITTED' && paymentReview.proof?.status === 'SUBMITTED' && (
                                                 <div className="space-y-2">
                                                     <textarea
                                                         rows={2}
@@ -1296,21 +1337,12 @@ useEffect(() => {
                                                 </div>
                                             )}
 
-                                            {['PENDING_PAYMENT', 'REVISION_REQUIRED', 'EXPIRED'].includes(paymentReview.payment.effective_status || paymentReview.payment.status) && adminHasPermission(adminUser, 'pendaftar.registration_payment.reopen') && (
+                                            {adminHasPermission('pendaftar.registration_payment.reopen') && ['PENDING_PAYMENT', 'REVISION_REQUIRED', 'EXPIRED'].includes(paymentReview.payment.effective_status || paymentReview.payment.status) && (
                                                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2">
                                                     <p className="text-xs font-bold text-amber-900">Buka Kembali / Perpanjang Tagihan</p>
                                                     <p className="text-[10px] text-amber-800">
-                                                        Admin Keuangan atau Super Admin menentukan deadline baru dalam WIB dan wajib mencatat alasan. Database akan menolak pembukaan tagihan yang masih aktif dan belum kedaluwarsa.
+                                                        Perpanjang otomatis 24 jam dari sekarang. Waktu dihitung oleh server/DB; tanggal bebas dari client tidak diterima. Tagihan hanya dapat dibuka kembali setelah kedaluwarsa.
                                                     </p>
-                                                    <label className="block text-[10px] font-semibold text-slate-600">
-                                                        Deadline baru (Asia/Jakarta / WIB)
-                                                        <input
-                                                            type="datetime-local"
-                                                            value={paymentReopenDeadline}
-                                                            onChange={(event) => setPaymentReopenDeadline(event.target.value)}
-                                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs"
-                                                        />
-                                                    </label>
                                                     <label className="block text-[10px] font-semibold text-slate-600">
                                                         Alasan pembukaan (wajib)
                                                         <textarea
@@ -1324,7 +1356,7 @@ useEffect(() => {
                                                     </label>
                                                     <button
                                                         type="button"
-                                                        disabled={paymentReviewLoading || !paymentReopenDeadline || paymentReviewReason.trim().length < 3}
+                                                        disabled={paymentReviewLoading || paymentReviewReason.trim().length < 3}
                                                         onClick={handleReopenRegistrationPayment}
                                                         className="w-full rounded-lg bg-amber-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
                                                     >
@@ -1368,11 +1400,6 @@ useEffect(() => {
                                                     <option value="Ditolak">Ditolak</option>
                                                 </select>
                                             )}
-                                            {adminUser?.role === 'Admin Keuangan' && (
-                                                <p className="text-[10px] text-slate-500">
-                                                    Perubahan status pembayaran generik tetap khusus Super Admin. Untuk verifikasi, gunakan persetujuan atau penolakan bukti transfer di atas.
-                                                </p>
-                                            )}
                                         </>
                                     )}
                                 </div>
@@ -1382,10 +1409,11 @@ useEffect(() => {
                                 key={selectedUser.id}
                                 pendaftarId={selectedUser.id}
                                 role={adminUser?.role}
+                                adminPermissions={adminUser?.permissions || []}
                             />
 
                             {/* PROGRES MAHASISWA DAN DOKUMEN PERJALANAN */}
-                            {adminUser?.role === 'Super Admin' && String(selectedUser.status_pendaftaran || '').toLowerCase() === 'approved' && (
+                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && String(selectedUser.status_pendaftaran || '').toLowerCase() === 'approved' && (
                                 <section className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-4">
                                     <div>
                                         <h4 className="text-xs font-extrabold uppercase text-[#06315b]">Progres Mahasiswa & Dokumen Perjalanan</h4>
@@ -1415,60 +1443,16 @@ useEffect(() => {
                                                 </p>
                                             </div>
 
-                                            <div className="space-y-3">
-                                                {[
-                                                    { type: 'SUKETMAH', label: 'Suketmah' },
-                                                    { type: 'LOA', label: 'LOA' },
-                                                    { type: 'VISA', label: 'Visa' },
-                                                    { type: 'TICKET', label: 'Tiket' }
-                                                ].map((document) => {
-                                                    const currentDocument = (studentProgressInfo.documents || []).find((item) => item.document_type === document.type);
-                                                    return (
-                                                        <div key={document.type} className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <div className="min-w-0">
-                                                                    <p className="text-xs font-bold text-slate-800">{document.label}</p>
-                                                                    <p className="text-[10px] text-slate-500">
-                                                                        {currentDocument
-                                                                            ? `Tersedia · versi ${currentDocument.version_no} · ${currentDocument.original_filename}`
-                                                                            : 'Belum tersedia'}
-                                                                    </p>
-                                                                </div>
-                                                                {currentDocument?.download_url && (
-                                                                    <Link
-                                                                        href={currentDocument.download_url}
-                                                                        target="_blank"
-                                                                        rel="noreferrer"
-                                                                        className="shrink-0 text-[11px] font-bold text-amber-700 underline"
-                                                                    >
-                                                                        Lihat
-                                                                    </Link>
-                                                                )}
-                                                            </div>
-                                                            <label className="block">
-                                                                <span className="mb-1 block text-[10px] font-semibold text-slate-500">
-                                                                    {currentDocument ? 'Ganti / unggah versi terbaru (PDF maks. 5 MB)' : 'Unggah PDF (maks. 5 MB)'}
-                                                                </span>
-                                                                <input
-                                                                    type="file"
-                                                                    accept="application/pdf,.pdf"
-                                                                    disabled={studentProgressLoading || uploadingProgressDocument === document.type}
-                                                                    onChange={(event) => {
-                                                                        const selectedFile = event.target.files?.[0];
-                                                                        if (selectedFile) void handleUploadStudentProgressDocument(document.type, selectedFile);
-                                                                        event.target.value = '';
-                                                                    }}
-                                                                    className="w-full text-[11px] file:mr-2 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-[11px] file:font-bold"
-                                                                />
-                                                            </label>
-                                                            {uploadingProgressDocument === document.type && (
-                                                                <p className="text-[10px] text-amber-700">Mengunggah {document.label}...</p>
-                                                            )}
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
+                                            <AdminStudentProgressDocumentsPanel
+                                                pendaftarId={selectedUser.id}
+                                                adminRole={adminUser?.role}
+                                                documents={studentProgressInfo.documents || []}
+                                                departurePayment={studentProgressInfo.departure_payment}
+                                                loading={studentProgressLoading}
+                                                onRefresh={() => reloadStudentProgress(selectedUser.id)}
+                                            />
 
+                                            {adminUser?.role === 'Super Admin' && (
                                             <div className="border-t border-emerald-200 pt-3 space-y-2">
                                                 <label className="block text-[10px] font-bold text-slate-600">
                                                     Alasan / catatan perubahan tahap (wajib)
@@ -1514,29 +1498,64 @@ useEffect(() => {
                                                     Perubahan tahap memerlukan alasan Admin dan tercatat di riwayat. Persyaratan dokumen untuk tahap keberangkatan masih menunggu keputusan kebijakan Owner.
                                                 </p>
                                             </div>
+                                            )}
                                         </>
                                     )}
                                 </section>
                             )}
 
-                            {/* VERIFIKASI CICILAN PAKET KEBERANGKATAN */}
-                            <AdminDepartureReviewPanel
+                            {/* VERIFIKASI CICILAN PAKET KEBERANGKATAN & REFUND — hanya role keuangan */}
+                            {adminHasPermission('departure.payment.read') && (
+                                <AdminDepartureReviewPanel
+                                key={selectedUser.id}
                                 statusPendaftaran={selectedUser.status_pendaftaran}
-                                adminUser={adminUser}
+                                adminRole={adminUser?.role}
+                                adminPermissions={adminUser?.permissions || []}
+                                pendaftarId={selectedUser.id}
                                 info={departureReviewInfo}
                                 loading={departureReviewLoading}
                                 reviewingInstallmentId={reviewingInstallmentId}
                                 onReview={handleReviewDepartureInstallment}
-                            />
+                                onPackageChanged={async () => {
+                                  if (!selectedUser?.id) return;
+                                  const depRes = await fetch(
+                                    `/api/departure-payments?pendaftar_id=${encodeURIComponent(selectedUser.id)}`,
+                                    { cache: 'no-store' }
+                                  );
+                                  const depData = await depRes.json().catch(() => null);
+                                  if (!depRes.ok || !depData?.success) {
+                                    throw new Error(depData?.message || 'Perubahan berhasil, tetapi data paket gagal dimuat ulang.');
+                                  }
+                                  setDepartureReviewInfo(depData);
 
-                            {adminUser?.role === 'Super Admin' && (
-                                <AdminFinancialDocumentsPanel key={selectedUser.id} pendaftarId={selectedUser.id} documents={financialDocumentInfo} loading={financialDocumentLoading} />
+                                  const documentsResponse = await fetch(
+                                    '/api/financial-documents?pendaftar_id=' + encodeURIComponent(selectedUser.id),
+                                    { cache: 'no-store' }
+                                  );
+                                  const documentsResult = await documentsResponse.json().catch(() => null);
+                                  if (!documentsResponse.ok || documentsResult?.success !== true) {
+                                    throw new Error(documentsResult?.message || 'Perubahan berhasil, tetapi daftar invoice gagal dimuat ulang.');
+                                  }
+                                  setFinancialDocumentInfo(Array.isArray(documentsResult.documents) ? documentsResult.documents : []);
+                                }}
+                            />
+                            )}
+
+                            {adminHasPermission('dokumen.financial.read') && (
+                                <AdminFinancialDocumentsPanel
+                                    key={selectedUser.id}
+                                    pendaftarId={selectedUser.id}
+                                    adminRole={adminUser?.role}
+                                    adminPermissions={adminUser?.permissions || []}
+                                    documents={financialDocumentInfo}
+                                    loading={financialDocumentLoading}
+                                />
                             )}
 
                             {/* PEMERIKSAAN DOKUMEN PERSYARATAN */}
-                            {adminHasPermission(adminUser, 'dokumen.academic.review') && (
+                            {['Super Admin', 'Admin Verifikator', 'Admin Viewer'].includes(adminUser?.role) && (
                             <div className="space-y-2.5">
-                                <label className="block text-xs font-extrabold text-[#06315b] uppercase">Pemeriksaan Dokumen Persyaratan</label>
+                                <label className="block text-xs font-extrabold text-[#06315b] uppercase">Dokumen Akademik</label>
                                 {docUpdates.length === 0 ? (
                                 <p className="text-xs text-slate-400 italic">Belum ada dokumen yang diunggah.</p>
                                 ) : (
@@ -1544,10 +1563,21 @@ useEffect(() => {
                                     <div key={doc.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
                                     <div>
                                         <div className="text-xs font-bold uppercase text-[#06315b]">{doc.jenis_dokumen === 'akta_kelahiran' ? 'Akta Kelahiran' : doc.jenis_dokumen}</div>
+                                        {adminUser?.role === 'Admin Viewer' ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => setAcademicPreviewDocument(doc)}
+                                            className="text-xs text-amber-600 font-semibold underline"
+                                        >
+                                            Preview Dokumen
+                                        </button>
+                                        ) : (
                                         <Link href={doc.file_path} target="_blank" rel="noreferrer" className="text-xs text-amber-600 font-semibold underline">
-                                        Buka Berkas
+                                            Buka Berkas
                                         </Link>
+                                        )}
                                     </div>
+                                    {adminUser?.role !== 'Admin Viewer' && (
                                     <select
                                         value={doc.status_dokumen || 'pending'}
                                         onChange={(e) => handleDocStatusChange(doc.id, e.target.value)}
@@ -1557,14 +1587,20 @@ useEffect(() => {
                                         <option value="approved">Approved ✅</option>
                                         <option value="rejected">Rejected ❌</option>
                                     </select>
+                                    )}
                                     </div>
                                 ))
                                 )}
                             </div>
                             )}
+                            <AdminAcademicDocumentPreview
+                                key={academicPreviewDocument?.id || 'closed'}
+                                document={academicPreviewDocument}
+                                onClose={() => setAcademicPreviewDocument(null)}
+                            />
 
                             {/* UBAH STATUS PENDAFTARAN */}
-                            {adminHasPermission(adminUser, 'pendaftar.verification.write') && (
+                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
                             <div>
                                 <label className="block text-xs font-extrabold text-[#06315b] uppercase mb-1.5">Ubah Status Pendaftaran</label>
                                 <select
@@ -1594,7 +1630,7 @@ useEffect(() => {
                             )}
 
                             {/* CATATAN BERKAS (VERIFIKATOR & SUPER ADMIN) */}
-                            {adminHasPermission(adminUser, 'pendaftar.catatan_admin.write') && (
+                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
                                 <div>
                                 <label className="block text-xs font-extrabold text-[#06315b] uppercase mb-1.5">
                                     Catatan Berkas ke WA Pendaftar (Alasan Revisi / Catatan Khusus)
@@ -1609,12 +1645,12 @@ useEffect(() => {
                                 </div>
                             )}
 
-                            {(adminHasPermission(adminUser, 'pendaftar.verification.write') || adminHasPermission(adminUser, 'pendaftar.catatan_admin.write')) && (
+                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
                                 <button type="submit" disabled={loading} className="w-full py-3 bg-[#06315b] hover:bg-[#042444] text-amber-400 font-extrabold text-sm rounded-xl transition shadow">
                                 {loading ? 'Memproses...' : 'Simpan Perubahan'}
                                 </button>
                             )}
-                            {!adminHasPermission(adminUser, 'pendaftar.verification.write') && !adminHasPermission(adminUser, 'pendaftar.catatan_admin.write') && (
+                            {adminUser?.role === 'Admin Viewer' && (
                                 <div className="p-3 bg-slate-100 rounded-xl text-center text-xs font-semibold text-slate-500">
                                     Mode Read-Only: Akun Admin Viewer tidak memiliki izin mengubah data atau status.
                                 </div>
@@ -1639,7 +1675,7 @@ useEffect(() => {
                                 <p className="text-xs text-slate-500">Kelola reservasi dan penjadwalan konsultasi calon mahasiswa.</p>
                             </div>
                             <div className="flex flex-wrap items-center gap-3">
-                                {adminHasPermission(adminUser, 'booking.create') && (
+                                {['Super Admin', 'Admin Konsultan'].includes(adminUser?.role) && (
                                     <button
                                         onClick={() => setShowAddJadwalModal(true)}
                                         className="px-4 py-2 bg-[#06315b] hover:bg-[#042444] text-amber-400 font-bold text-xs rounded-lg shadow transition"
@@ -1779,7 +1815,7 @@ useEffect(() => {
                                                                                     </p>
                                                                                 )}
 
-                                                                                {alertEvent.is_latest && adminHasPermission(adminUser, alertEvent.status === 'UNKNOWN' ? 'booking.outbox.resolve_unknown' : 'booking.outbox.retry_failed') ? (
+                                                                                {alertEvent.is_latest ? (
                                                                                     <button
                                                                                         type="button"
                                                                                         disabled={isSaving}
@@ -1805,7 +1841,7 @@ useEffect(() => {
                                                 </div>
                                             </div>
 
-                                            {adminHasPermission(adminUser, 'booking.manage') && (
+                                            {adminUser?.role !== 'Admin Viewer' && (
                                                 <div className="space-y-3">
                                                     <div>
                                                         <label className="block text-[10px] font-bold text-slate-500 mb-1">
@@ -2014,16 +2050,17 @@ useEffect(() => {
 
             {activeTab === 'system' && adminUser.role === 'Super Admin' && <AdminSystemPanel />}
             {activeTab === 'monthly-knowledge' && adminUser.role === 'Super Admin' && <AdminMonthlyKnowledgePanel />}
+            {activeTab === 'referral-codes' && adminUser.role === 'Super Admin' && <AdminReferralCodesPanel />}
             {activeTab === 'followups' && adminUser.role === 'Super Admin' && <AdminFollowupsPanel />}
             {activeTab === 'lead-qualification' && canAccessLeadQualificationTab(adminUser) && <AdminLeadQualificationPanel isReadOnly={!adminHasPermission(adminUser, 'lead.qualification.manage')} />}
             {activeTab === 'lead-retention' && adminUser.role === 'Super Admin' && <AdminLeadRetentionPanel />}
             {activeTab === 'daily-report' && (adminUser.role === 'Super Admin' || adminUser.permissions?.includes('reports.daily.read')) && <AdminDailyReportPanel isSuperAdmin={adminUser.role === 'Super Admin'} />}
             {activeTab === 'departure-followups' && canViewDeparturePayments(adminUser) && <AdminDepartureFollowupPanel adminUser={adminUser} />}
             {activeTab === 'departure-batches' && adminUser.role === 'Super Admin' && <AdminDepartureBatchPanel />}
+            {activeTab === 'departure-packages' && adminUser.role === 'Super Admin' && <AdminDeparturePackageMasterPanel />}
 
-            {/* TAB MANAJEMEN ADMIN */}
-            {activeTab === 'admins' && canAccessAdminsTab(adminUser) && (
-              <AdminAccountsPanel currentAdmin={adminUser} />
+            {activeTab === 'admins' && canAccessAdminsTab(adminUser.role) && (
+                <AdminAccountsPanel currentAdmin={adminUser} />
             )}
             </main>
         </div>

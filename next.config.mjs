@@ -26,6 +26,14 @@ const nextConfig = {
           { key: 'X-XSS-Protection', value: '1; mode=block' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' }
         ]
+      },
+      {
+        // Narrow exception: the authenticated same-origin academic preview is embedded by /admin.
+        source: '/api/admin/pendaftar/:pendaftarId/dokumen/:documentId/preview',
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" }
+        ]
       }
     ];
   }

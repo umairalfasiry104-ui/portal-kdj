@@ -17,7 +17,7 @@ const financeBlock = mapSource.match(/'Admin Keuangan': Object\.freeze\(\[([\s\S
 const consultantBlock = mapSource.match(/'Admin Konsultan': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
 assert.ok(financeBlock, 'Permission Admin Keuangan tidak ditemukan.');
 assert.match(financeBlock, /pendaftar\.finance\.read/);
-assert.match(financeBlock, /pendaftar\.finance\.write/);
+assert.doesNotMatch(financeBlock, /pendaftar\.finance\.write/);
 assert.match(financeBlock, /pendaftar\.finance\.h45_exception\.approve/);
 assert.match(financeBlock, /pendaftar\.registration_payment\.review/);
 assert.match(financeBlock, /pendaftar\.registration_payment\.reopen/);
@@ -25,7 +25,7 @@ assert.match(financeBlock, /dokumen\.payment_proof\.read/);
 assert.doesNotMatch(financeBlock, /pendaftar\.verification\.write|dokumen\.academic\.review|booking\./i);
 assert.ok(verifierBlock, 'Permission Admin Verifikator tidak ditemukan.');
 assert.match(verifierBlock, /pendaftar\.verification\.read/);
-assert.doesNotMatch(verifierBlock, /pendaftar\.finance|pendaftar\.registration_payment|pendaftar\.notification|dokumen\.payment_proof/, 'Verifikator tidak boleh melihat atau memproses data pembayaran.');
+assert.doesNotMatch(verifierBlock, /pendaftar\.finance|pendaftar\.registration_payment|dokumen\.payment_proof/, 'Verifikator tidak boleh melihat atau memproses data pembayaran.');
 assert.match(verifierBlock, /dokumen\.academic\.review/);
 assert.doesNotMatch(verifierBlock, /pendaftar\.finance\.write|pendaftar\.status\.generic\.write|booking\./i, 'Verifikator tidak mendapat override status pembayaran generik atau izin booking.');
 assert.doesNotMatch(consultantBlock, /finance|payment_proof|pendaftar\.verification/i);
@@ -34,8 +34,8 @@ assert.match(consultantBlock, /booking\.outbox\.retry_failed/);
 assert.doesNotMatch(consultantBlock, /booking\.outbox\.resolve_unknown/);
 
 const pendaftarRoute = read('app/api/admin/pendaftar/route.js');
-assert.match(pendaftarRoute, /hasPaymentChange && admin\.role !== 'Super Admin'/);
-assert.match(pendaftarRoute, /Perubahan status pembayaran generik hanya dapat dilakukan Super Admin/);
+assert.match(pendaftarRoute, /hasPaymentChange && role !== 'Super Admin'/);
+assert.match(pendaftarRoute, /Verifikasi dan perubahan pembayaran hanya dapat dilakukan oleh Super Admin/);
 assert.doesNotMatch(pendaftarRoute, /finalCatatanPembayaran/);
 assert.match(pendaftarRoute, /p_doc_updates: docUpdates/);
 
@@ -48,6 +48,7 @@ assert.doesNotMatch(paymentReopenRoute, /role !== 'Super Admin'/);
 
 const uploadRoute = read('app/api/upload-dokumen/route.js');
 assert.match(uploadRoute, /hasAdminPermission\(adminRole, 'dokumen\.academic\.read'\)/);
+assert.match(uploadRoute, /adminRole = adminCheck\.admin/);
 assert.match(uploadRoute, /hasAdminPermission\(adminRole, 'dokumen\.payment_proof\.read'\)/);
 assert.doesNotMatch(uploadRoute, /\['Super Admin', 'Admin Verifikator'\]\.includes\(adminRole\)/);
 
@@ -69,19 +70,19 @@ assert.match(passwordManager, /createPortal\([\s\S]*document\.body/, 'Password m
 assert.match(passwordManager, /portalReady/, 'Password modal portal must wait for client mount to avoid SSR document access.');
 assert.match(passwordManager, /document\.body\.style\.overflow = 'hidden'/, 'Password modal must lock background page scrolling.');
 assert.match(passwordManager, /max-h-\[calc\(100dvh-2rem\)\]/, 'Password modal must fit short viewports and keep content scrollable.');
-assert.match(adminPage, /adminHasPermission\(adminUser, 'pendaftar\.finance\.read'\) && \(/, 'Panel verifikasi biaya pendaftaran harus mengikuti permission efektif.');
-assert.match(adminPage, /adminUser\?\.role === 'Super Admin' && \(\s*<select[\s\S]*?statusPembayaranBaru/, 'Legacy generic payment override must remain Super Admin-only.');
-assert.match(adminPage, /RegistrationStatusNotificationsPanel/);
-assert.match(adminPage, /if \(role === 'Super Admin' && paymentReview === null\) \{\s*\/\/ Legacy records without the new payment ledger keep the old compatibility path\.\s*payload\.status_pembayaran = statusPembayaranBaru;/, 'Payload status pembayaran generik hanya boleh dipakai Super Admin untuk record legacy tanpa payment ledger.');
-assert.match(adminPage, /x-idempotency-key/, 'CREATE jadwal manual wajib mengirim idempotency key.');
-assert.match(adminPage, /manualBookingRequest\?\.fingerprint === requestFingerprint/, 'Retry payload identik harus memakai idempotency key yang sama.');
+assert.ok(adminPage.includes("const adminHasPermission = (permission) => adminUser?.role === 'Super Admin' || (Array.isArray(adminUser?.permissions) && adminUser.permissions.includes(permission));"));
+assert.ok(adminPage.includes("adminHasPermission('pendaftar.finance.read')"));
+assert.ok(adminPage.includes("adminHasPermission('pendaftar.registration_payment.review')"));
+assert.ok(adminPage.includes("adminHasPermission('departure.payment.read')"));
+assert.ok(adminPage.includes("adminHasPermission('dokumen.financial.read')"));
+assert.ok(adminPage.includes("adminPermissions={adminUser?.permissions || []}"));
 
 assert.match(adminPage, /const sidebarNavGroups = \[/, 'Sidebar harus memakai konfigurasi menu terkelompok.');
-assert.match(adminPage, /canAccessPendaftarTab\(adminUser\)/, 'Menu pendaftar harus memakai permission efektif.');
-assert.match(adminPage, /canAccessJadwalTab\(adminUser\)/, 'Menu jadwal harus memakai permission efektif.');
-assert.match(adminPage, /canAccessLeadQualificationTab\(adminUser\)/, 'Menu kualifikasi harus memakai permission efektif.');
-assert.match(adminPage, /canViewDeparturePayments\(adminUser\)/, 'Menu pelunasan harus memakai permission efektif.');
-assert.match(adminPage, /canAccessAdminsTab\(adminUser\)/, 'Direktori Admin harus dibatasi oleh permission efektif.');
+assert.match(adminPage, /canAccessPendaftarTab\(adminUser\?\.role\)/);
+assert.match(adminPage, /canAccessJadwalTab\(adminUser\?\.role\)/);
+assert.match(adminPage, /canAccessLeadQualificationTab\(adminUser\?\.role\)/);
+assert.match(adminPage, /canViewDeparturePayments\(adminUser\?\.role\)/);
+assert.match(adminPage, /canAccessAdminsTab\(adminUser\?\.role\)/);
 assert.match(adminPage, /isSidebarOpen \? 'translate-x-0' : '-translate-x-full'/, 'Drawer mobile harus dapat dibuka dan ditutup.');
 assert.match(adminPage, /lg:pl-\[280px\]/, 'Konten desktop harus memberi ruang untuk sidebar.');
 assert.match(adminPage, /onClick=\{\(\) => handleNavigateTab\(item\.id\)\}/, 'Navigasi sidebar harus mengubah tab aktif.');

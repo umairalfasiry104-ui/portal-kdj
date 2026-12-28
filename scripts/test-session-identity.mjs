@@ -179,5 +179,8 @@ const mockUser = createSupabaseMock({
 const helpers = buildHelpers(mockUser);
 assert.ok(helpers.getUserSession);
 assert.ok(helpers.requireAdminSession);
+assert.match(adminSource, /sessionVersion !== currentSessionVersion/);
+assert.match(adminSource, /adminRecord\.session_version/);
+assert.match(adminSource, /allowedRoles\.includes\(adminRecord\.role\)/);
 
-console.log('[PASS] Script test session identity berhasil diperbarui dan berjalan normal.');
+console.log('[PASS] User/Admin session identity, database session-version revocation, and allowed-role enforcement.');

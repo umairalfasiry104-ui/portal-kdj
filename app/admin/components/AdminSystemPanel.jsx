@@ -29,6 +29,8 @@ export default function AdminSystemPanel() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyIncident, setBusyIncident] = useState('');
+  const [busyControls, setBusyControls] = useState(false);
+  const [controlsDraft, setControlsDraft] = useState({ global_safe_mode: false, safe_mode_outbound: false, paused_modules: '' });
 
   const refresh = useCallback(async () => {
     try {
@@ -37,6 +39,11 @@ export default function AdminSystemPanel() {
       if (!response.ok || !result?.success) throw new Error(result?.message || 'Monitoring gagal dimuat.');
       setError('');
       setData(result);
+      setControlsDraft({
+        global_safe_mode: result.controls?.global_safe_mode === true,
+        safe_mode_outbound: result.controls?.safe_mode_outbound === true,
+        paused_modules: Array.isArray(result.controls?.paused_modules) ? result.controls.paused_modules.join(', ') : ''
+      });
     } catch (err) {
       setError(err.message || 'Monitoring tidak tersedia.');
     } finally {
@@ -59,6 +66,11 @@ export default function AdminSystemPanel() {
         if (active) {
           setError('');
           setData(result);
+          setControlsDraft({
+            global_safe_mode: result.controls?.global_safe_mode === true,
+            safe_mode_outbound: result.controls?.safe_mode_outbound === true,
+            paused_modules: Array.isArray(result.controls?.paused_modules) ? result.controls.paused_modules.join(', ') : ''
+          });
         }
       })
       .catch((err) => {
@@ -72,6 +84,31 @@ export default function AdminSystemPanel() {
       active = false;
     };
   }, []);
+
+  const saveControls = async () => {
+    setBusyControls(true);
+    setError('');
+    try {
+      const pausedModules = [...new Set(controlsDraft.paused_modules.split(',').map((value) => value.trim().toLowerCase()).filter(Boolean))];
+      const response = await fetch('/api/admin/system', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPDATE_CONTROLS',
+          global_safe_mode: controlsDraft.global_safe_mode,
+          safe_mode_outbound: controlsDraft.safe_mode_outbound,
+          paused_modules: pausedModules
+        })
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.success !== true) throw new Error(result?.message || 'Safety controls gagal diperbarui.');
+      await refresh();
+    } catch (err) {
+      setError(err.message || 'Safety controls gagal diperbarui.');
+    } finally {
+      setBusyControls(false);
+    }
+  };
 
   const updateIncident = async (incident, action) => {
     let notes = '';
@@ -133,6 +170,36 @@ export default function AdminSystemPanel() {
           </>
         )}
       </section>
+
+      {data && (
+        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div>
+            <h2 className="font-extrabold text-[#06315b]">Safety Controls WhatsApp</h2>
+            <p className="text-xs text-slate-500 mt-1">Kontrol inbound AI dan outbound terjadwal. Perubahan tercatat pada audit event sistem.</p>
+          </div>
+          <label className="flex items-start gap-3 text-sm text-slate-800">
+            <input type="checkbox" checked={controlsDraft.global_safe_mode} onChange={(event) => setControlsDraft((current) => ({ ...current, global_safe_mode: event.target.checked }))} />
+            <span><strong>Global safe mode</strong><span className="block text-xs text-slate-500">Menahan pemrosesan inbound AI dan evaluator yang menghormati kontrol global.</span></span>
+          </label>
+          <label className="flex items-start gap-3 text-sm text-slate-800">
+            <input type="checkbox" checked={controlsDraft.safe_mode_outbound} onChange={(event) => setControlsDraft((current) => ({ ...current, safe_mode_outbound: event.target.checked }))} />
+            <span><strong>Safe mode outbound</strong><span className="block text-xs text-slate-500">Menahan worker booking, status pendaftar, dan consent prompt WWeb.</span></span>
+          </label>
+          <label className="block text-sm text-slate-800">
+            <strong>Paused modules</strong>
+            <span className="block text-xs text-slate-500 mb-2">Pisahkan dengan koma. Nilai legacy seperti bot, whatsapp, fu tetap dipertahankan.</span>
+            <input value={controlsDraft.paused_modules} onChange={(event) => setControlsDraft((current) => ({ ...current, paused_modules: event.target.value }))}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="whatsapp_inbound, ai_reply, whatsapp_outbound" />
+          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => void saveControls()} disabled={busyControls}
+              className="rounded-lg bg-[#06315b] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+              {busyControls ? 'Menyimpan...' : 'Simpan Safety Controls'}
+            </button>
+            <span className="text-[11px] text-slate-500">Perubahan diterapkan runtime setelah cache safety (maks. 10 detik) diperbarui.</span>
+          </div>
+        </section>
+      )}
 
       {data && (
         <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">

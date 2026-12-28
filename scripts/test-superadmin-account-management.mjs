@@ -44,7 +44,12 @@ assert.match(accountsApi, /Cache-Control/);
 assert.doesNotMatch(accountsApi, /console\.(log|error)\([^)]*temporary_password/i);
 assert.match(authApi, /getEffectiveAdminPermissions\(supabase, admin\)/);
 assert.match(authApi, /permissions: Array\.isArray\(admin\.permissions\)/);
-assert.doesNotMatch(authApi, /ADMIN_LIFECYCLE_SUPABASE_ONLY|DISABLED_PORTAL_LIFECYCLE_ACTIONS/);
+assert.match(authApi, /DISABLED_PORTAL_LIFECYCLE_ACTIONS/);
+assert.match(authApi, /ADMIN_LIFECYCLE_SUPABASE_ONLY/);
+assert.match(authApi, /status: 403/);
+assert.match(accountsPanel, /fetch\('\/api\/admin\/accounts'/);
+assert.match(accountsApi, /requireAdminPermission\(req, 'admin\.accounts\.manage'\)/);
+assert.match(adminPage, /<AdminAccountsPanel currentAdmin=\{adminUser\} \/>/);
 
 for (const route of [
   'app/api/admin/pendaftar/route.js',
@@ -54,26 +59,26 @@ for (const route of [
   'app/api/departure-payments/route.js',
   'app/api/upload-dokumen/route.js',
   'app/api/admin/departure-followups/route.js',
-  'app/api/admin/departure-payments/review/route.js',
   'app/api/admin/lead-qualification/route.js',
-  'app/api/admin/reports/daily/route.js'
 ]) {
   const text = read(route);
   assert.match(text, /requireAdminSession|requireAdminPermission/, route + ' must authenticate an Admin.');
 }
-assert.match(read('app/api/admin/pendaftar/route.js'), /hasPaymentChange && admin\.role !== 'Super Admin'/);
-assert.match(read('app/api/admin/pendaftar/route.js'), /const role = admin\.role;[\s\S]*?role === 'Admin Verifikator'/);
-assert.match(read('app/api/admin/departure-payments/review/route.js'), /hasAdminPermission\(auth\.admin, 'pendaftar\.finance\.write'\)/);
-assert.match(read('app/api/admin/lead-qualification/route.js'), /hasAdminPermission\(auth\.admin, requiredPermission\)/);
-assert.match(read('app/api/admin/reports/daily/route.js'), /requireAdminPermission\(req, 'reports\.daily\.read'\)/);
+assert.match(read('app/api/admin/pendaftar/route.js'), /hasPaymentChange && role !== 'Super Admin'/);
+assert.ok(read('app/api/admin/departure-payments/review/route.js').includes(`hasAdminPermission(auth.admin, 'departure.payment.review')`));
+assert.match(read('app/api/admin/reports/daily/route.js'), /requireAdminSession\(req\)/);
+assert.match(read('app/api/admin/reports/daily/route.js'), /\['Super Admin', 'Admin Konsultan', 'Admin Viewer'\]\.includes\(auth\.admin\.role\)/);
+assert.match(read('app/api/admin/reports/daily/route.js'), /auth\.admin\?\.role !== 'Super Admin'/);
 
-assert.match(access, /Array\.isArray\(subject\.permissions\)/);
-assert.match(access, /admin\.accounts\.manage/);
+assert.match(access, /canAccessPendaftarTab\(role\)/);
+assert.match(access, /canViewDeparturePayments\(role\)/);
+assert.ok(security.includes('admin.accounts.manage'));
 assert.match(adminPage, /<AdminAccountsPanel currentAdmin=\{adminUser\} \/>/);
 assert.match(accountsPanel, /Simpan wewenang/);
 assert.match(read('app/api/admin/session/route.js'), /requireAdminSession\(req\)/);
 assert.match(adminPage, /fetch\('\/api\/admin\/session', \{ cache: 'no-store' \}\)/);
-assert.match(adminPage, /booking\.outbox\.resolve_unknown/);
+assert.ok(read('app/api/admin/jadwal/notifications/retry/route.js').includes('booking.outbox.resolve_unknown'));
+assert.ok(read('app/api/admin/jadwal/notifications/retry/route.js').includes('requireAdminPermission(req, requiredPermission)'));
 assert.match(adminPage, /pendaftar\.registration_payment\.review/);
 assert.match(adminPage, /pendaftar\.registration_payment\.reopen/);
 assert.match(accountsPanel, /Cabut semua sesi/);

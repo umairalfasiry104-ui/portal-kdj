@@ -11,7 +11,7 @@ const STATUS_LABELS = {
   SUPERSEDED: 'Digantikan status terbaru'
 };
 
-export default function RegistrationStatusNotificationsPanel({ pendaftarId, role }) {
+export default function RegistrationStatusNotificationsPanel({ pendaftarId, role, adminPermissions = [] }) {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -21,7 +21,9 @@ export default function RegistrationStatusNotificationsPanel({ pendaftarId, role
   const [retrying, setRetrying] = useState(false);
   const [notice, setNotice] = useState('');
 
-  const canView = role === 'Super Admin';
+  const effectivePermissions = Array.isArray(adminPermissions) ? adminPermissions : [];
+  const canView = role === 'Super Admin' || effectivePermissions.includes('pendaftar.notification.read');
+  const canRetry = role === 'Super Admin' || effectivePermissions.includes('pendaftar.notification.retry');
 
   const loadNotifications = useCallback(async () => {
     if (!pendaftarId || !canView) return;
@@ -157,7 +159,7 @@ export default function RegistrationStatusNotificationsPanel({ pendaftarId, role
                 <p className="break-words text-[10px] text-red-700">{notification.last_error}</p>
               )}
 
-              {retryable && (
+              {retryable && canRetry && (
                 <div className="space-y-2">
                   {!retryOpen ? (
                     <button

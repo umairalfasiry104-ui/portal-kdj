@@ -4,73 +4,29 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
+const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 
-const security = read('lib/security.js');
-const registrationPage = read('app/page.js');
-const registrationRoute = read('app/api/pendaftar/route.js');
-const foundationMigration = read('supabase/migrations/20261028000000_kdj_foundation_tables.sql');
+const security = read('lib', 'security.js');
+const page = read('app', 'page.js');
+const route = read('app', 'api', 'pendaftar', 'route.js');
+const packageRoute = read('app', 'api', 'departure-payments', 'route.js');
 
-const allowlistMatch = security.match(/export const ALLOWED_JURUSAN = \[([\s\S]*?)\];/);
-assert.ok(allowlistMatch, 'ALLOWED_JURUSAN allowlist must exist.');
+assert.match(security, /'University of Jordan'[\s\S]*?'Yarmouk University'[\s\S]*?'WISE University'[\s\S]*?'WISE Online'[\s\S]*?'Markaz Lughah \(WISE University\)'/);
+assert.match(security, /STANDARD_CAMPUS_MAJORS[\s\S]*?'Fiqh wa Ushul'[\s\S]*?'Ushuluddin'[\s\S]*?'Ekonomi Syariah'[\s\S]*?'Dirosat Islamiyah'[\s\S]*?'Sastra Arab'[\s\S]*?'Umum'/);
+assert.match(security, /WISE_ONLINE_MAJORS[\s\S]*?"Fiqh Syafi'i"[\s\S]*?'Fiqh Hanafi'[\s\S]*?'Fiqh Maliki'/);
+assert.match(security, /'Mutah University'/, 'Mutah remains represented only for legacy compatibility.');
+assert.match(security, /isUnchangedLegacyPair/, 'Legacy campus/major values must only be preserved unchanged.');
+assert.match(security, /cleanMajor === ''/, 'Markaz Lughah must accept a blank major.');
+assert.match(security, /return STANDARD_CAMPUS_MAJORS\.includes\(cleanMajor\)/);
+assert.match(page, /WISE Online/);
+assert.match(page, /Markaz Lughah \(WISE University\)/);
+assert.match(page, /Pilihan Umum otomatis menahan pemilihan paket keberangkatan/);
+assert.doesNotMatch(page, /<option value="Mutah University">/, 'Mutah must not be a new active campus option.');
+assert.match(route, /isRegistrationChoiceAllowed/);
+assert.match(route, /pilihan_jurusan: cleanKampus === 'Markaz Lughah \(WISE University\)'[\s\S]*?\? null/);
+assert.match(packageRoute, /kdj_select_departure_package/);
 
-const allowedMajors = Array.from(allowlistMatch[1].matchAll(/'([^']+)'/g), (match) => match[1]);
-assert.ok(allowedMajors.includes('Umum'), 'General track must be accepted by server validation.');
-for (const legacyMajor of [
-    'Ekonomi Syariah',
-    'Bahasa & Sastra Arab',
-    'Fiqh wa Ushuluhu',
-    'Syariah',
-    'Aqidah'
-]) {
-    assert.ok(allowedMajors.includes(legacyMajor), `Existing major option must remain allowed: ${legacyMajor}`);
-}
-
-assert.match(
-    security,
-    /if \(trimmed === 'Syariah \/ Ushuluddin'\) \{\s*return 'Syariah';\s*\}/,
-    'Legacy Syariah / Ushuluddin input must keep its existing normalization.'
-);
-assert.match(
-    security,
-    /return ALLOWED_JURUSAN\.includes\(trimmed\) \? trimmed : null;/,
-    'The server must keep rejecting values outside the allowlist.'
-);
-
-assert.match(
-    registrationPage,
-    /<option value="Umum">Rumpun Umum \(dikonfirmasi Admin Konsultan\)<\/option>/,
-    'Registration dropdown must show the General track and its Admin-confirmation boundary.'
-);
-assert.match(
-    registrationPage,
-    /Jika memilih rumpun Umum, Admin Konsultan akan menghubungi Anda untuk mengonfirmasi pilihan jurusan dan kampus yang sesuai\./,
-    'The customer-facing helper text must explain the follow-up process.'
-);
-assert.match(
-    registrationPage,
-    /value=\{formData\.pilihan_jurusan\}[\s\S]*?onChange=\{\(e\) => setFormData\(\{ \.\.\.formData, pilihan_jurusan: e\.target\.value \}\)\}/,
-    'The selected major must continue using the existing registration form state.'
-);
-
-assert.match(registrationRoute, /const cleanJurusan = normalizeJurusan\(pilihan_jurusan \|\| 'Syariah'\);/);
-assert.match(registrationRoute, /if \(!cleanJurusan\)[\s\S]*?Pilihan jurusan tidak valid/);
-assert.match(registrationRoute, /pilihan_jurusan: cleanJurusan/);
-
-assert.match(
-    foundationMigration,
-    /pilihan_jurusan text,/,
-    'The current schema stores pilihan_jurusan as text.'
-);
-assert.doesNotMatch(
-    foundationMigration,
-    /pilihan_jurusan text[^\n]*CHECK/i,
-    'The current foundation schema does not impose a conflicting major CHECK constraint.'
-);
-
-console.log('[PASS] Registration dropdown offers Rumpun Umum and explains Admin confirmation.');
-console.log('[PASS] Server allowlist accepts Umum and preserves all existing major values.');
-console.log('[PASS] Legacy Syariah / Ushuluddin normalization and rejection of unsupported values remain intact.');
-console.log('[PASS] Registration API persists the selected major using the existing field contract.');
-console.log('[PASS] No database migration is required for the current text column.');
-console.log('=== MAJOR CHOICE CONTRACT TESTS PASSED ===');
+console.log('[PASS] Active campus/major matrix matches PRD v2.0.');
+console.log('[PASS] WISE Online offers the three mazhab choices; Markaz Lughah is major-less.');
+console.log('[PASS] Mutah and legacy major values are preserved only for unchanged historical records.');
+console.log('[PASS] Umum is blocked at the package RPC and flagged for Admin consultation.');

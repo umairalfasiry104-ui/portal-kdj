@@ -31,11 +31,15 @@ const DELIVERY_LABEL = {
 
 export default function AdminFinancialDocumentsPanel({
     pendaftarId,
+    adminRole,
+    adminPermissions = [],
     documents = [],
     loading = false
 }) {
     const [refreshedItems, setRefreshedItems] = useState(null);
     const items = refreshedItems ?? documents;
+    const effectivePermissions = Array.isArray(adminPermissions) ? adminPermissions : [];
+    const canResend = adminRole === 'Super Admin' || effectivePermissions.includes('dokumen.financial.resend');
     const [busyOutboxId, setBusyOutboxId] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
@@ -155,6 +159,33 @@ export default function AdminFinancialDocumentsPanel({
                                         <span className="font-mono text-[10px] text-slate-500">{document.document_number}</span>
                                     </div>
                                     <p className="mt-1 text-base font-black text-slate-900">{formatRupiah(document.amount_idr)}</p>
+                                    {document.discount_summary?.discount_amount_idr > 0 && (
+                                        <div className="mt-1 text-[10px] leading-relaxed">
+                                            <p className="font-semibold text-slate-500 line-through">
+                                                Harga dasar: {formatRupiah(document.discount_summary.base_amount_idr)}
+                                            </p>
+                                            <p className="font-semibold text-emerald-700">
+                                                {document.discount_summary.kind === 'PLATINUM' ? 'Diskon Platinum' : 'Potongan pendaftaran'}
+                                                {document.discount_summary.code ? ' (' + document.discount_summary.code + ')' : ''}: −{formatRupiah(document.discount_summary.discount_amount_idr)}
+                                            </p>
+                                            {document.discount_summary.net_amount_idr > 0 && (
+                                                <p className="font-bold text-slate-700">Harga net: {formatRupiah(document.discount_summary.net_amount_idr)}</p>
+                                            )}
+                                        </div>
+                                    )}
+                                    {document.refund_archive && (
+                                        <div className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 text-[10px] text-red-800">
+                                            <p className="font-extrabold">Arsip — VOID / Tidak Berlaku</p>
+                                            {document.refund_archive.refund_request_id && (
+                                                <p className="mt-0.5">Referensi refund: <span className="font-mono">{document.refund_archive.refund_request_id}</span></p>
+                                            )}
+                                            {document.refund_archive.refund_type && <p>Jenis: {document.refund_archive.refund_type}</p>}
+                                            {document.refund_archive.net_refund_amount_idr > 0 && (
+                                                <p>Refund bersih: {formatRupiah(document.refund_archive.net_refund_amount_idr)}</p>
+                                            )}
+                                            {document.refund_archive.reason && <p>Alasan arsip: {document.refund_archive.reason}</p>}
+                                        </div>
+                                    )}
                                     <p className="mt-1 text-[10px] text-slate-500">
                                         Terbit {formatDate(document.issued_at)}
                                         {document.due_at ? ' • Jatuh tempo ' + formatDate(document.due_at) : ''}
@@ -173,8 +204,9 @@ export default function AdminFinancialDocumentsPanel({
                                 }>
                                     {document.status === 'ISSUED' ? 'DITERBITKAN'
                                         : document.status === 'PAID' ? 'LUNAS'
-                                            : document.status === 'SUPERSEDED' ? 'DIGANTIKAN'
-                                                : 'DIBATALKAN'}
+                                            : document.status === 'VOID' ? 'ARSIP — VOID / TIDAK BERLAKU'
+                                                : document.status === 'SUPERSEDED' ? 'ARSIP — SUPERSEDED / TIDAK BERLAKU'
+                                                    : 'DIBATALKAN'}
                                 </span>
                             </div>
 
@@ -220,7 +252,7 @@ export default function AdminFinancialDocumentsPanel({
                                                 )}
                                             </div>
                                             <div className="flex flex-wrap gap-1.5">
-                                                {['FAILED', 'SENT'].includes(delivery.status) && (
+                                                {canResend && ['FAILED', 'SENT'].includes(delivery.status) && (
                                                     <button
                                                         type="button"
                                                         disabled={busyOutboxId === delivery.id}
@@ -230,7 +262,7 @@ export default function AdminFinancialDocumentsPanel({
                                                         {busyOutboxId === delivery.id ? 'Memproses...' : 'Kirim ulang'}
                                                     </button>
                                                 )}
-                                                {delivery.status === 'UNKNOWN' && (
+                                                {adminRole === 'Super Admin' && delivery.status === 'UNKNOWN' && (
                                                     <>
                                                         <button
                                                             type="button"

@@ -5,7 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const migration = fs.readFileSync(path.join(root, 'supabase', 'migrations', '20261212220000_kdj_followup_consent_prompt_idle_v3.sql'), 'utf8').split(String.fromCharCode(13) + String.fromCharCode(10)).join(String.fromCharCode(10));
+const migration = fs.readFileSync(
+    path.join(root, 'supabase', 'migrations', '20261212220000_kdj_followup_consent_prompt_idle_v3.sql'),
+    'utf8'
+).replace(/\r\n/g, '\n');
 const db = new PGlite();
 
 async function query(sql, params = []) {

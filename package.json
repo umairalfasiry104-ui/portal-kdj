@@ -34,17 +34,18 @@
     "@supabase/supabase-js": "^2.119.0",
     "dotenv": "^18.0.10",
     "next": "16.4.6",
+    "nodemailer": "^11.4.1",
+    "pdfkit": "0.20.2",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "pdfkit": "0.20.2"
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.16",
     "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/turbopack": "^4",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "tailwindcss": "^4",
-    "@electric-sql/pglite": "0.5.16"
+    "tailwindcss": "^4"
   },
   "engines": {
     "node": "24.x"

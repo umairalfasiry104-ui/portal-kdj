@@ -55,8 +55,13 @@ assert.match(
 
 assert.match(
   route,
-  /no_wa_orang_tua_wali,\s*nominal_tagihan/,
-  'Customer GET selection must include nominal_tagihan used by the legacy payment fallback.'
+  /no_wa_orang_tua_wali,[\s\S]*?nominal_tagihan/,
+  'Customer GET selection must include the new applicant fields and nominal_tagihan used by the legacy payment fallback.'
 );
+assert.match(route, /validateApplicantDocumentMetadata/);
+assert.match(route, /hasApplicantDocumentMagicBytes/);
+assert.match(route, /'paspor'/, 'Applicant upload must support Passport documents.');
+assert.match(route, /passport_status !== 'SUDAH_ADA'/, 'Passport upload must follow the applicant passport status.');
+assert.doesNotMatch(route, /paymentIsPaid[\s\S]*?PAYMENT_NOT_PAID/, 'Academic uploads must be allowed before registration payment is PAID.');
 
 console.log('PASS: document upload payload matches the database schema, preserves versioned uploads, and returns latest document last.');
