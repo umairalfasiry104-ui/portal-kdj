@@ -8,6 +8,7 @@ import AdminReferralCodesPanel from './components/AdminReferralCodesPanel';
 import AdminDeparturePackageMasterPanel from './components/AdminDeparturePackageMasterPanel';
 import AdminFollowupsPanel from './components/AdminFollowupsPanel';
 import AdminLeadQualificationPanel from './components/AdminLeadQualificationPanel';
+import AdminLeadRetentionPanel from './components/AdminLeadRetentionPanel';
 import AdminDailyReportPanel from './components/AdminDailyReportPanel';
 import AdminDepartureReviewPanel from './components/AdminDepartureReviewPanel';
 import AdminStudentProgressDocumentsPanel from './components/AdminStudentProgressDocumentsPanel';
@@ -826,6 +827,7 @@ useEffect(() => {
     'monthly-knowledge': { title: 'Promo Bulanan Minje', section: 'Knowledge', description: 'Kelola materi promo berdasarkan masa berlaku tanpa mengubah knowledge permanen.' },
     'referral-codes': { title: 'Kode Promo / Referral', section: 'Knowledge', description: 'Kelola kode GENERAL_PROMO bulanan dan nominal diskon transaksi.' },
     'lead-qualification': { title: 'Kualifikasi Lead', section: 'Operasional', description: 'Tinjau rekomendasi Bot dan keputusan klasifikasi Admin.' },
+    'lead-retention': { title: 'Retensi Data Lead', section: 'Administrasi', description: 'Tinjau data kedaluwarsa, legal hold, approval, dan penghapusan sesuai masa retensi.' },
     followups: { title: 'Follow Up', section: 'Monitoring', description: 'Pantau antrean dan status proses follow up.' },
     'daily-report': { title: 'Laporan Harian Bot', section: 'Laporan', description: 'Tinjau ringkasan aktivitas Bot dan laporan harian.' },
     handover: { title: 'Handover & Percakapan', section: 'Operasional', description: 'Kelola pengambilalihan percakapan, status Bot, pengingat, dan histori pesan.' }
@@ -862,6 +864,7 @@ useEffect(() => {
     {
       title: 'Monitoring & Tim',
       items: [
+        ...(adminUser?.role === 'Super Admin' ? [{ id: 'lead-retention', label: 'Retensi Data Lead', icon: '⌫' }] : []),
         ...(adminUser?.role === 'Super Admin' ? [{ id: 'followups', label: 'Follow Up', icon: '↗' }, { id: 'system', label: 'Monitoring Sistem', icon: '⌘' }] : []),
         ...(canAccessAdminsTab(adminUser?.role) ? [{ id: 'admins', label: 'Tim Admin', icon: '♙', count: adminList.length }] : []),
         ...(canAccessHandoverTab(adminUser?.role) ? [{ id: 'handover', label: 'Handover & Percakapan', icon: '⇄' }] : []),
@@ -2049,9 +2052,9 @@ useEffect(() => {
             {activeTab === 'monthly-knowledge' && adminUser.role === 'Super Admin' && <AdminMonthlyKnowledgePanel />}
             {activeTab === 'referral-codes' && adminUser.role === 'Super Admin' && <AdminReferralCodesPanel />}
             {activeTab === 'followups' && adminUser.role === 'Super Admin' && <AdminFollowupsPanel />}
-            {activeTab === 'handover' && canAccessHandoverTab(adminUser.role) && <AdminHandoverPanel adminUser={adminUser} />}
-            {activeTab === 'lead-qualification' && canAccessLeadQualificationTab(adminUser.role) && <AdminLeadQualificationPanel isReadOnly={adminUser.role === 'Admin Viewer'} />}
-            {activeTab === 'daily-report' && ['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(adminUser.role) && <AdminDailyReportPanel isSuperAdmin={adminUser.role === 'Super Admin'} />}
+            {activeTab === 'lead-qualification' && canAccessLeadQualificationTab(adminUser) && <AdminLeadQualificationPanel isReadOnly={!adminHasPermission(adminUser, 'lead.qualification.manage')} />}
+            {activeTab === 'lead-retention' && adminUser.role === 'Super Admin' && <AdminLeadRetentionPanel />}
+            {activeTab === 'daily-report' && (adminUser.role === 'Super Admin' || adminUser.permissions?.includes('reports.daily.read')) && <AdminDailyReportPanel isSuperAdmin={adminUser.role === 'Super Admin'} />}
             {activeTab === 'departure-followups' && canViewDeparturePayments(adminUser.role) && <AdminDepartureFollowupPanel />}
             {activeTab === 'departure-batches' && adminUser.role === 'Super Admin' && <AdminDepartureBatchPanel />}
             {activeTab === 'departure-packages' && adminUser.role === 'Super Admin' && <AdminDeparturePackageMasterPanel />}
