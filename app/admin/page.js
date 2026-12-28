@@ -20,6 +20,7 @@ import AdminAccountsPanel from './components/AdminAccountsPanel';
 import AdminHandoverPanel from './components/AdminHandoverPanel';
 import AdminAcademicDocumentPreview from './components/AdminAcademicDocumentPreview';
 import { KDJLogoSquare } from './components/AdminBranding';
+
 import {
     canAccessPendaftarTab,
     canAccessJadwalTab,
@@ -35,6 +36,29 @@ import {
     getJakartaDateTimeParts,
     normalizeScheduleMethodForForm
 } from './lib/admin-datetime';
+
+const ADMIN_ICON_PATHS = {
+ users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
+ calendar: <><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>,
+ target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
+ plane: <><path d="m22 2-7 20-4-9-9-4 20-7Z" /><path d="M22 2 11 13" /></>,
+ wallet: <><rect x="2" y="5" width="20" height="15" rx="2" /><path d="M2 9h20M16 15h2M5 5V3h14v2" /></>,
+ sparkles: <><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-2-5.8L4 11l6-2.2L12 3Z" /><path d="m19 14 1 2.5 2.5 1-2.5 1L19 21l-1-2.5-2.5-1 2.5-1L19 14Z" /></>,
+ tag: <><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1" /></>,
+ send: <><path d="m22 2-7 20-4-9-9-4 20-7Z" /><path d="M22 2 11 13" /></>,
+ activity: <path d="M3 12h4l3-8 4 16 3-8h4" />,
+ clipboard: <><rect x="5" y="4" width="14" height="18" rx="2" /><path d="M9 4.5h6a1.5 1.5 0 0 0-3-1.5 1.5 1.5 0 0 0-3 1.5ZM9 11h6M9 15h6M9 19h3" /></>,
+ archive: <><rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v12h14V8M10 12h4" /></>,
+ home: <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z" />,
+ menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+ close: <path d="m18 6-12 12M6 6l12 12" />,
+ logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
+ refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3" /></>,
+ external: <><path d="M14 3h7v7M10 14 21 3" /><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6" /></>
+};
+function AdminIcon({name,className='h-4 w-4'}) {
+ return <svg aria-hidden="true" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ADMIN_ICON_PATHS[name] || <circle cx="12" cy="12" r="8" />}</svg>;
+}
 
 export default function AdminDashboard() {
     const [adminUser, setAdminUser] = useState(null);
@@ -422,10 +446,10 @@ useEffect(() => {
         setActiveTab(getDefaultTabForRole(data.admin?.role));
         loadRoleScopedData(data.admin?.role);
       } else {
-        setAuthMsg('âŒ ' + (data.message || 'Gagal login Admin.'));
+        setAuthMsg('✕ ' + (data.message || 'Gagal login Admin.'));
       }
     } catch {
-      setAuthMsg('âŒ Terjadi kesalahan jaringan.');
+      setAuthMsg('✕ Terjadi kesalahan jaringan.');
     } finally {
       setLoading(false);
     }
@@ -686,7 +710,7 @@ useEffect(() => {
         throw new Error(result?.message || 'Gagal memverifikasi cicilan.');
       }
 
-      alert(action === 'APPROVE' ? 'âœ… Cicilan berhasil diverifikasi! Notifikasi WhatsApp telah dikirim.' : 'Bukti cicilan ditolak.');
+      alert(action === 'APPROVE' ? '✓ Cicilan berhasil diverifikasi! Notifikasi WhatsApp telah dikirim.' : 'Bukti cicilan ditolak.');
       setDepartureReviewReason('');
 
       // Reload data
@@ -794,11 +818,11 @@ useEffect(() => {
         await fetchPendaftar();
         setSelectedUser(null);
       } else {
-        alert('âŒ Gagal update: ' + (data?.message || 'Terjadi kesalahan pada server.'));
+        alert('✕ Gagal update: ' + (data?.message || 'Terjadi kesalahan pada server.'));
       }
     } catch (err) {
       console.error('Error saat update data pendaftar:', err);
-      alert('âŒ Terjadi kesalahan jaringan atau server tidak merespons.');
+      alert('✕ Terjadi kesalahan jaringan atau server tidak merespons.');
     } finally {
       setLoading(false);
     }
@@ -852,36 +876,36 @@ useEffect(() => {
     {
       title: 'Operasional',
       items: [
-        ...(canAccessPendaftarTab(adminUser?.role) ? [{ id: 'pendaftar', label: 'Data Pendaftar', icon: 'â–¤', count: pendaftarList.length }] : []),
-        ...(canAccessJadwalTab(adminUser?.role) ? [{ id: 'jadwal', label: 'Jadwal Konsultasi', icon: 'â—·', count: jadwalList.length }] : []),
-        ...(canAccessLeadQualificationTab(adminUser?.role) ? [{ id: 'lead-qualification', label: 'Kualifikasi Lead', icon: 'â—Ž' }] : [])
+        ...(canAccessPendaftarTab(adminUser?.role) ? [{ id: 'pendaftar', label: 'Data Pendaftar', icon: 'users', count: pendaftarList.length }] : []),
+        ...(canAccessJadwalTab(adminUser?.role) ? [{ id: 'jadwal', label: 'Jadwal Konsultasi', icon: 'calendar', count: jadwalList.length }] : []),
+        ...(canAccessLeadQualificationTab(adminUser?.role) ? [{ id: 'lead-qualification', label: 'Kualifikasi Lead', icon: 'target' }] : [])
       ]
     },
     {
       title: 'Keberangkatan',
       items: [
-        ...(adminUser?.role === 'Super Admin' ? [{ id: 'departure-batches', label: 'Gelombang Keberangkatan', icon: 'â‡¢' }] : []),
-        ...(canViewDeparturePayments(adminUser?.role) ? [{ id: 'departure-followups', label: 'Monitoring Pelunasan', icon: 'â—«' }] : [])
+        ...(adminUser?.role === 'Super Admin' ? [{ id: 'departure-batches', label: 'Gelombang Keberangkatan', icon: 'plane' }] : []),
+        ...(canViewDeparturePayments(adminUser?.role) ? [{ id: 'departure-followups', label: 'Monitoring Pelunasan', icon: 'wallet' }] : [])
       ]
     },
     {
       title: 'Knowledge',
       items: [
-        ...(adminUser?.role === 'Super Admin' ? [{ id: 'monthly-knowledge', label: 'Promo Bulanan', icon: '✦' }] : [])
+        ...(adminUser?.role === 'Super Admin' ? [{ id: 'monthly-knowledge', label: 'Promo Bulanan', icon: 'sparkles' }] : [])
       ]
     },
     {
       title: 'Kode Promo',
       items: [
-        ...(adminUser?.role === 'Super Admin' ? [{ id: 'referral-codes', label: 'Kode Promo Referral', icon: '🏷' }] : [])
+        ...(adminUser?.role === 'Super Admin' ? [{ id: 'referral-codes', label: 'Kode Promo Referral', icon: 'tag' }] : [])
       ]
     },
     {
       title: 'Monitoring & Tim',
       items: [
-        ...(adminUser?.role === 'Super Admin' ? [{ id: 'followups', label: 'Follow Up', icon: 'â†—' }, { id: 'system', label: 'Monitoring Sistem', icon: 'âŒ˜' }] : []),
-        ...(canAccessAdminsTab(adminUser?.role) ? [{ id: 'admins', label: 'Tim Admin', icon: 'â™™', count: adminList.length }] : []),
-        ...(['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(adminUser?.role) ? [{ id: 'daily-report', label: 'Laporan Harian Bot', icon: 'â–¥' }] : [])
+        ...(adminUser?.role === 'Super Admin' ? [{ id: 'followups', label: 'Follow Up', icon: 'send' }, { id: 'system', label: 'Monitoring Sistem', icon: 'activity' }] : []),
+        ...(canAccessAdminsTab(adminUser?.role) ? [{ id: 'admins', label: 'Tim Admin', icon: 'users', count: adminList.length }] : []),
+        ...(['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(adminUser?.role) ? [{ id: 'daily-report', label: 'Laporan Harian Bot', icon: 'clipboard' }] : [])
       ]
     }
   ].filter((group) => group.items.length > 0);
@@ -906,7 +930,7 @@ useEffect(() => {
       <div className="min-h-screen flex flex-col bg-[#06315b]">
         <div className="bg-[#042444] text-slate-200 text-xs py-2 px-4 sm:px-6 border-b border-[#0a3f73]">
           <div className="max-w-6xl mx-auto flex flex-wrap justify-between items-center gap-2">
-            <span>ðŸ“ž 0813-6624-5544 | âœ‰ï¸ admin@kuliahdijordan.com</span>
+            <span>Telepon: 0813-6624-5544 | Email: admin@kuliahdijordan.com</span>
             <Link href="/" className="text-amber-400 hover:underline font-semibold">&larr; Ke Portal Mahasiswa</Link>
           </div>
         </div>
@@ -986,7 +1010,7 @@ useEffect(() => {
                 />
             )}
 
-            <aside className={`fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-[#123d65] bg-[#062b50] text-white shadow-2xl transition-transform duration-300 ease-out lg:translate-x-0 lg:shadow-none ${
+            <aside className={`fixed inset-y-0 left-0 z-50 flex h-dvh max-h-dvh w-[280px] flex-col overflow-hidden border-r border-[#123d65] bg-[#062b50] text-white shadow-2xl transition-transform duration-300 ease-out lg:translate-x-0 lg:shadow-none ${
                 isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
             }`}>
                 <div className="flex items-center justify-between border-b border-white/10 px-5 py-5">
@@ -1003,7 +1027,7 @@ useEffect(() => {
                         aria-label="Tutup menu"
                         className="ml-2 rounded-lg p-2 text-slate-300 transition hover:bg-white/10 hover:text-white lg:hidden"
                     >
-                        <span aria-hidden="true" className="text-xl leading-none">Ã—</span>
+                        <AdminIcon name="close" className="h-5 w-5" />
                     </button>
                 </div>
 
@@ -1014,7 +1038,7 @@ useEffect(() => {
                     </div>
                 </div>
 
-                <nav aria-label="Navigasi dashboard Admin" className="min-h-0 flex-1 space-y-6 overflow-y-auto px-3 py-6">
+                <nav aria-label="Navigasi dashboard Admin" className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4 [scrollbar-gutter:stable]">
                     {sidebarNavGroups.map((group) => (
                         <div key={group.title}>
                             <p className="mb-2 px-3 text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
@@ -1038,7 +1062,7 @@ useEffect(() => {
                                             <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-base transition ${
                                                 isActive ? 'bg-white/45 text-[#062b50]' : 'bg-white/[0.08] text-slate-300 group-hover:bg-white/15 group-hover:text-white'
                                             }`} aria-hidden="true">
-                                                {item.icon}
+                                                <AdminIcon name={item.icon} className="h-4 w-4" />
                                             </span>
                                             <span className="min-w-0 flex-1 leading-snug">{item.label}</span>
                                             {item.count !== undefined && (
@@ -1060,14 +1084,14 @@ useEffect(() => {
                             href="/admin/arsip"
                             className="mt-2 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-slate-300 transition hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                         >
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.08] text-base text-slate-300" aria-hidden="true">▱</span>
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.08] text-slate-300"><AdminIcon name="archive" /></span>
                             <span>Arsip</span>
                         </Link>
                     )}
                 </nav>
 
-                <div className="border-t border-white/10 p-4">
-                    <div className="flex items-center gap-3 rounded-xl bg-white/[0.06] p-3">
+                <div className="shrink-0 border-t border-white/10 p-3">
+                    <div className="flex min-w-0 items-center gap-3 rounded-xl bg-white/[0.06] p-2.5">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400 text-sm font-extrabold text-[#062b50]">
                             {(adminUser.nama_admin || 'A').trim().charAt(0).toUpperCase()}
                         </div>
@@ -1078,7 +1102,7 @@ useEffect(() => {
                         <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 ring-4 ring-emerald-400/10" title="Sesi Admin aktif" />
                     </div>
                     <Link href="/" className="mt-3 flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-slate-400 transition hover:bg-white/[0.06] hover:text-white">
-                        <span aria-hidden="true">â†—</span>
+                        <AdminIcon name="home" />
                         Kembali ke Portal Mahasiswa
                     </Link>
                 </div>
@@ -1094,7 +1118,7 @@ useEffect(() => {
                             aria-expanded={isSidebarOpen}
                             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#06315b] shadow-sm transition hover:bg-slate-50 lg:hidden"
                         >
-                            <span aria-hidden="true" className="text-lg">â˜°</span>
+                            <AdminIcon name="menu" className="h-5 w-5" />
                         </button>
 
                         <div className="min-w-0 flex-1">
@@ -1120,7 +1144,7 @@ useEffect(() => {
                                 onClick={handleLogoutAdmin}
                                 className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-300 hover:bg-rose-100"
                             >
-                                <span aria-hidden="true">â†ª</span>
+                                <AdminIcon name="logout" />
                                 <span className="hidden sm:inline">Keluar</span>
                             </button>
                         </div>
@@ -1129,37 +1153,37 @@ useEffect(() => {
 
             {/* TAB PENDAFTAR */}
             {activeTab === 'pendaftar' && (
-                <div className="max-w-7xl mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-                    <div className="lg:col-span-1 min-w-0 bg-white rounded-2xl shadow-sm border-t-4 border-[#06315b] overflow-hidden">
+                <div className="mx-auto grid max-w-[1600px] grid-cols-1 items-start gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(280px,0.92fr)_minmax(0,1.65fr)] xl:gap-6">
+                    <div className="min-w-0 overflow-hidden rounded-2xl border-t-4 border-[#06315b] bg-white shadow-sm lg:sticky lg:top-[98px] lg:flex lg:max-h-[calc(100dvh-114px)] lg:flex-col">
                         <div className="p-5 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3">
                             <h2 className="font-extrabold text-[#06315b]">Daftar Calon Mahasiswa</h2>
                             <button onClick={fetchPendaftar} className="text-xs font-bold text-[#06315b] hover:underline">
-                                ðŸ”„ Refresh Data
+                                <AdminIcon name="refresh" className="mr-1 inline h-3.5 w-3.5" />Refresh Data
                             </button>
                         </div>
-                        <div className="divide-y divide-slate-100">
+                        <div className="max-h-[60vh] divide-y divide-slate-100 overflow-y-auto overscroll-contain lg:max-h-none lg:min-h-0 lg:flex-1">
                             {pendaftarList.map((item) => {
                                 const st = (item.status_pendaftaran || '').toLowerCase();
                                 return (
                                     <div
                                         key={item.id}
                                         onClick={() => handleSelectUser(item)}
-                                        className={`p-4 cursor-pointer hover:bg-slate-50 transition flex items-start sm:items-center justify-between gap-3 ${
+                                        className={`flex cursor-pointer flex-col gap-2 p-4 text-left transition hover:bg-slate-50 sm:flex-row sm:items-start sm:justify-between ${
                                             selectedUser?.id === item.id ? 'bg-amber-50/70 border-l-4 border-[#06315b]' : ''
                                         }`}
                                     >
-                                        <div className="min-w-0">
-                                            <div className="font-extrabold text-sm text-[#06315b] truncate">
+                                        <div className="min-w-0 flex-1">
+                                            <div className="truncate text-sm font-extrabold text-[#06315b]">
                                                 {item.nama_leads || item.nama_lengkap || 'Nama belum diberikan'}
                                             </div>
                                             <div className="text-xs text-slate-600 mt-0.5">
-                                                WA: <span className="font-mono">{item.no_wa}</span> â€¢ Kampus: <span className="font-bold text-[#06315b]">{item.pilihan_kampus || '-'}</span>
+                                                WA: <span className="break-all font-mono">{item.no_wa}</span> {'\u2022'} Kampus: <span className="break-words font-bold text-[#06315b]">{item.pilihan_kampus || '-'}</span>
                                             </div>
-                                            <div className="text-[11px] text-slate-400 mt-1">
-                                                Berkas Portal: {(item.dokumen_pendaftar || []).filter((doc) => ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'].includes(doc.jenis_dokumen)).length} / 4 â€¢ Bayar: <strong className="text-slate-600">{item.status_pembayaran || 'Belum Bayar'}</strong>
+                                            <div className="mt-1 flex flex-wrap gap-x-1 text-[11px] text-slate-400">
+                                                Berkas Portal: {(item.dokumen_pendaftar || []).filter((doc) => ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'].includes(doc.jenis_dokumen)).length} / 4 {'\u2022'} Bayar: <strong className="text-slate-600">{item.status_pembayaran || 'Belum Bayar'}</strong>
                                             </div>
                                         </div>
-                                        <span className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase ${
+                                        <span className={`max-w-full self-start whitespace-normal break-words rounded-full px-3 py-1 text-[11px] font-extrabold uppercase sm:shrink-0 ${
                                             st === 'approved' ? 'bg-emerald-100 text-emerald-800' :
                                             st === 'rejected' ? 'bg-red-100 text-red-800' :
                                             st === 'revisi diajukan' ? 'bg-purple-100 text-purple-800 animate-pulse' :
@@ -1184,7 +1208,7 @@ useEffect(() => {
                                 Nama lengkap: {selectedUser.nama_lengkap || 'Belum diisi'}
                             </p>
                             <p className="text-xs text-slate-500">
-                                WA: {selectedUser.no_wa} â€¢ Paspor: {selectedUser.no_paspor || '-'}
+                                WA: {selectedUser.no_wa} {'\u2022'} Paspor: {selectedUser.no_paspor || '-'}
                             </p>
                             </div>
 
@@ -1391,7 +1415,7 @@ useEffect(() => {
                                                 <span className="text-slate-600">Tagihan: Rp {Number(selectedUser.nominal_tagihan || 1500000).toLocaleString('id-ID')}</span>
                                                 {selectedUser.bukti_bayar_url ? (
                                                     <Link href={selectedUser.bukti_bayar_url} target="_blank" rel="noreferrer" className="text-amber-600 font-bold underline">
-                                                        ðŸ” Lihat Bukti Transfer
+                                                        <AdminIcon name="external" className="mr-1 inline h-3.5 w-3.5" />Lihat Bukti Transfer
                                                     </Link>
                                                 ) : (
                                                     <span className="text-red-500 font-semibold">Belum ada bukti bayar</span>
@@ -1647,8 +1671,8 @@ useEffect(() => {
                                         className="text-xs border border-slate-300 rounded-lg px-2 py-1 bg-white font-semibold"
                                     >
                                         <option value="pending">Pending</option>
-                                        <option value="approved">Approved âœ…</option>
-                                        <option value="rejected">Rejected âŒ</option>
+                                        <option value="approved">Approved ✓</option>
+                                        <option value="rejected">Rejected ✕</option>
                                     </select>
                                     )}
                                     </div>
@@ -1675,8 +1699,8 @@ useEffect(() => {
                                     <>
                                       <option value="Submitted">Submitted (Menunggu Verifikasi)</option>
                                       <option value="Revisi Diajukan">Revisi Diajukan</option>
-                                      <option value="Approved">Approved (Lolos Berkas) âœ…</option>
-                                      <option value="Rejected">Rejected / Perlu Revisi âš ï¸</option>
+                                      <option value="Approved">Approved (Lolos Berkas) ✓</option>
+                                      <option value="Rejected">Rejected / Perlu Revisi</option>
                                     </>
                                   ) : (
                                     <>
@@ -1684,8 +1708,8 @@ useEffect(() => {
                                       <option value="draft_berkas">Draft Berkas</option>
                                       <option value="Submitted">Submitted (Menunggu Verifikasi)</option>
                                       <option value="Revisi Diajukan">Revisi Diajukan</option>
-                                      <option value="Approved">Approved (Lolos Berkas) âœ…</option>
-                                      <option value="Rejected">Rejected / Perlu Revisi âš ï¸</option>
+                                      <option value="Approved">Approved (Lolos Berkas) ✓</option>
+                                      <option value="Rejected">Rejected / Perlu Revisi</option>
                                     </>
                                   )}
                                 </select>
@@ -1747,7 +1771,7 @@ useEffect(() => {
                                     </button>
                                 )}
                                 <button onClick={fetchJadwal} className="text-xs font-bold text-blue-600 hover:underline">
-                                    ðŸ”„ Refresh Jadwal
+                                    <AdminIcon name="refresh" className="mr-1 inline h-3.5 w-3.5" />Refresh Jadwal
                                 </button>
                             </div>
                         </div>
@@ -1916,9 +1940,9 @@ useEffect(() => {
                                                             onChange={(event) => handleUpdateStatusJadwal(j.id, event.target.value)}
                                                             className="w-full text-xs font-semibold px-2 py-1.5 border border-slate-300 rounded-lg bg-white focus:outline-none disabled:opacity-60"
                                                         >
-                                                            <option value="Terjadwal">ðŸ“… Terjadwal</option>
-                                                            <option value="Selesai">âœ… Selesai</option>
-                                                            <option value="Batal">âŒ Batal</option>
+                                                            <option value="Terjadwal">Terjadwal</option>
+                                                            <option value="Selesai">✓ Selesai</option>
+                                                            <option value="Batal">✕ Batal</option>
                                                         </select>
                                                     </div>
 
@@ -1978,7 +2002,7 @@ useEffect(() => {
                                                                     className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs"
                                                                 />
                                                                 <p className="mt-1 text-[10px] text-slate-500">
-                                                                    Seninâ€“Jumat, 09.00â€“15.00 WIB. Sistem memeriksa ketersediaan kalender.
+                                                                    Senin–Jumat, 09.00–15.00 WIB. Sistem memeriksa ketersediaan kalender.
                                                                 </p>
                                                             </div>
 
@@ -2138,10 +2162,10 @@ useEffect(() => {
                 onClick={() => fetchAdmins(adminUser.role)}
                 className="text-xs font-bold text-[#06315b] hover:underline"
               >
-                ðŸ”„ Refresh Direktori
+                <AdminIcon name="refresh" className="mr-1 inline h-3.5 w-3.5" />Refresh Direktori
               </button>
             </div>
-            <div className="divide-y divide-slate-100">
+            <div className="max-h-[60vh] divide-y divide-slate-100 overflow-y-auto overscroll-contain lg:max-h-none lg:min-h-0 lg:flex-1">
               {adminList.length === 0 ? (
                 <p className="text-sm text-slate-500 py-4">
                   Belum ada data Admin.
@@ -2162,7 +2186,7 @@ useEffect(() => {
                         )}
                       </div>
                       <div className="text-xs text-slate-500 font-mono mt-0.5">
-                        Email: {adm.email || 'Belum diisi'} â€¢ WA: {adm.no_wa || 'Belum diisi'}
+                        Email: {adm.email || 'Belum diisi'} {'\u2022'} WA: {adm.no_wa || 'Belum diisi'}
                       </div>
                     </div>
 
