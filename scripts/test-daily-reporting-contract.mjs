@@ -29,11 +29,12 @@ assert.match(route, /data historis/);
 assert.doesNotMatch(route, /fetch\(['"]\/notify|sendMessage|callWaBotApi/);
 
 const panel = read('app/admin/components/AdminDailyReportPanel.jsx');
-assert.match(panel, /Generate \/ Refresh Report/);
+assert.match(panel, /Muat Ringkasan/);
+assert.match(panel, /Generate Snapshot V2/);
 assert.match(panel, /Salin untuk Human/);
 assert.match(panel, /navigator\.clipboard\.writeText/);
 assert.match(panel, /useRef\(null\)/, 'The report date input must use an uncontrolled ref.');
-assert.match(panel, /reportDateRef\.current\.value = todayInJakarta\(\)/, 'The WIB date must initialize after mount without render-time Date access.');
+assert.match(panel, /reportDateRef\.current\.value = previousDayInJakarta\(\)/, 'The date input must initialize to the previous completed WIB day after mount.');
 assert.match(panel, /encodeURIComponent\(selectedDate\)/, 'The API must use the date read from the input ref.');
 assert.match(panel, /Tidak ada auto-send/);
 assert.doesNotMatch(panel, /\/api\/.*notify|sendMessage|callWaBotApi/);

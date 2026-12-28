@@ -1,10 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import {
-    canViewDeparturePayments,
-    canReviewDeparturePayments
-} from '../lib/admin-access';
+import AdminRefundManagementPanel from './AdminRefundManagementPanel';
 
 function formatRupiah(value) {
     return new Intl.NumberFormat('id-ID', {
@@ -54,15 +51,35 @@ function getFileKind(filename) {
 export default function AdminDepartureReviewPanel({
     statusPendaftaran,
     adminRole,
+    adminPermissions = [],
+    pendaftarId,
     info,
     loading,
     reviewingInstallmentId,
-    onReview
+    onReview,
+    onPackageChanged
 }) {
     const [previewInstallment, setPreviewInstallment] = useState(null);
     const [rejectingInstallmentId, setRejectingInstallmentId] = useState(null);
     const [rejectionReason, setRejectionReason] = useState('');
     const [actionError, setActionError] = useState('');
+    const [h45ExceptionData, setH45ExceptionData] = useState(null);
+    const [h45ExceptionLoading, setH45ExceptionLoading] = useState(false);
+    const [h45ExceptionDueDate, setH45ExceptionDueDate] = useState('');
+    const [h45ExceptionReason, setH45ExceptionReason] = useState('');
+    const [h45ExceptionBusy, setH45ExceptionBusy] = useState(false);
+    const [h45ExceptionError, setH45ExceptionError] = useState('');
+    const [h45ExceptionMessage, setH45ExceptionMessage] = useState('');
+    const [manualPackageId, setManualPackageId] = useState('');
+    const [manualPackageReason, setManualPackageReason] = useState('');
+    const [manualPackageBusy, setManualPackageBusy] = useState(false);
+    const [manualPackageError, setManualPackageError] = useState('');
+    const [manualPackageMessage, setManualPackageMessage] = useState('');
+    const [activeRefundLock, setActiveRefundLock] = useState(true);
+    const effectivePermissions = Array.isArray(adminPermissions) ? adminPermissions : [];
+    const canRead = adminRole === 'Super Admin' || effectivePermissions.includes('departure.payment.read');
+    const canReview = adminRole === 'Super Admin' || effectivePermissions.includes('departure.payment.review');
+    const canApproveH45Exception = adminRole === 'Super Admin' || effectivePermissions.includes('pendaftar.finance.h45_exception.approve');
 
     useEffect(() => {
         if (!previewInstallment) return undefined;
@@ -73,7 +90,41 @@ export default function AdminDepartureReviewPanel({
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, [previewInstallment]);
 
-    if (statusPendaftaran !== 'Approved' || !canViewDeparturePayments(adminRole)) {
+    useEffect(() => {
+        let active = true;
+        const orderId = info?.order?.id;
+        if (!orderId || !canRead) {
+            return () => {
+                active = false;
+            };
+        }
+
+        fetch(`/api/admin/departure-payments/h45-exception?order_id=${encodeURIComponent(orderId)}`, { cache: 'no-store' })
+            .then(async (response) => {
+                const result = await response.json().catch(() => null);
+                if (!response.ok || !result?.success) {
+                    throw new Error(result?.message || 'Gagal memuat exception H-45.');
+                }
+                if (active) {
+                    setH45ExceptionData(result);
+                    if (result.exception?.exception_due_date) {
+                        setH45ExceptionDueDate(result.exception.exception_due_date);
+                    }
+                }
+            })
+            .catch((error) => {
+                if (active) setH45ExceptionError(error.message || 'Gagal memuat exception H-45.');
+            })
+            .finally(() => {
+                if (active) setH45ExceptionLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [info?.order?.id, canRead]);
+
+    if (statusPendaftaran !== 'Approved' || !canRead) {
         return null;
     }
 
@@ -81,7 +132,6 @@ export default function AdminDepartureReviewPanel({
     const installments = Array.isArray(info?.installments) ? info.installments : [];
     const pendingInstallments = installments.filter((item) => item.status === 'PENDING_VERIFICATION');
     const historyInstallments = installments.filter((item) => item.status !== 'PENDING_VERIFICATION');
-    const canReview = canReviewDeparturePayments(adminRole);
     const totalAmount = Number(order?.total_amount_idr) || 0;
     const paidAmount = Number(order?.paid_amount_idr) || 0;
     const remainingAmount = Number(order?.remaining_amount_idr) || 0;
@@ -89,6 +139,141 @@ export default function AdminDepartureReviewPanel({
         ? Math.min(100, Math.max(0, Math.round((paidAmount / totalAmount) * 100)))
         : 0;
     const isPaid = order?.payment_status === 'PAID';
+    const h45DataMatchesCurrentOrder = h45ExceptionData?.order?.id === order?.id;
+    const h45Exception = h45DataMatchesCurrentOrder ? h45ExceptionData?.exception || null : null;
+    const h45Batch = h45DataMatchesCurrentOrder ? h45ExceptionData?.order || null : null;
+    const activePackages = (Array.isArray(info?.packages) ? info.packages : []).filter((item) => {
+        const applicant = info?.applicant;
+        if (!applicant) return true;
+        const major = typeof applicant.pilihan_jurusan === 'string' && applicant.pilihan_jurusan.trim()
+            ? applicant.pilihan_jurusan.trim() : null;
+        if (!applicant.pilihan_kampus || (!major && applicant.pilihan_kampus !== 'Markaz Lughah (WISE University)') || major?.toLowerCase() === 'umum') return false;
+        return (item.eligibility || []).some((rule) => rule.campus === applicant.pilihan_kampus
+            && (rule.all_majors === true || (rule.all_majors !== true && (rule.major || null) === major)));
+    });
+    const manualTargetPackage = activePackages.find((item) => item.id === manualPackageId) || null;
+    const manualTargetTotal = Number(manualTargetPackage?.estimated_net_amount_idr ?? manualTargetPackage?.base_price_idr) || 0;
+    const manualTargetRemaining = manualTargetTotal - paidAmount;
+    const manualPackageBlocked = activeRefundLock
+        || pendingInstallments.length > 0
+        || !manualTargetPackage
+        || manualTargetPackage.id === order?.package_id
+        || manualTargetTotal <= paidAmount;
+
+    const refreshH45Exception = async () => {
+        if (!order?.id) return;
+        const response = await fetch(`/api/admin/departure-payments/h45-exception?order_id=${encodeURIComponent(order.id)}`, { cache: 'no-store' });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.success) {
+            throw new Error(result?.message || 'Gagal memuat exception H-45.');
+        }
+        setH45ExceptionData(result);
+        if (result.exception?.exception_due_date) {
+            setH45ExceptionDueDate(result.exception.exception_due_date);
+        }
+    };
+
+    const submitH45Exception = async (action) => {
+        const reason = h45ExceptionReason.trim();
+        if (reason.length < 3) {
+            setH45ExceptionError('Alasan exception/revoke wajib diisi minimal 3 karakter.');
+            return;
+        }
+        if (action === 'APPROVE' && !h45ExceptionDueDate) {
+            setH45ExceptionError('Tanggal akhir exception wajib dipilih.');
+            return;
+        }
+        if (action === 'REVOKE' && !window.confirm('Cabut exception H-45 aktif untuk order ini?')) return;
+
+        setH45ExceptionBusy(true);
+        setH45ExceptionError('');
+        setH45ExceptionMessage('');
+        try {
+            const response = await fetch('/api/admin/departure-payments/h45-exception', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action,
+                    order_id: order.id,
+                    exception_due_date: action === 'APPROVE' ? h45ExceptionDueDate : undefined,
+                    reason
+                })
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || !result?.success) {
+                throw new Error(result?.message || 'Perubahan exception H-45 gagal.');
+            }
+            await refreshH45Exception();
+            setH45ExceptionReason('');
+            setH45ExceptionMessage(action === 'APPROVE'
+                ? 'Exception H-45 berhasil disetujui/diperbarui.'
+                : 'Exception H-45 berhasil dicabut.');
+        } catch (error) {
+            setH45ExceptionError(error.message || 'Perubahan exception H-45 gagal.');
+        } finally {
+            setH45ExceptionBusy(false);
+        }
+    };
+
+    const submitManualPackageChange = async (event) => {
+        event.preventDefault();
+        const reason = manualPackageReason.trim();
+        if (!order?.id || !manualTargetPackage) return;
+        if (reason.length < 3) {
+            setManualPackageError('Alasan perubahan paket wajib diisi minimal 3 karakter.');
+            return;
+        }
+        if (pendingInstallments.length > 0) {
+            setManualPackageError('Review atau tolak seluruh bukti cicilan yang masih pending sebelum mengubah paket.');
+            return;
+        }
+        if (manualTargetTotal < paidAmount) {
+            setManualPackageError('Harga baru di bawah pembayaran terverifikasi. Selesaikan kelebihan bayar melalui Refund D-04.');
+            return;
+        }
+        if (manualTargetTotal === paidAmount) {
+            setManualPackageError('Harga baru tepat sama dengan pembayaran terverifikasi. Selesaikan secara manual tanpa invoice Rp0.');
+            return;
+        }
+        if (manualTargetPackage.id === order.package_id) {
+            setManualPackageError('Pilih paket yang berbeda dari paket saat ini.');
+            return;
+        }
+
+        setManualPackageBusy(true);
+        setManualPackageError('');
+        setManualPackageMessage('');
+        try {
+            const response = await fetch('/api/admin/departure-payments/change-package', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    order_id: order.id,
+                    package_id: manualTargetPackage.id,
+                    expected_package_id: order.package_id,
+                    expected_total_amount_idr: totalAmount,
+                    reason
+                })
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success !== true) {
+                throw new Error(result?.message || 'Perubahan paket manual gagal.');
+            }
+            setManualPackageReason('');
+            setManualPackageId('');
+            setManualPackageMessage(
+                'Paket berhasil diubah. Invoice ' + (result.result?.invoice_id || '') +
+                ' diterbitkan sebesar ' + formatRupiah(result.result?.remaining_amount_idr) + '.'
+            );
+            if (typeof onPackageChanged === 'function') {
+                await onPackageChanged();
+            }
+        } catch (error) {
+            setManualPackageError(error?.message || 'Perubahan paket manual gagal.');
+        } finally {
+            setManualPackageBusy(false);
+        }
+    };
 
     const handleApprove = (installment) => {
         const confirmed = window.confirm(
@@ -178,7 +363,7 @@ export default function AdminDepartureReviewPanel({
                     </div>
                 )}
 
-                {isPending && canReview && (
+                {isPending && canReview && !activeRefundLock && (
                     <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:justify-end">
                         <button
                             type="button"
@@ -250,6 +435,14 @@ export default function AdminDepartureReviewPanel({
 
     return (
         <>
+            <AdminRefundManagementPanel
+                adminRole={adminRole}
+                pendaftarId={pendaftarId}
+                order={order}
+                packages={activePackages}
+                onActiveRefundChange={setActiveRefundLock}
+                onPackageChanged={onPackageChanged}
+            />
             <section
                 aria-label="Status & Verifikasi Cicilan Paket Keberangkatan"
                 className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 space-y-4"
@@ -326,6 +519,174 @@ export default function AdminDepartureReviewPanel({
                             </div>
                         </div>
 
+                        {canReview && (
+                            <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 sm:p-4 space-y-3">
+                                <div>
+                                    <h4 className="text-xs font-extrabold text-[#06315b]">Ubah Paket Manual</h4>
+                                    <p className="mt-1 text-[10px] text-slate-600">
+                                        Hanya Super Admin dan Admin Keuangan. Perubahan ini mengganti invoice aktif dan menerbitkan satu invoice sebesar seluruh sisa tagihan.
+                                    </p>
+                                    <p className="mt-1 text-[10px] text-slate-600">Daftar tujuan dibatasi pada paket aktif yang eligible untuk kampus dan jurusan pendaftar.</p>
+                                </div>
+                                <form onSubmit={submitManualPackageChange} className="grid gap-3 sm:grid-cols-2">
+                                    <label className="block text-xs font-semibold text-slate-700">
+                                        Paket aktif tujuan
+                                        <select
+                                            value={manualPackageId}
+                                            onChange={(event) => {
+                                                setManualPackageId(event.target.value);
+                                                setManualPackageError('');
+                                            }}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm"
+                                            required
+                                        >
+                                            <option value="">Pilih paket tujuan</option>
+                                            {activePackages.map((item) => (
+                                                <option key={item.id} value={item.id}>{item.name} — {formatRupiah(item.estimated_net_amount_idr ?? item.base_price_idr)}</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs">
+                                        <p className="font-bold text-slate-600">Preview saldo setelah perubahan</p>
+                                        <p className="mt-1 text-slate-600">Sudah diverifikasi: <strong>{formatRupiah(paidAmount)}</strong></p>
+                                        <p className="mt-1 text-slate-600">Harga paket baru: <strong>{formatRupiah(manualTargetTotal)}</strong></p>
+                                        <p className="mt-1 font-extrabold text-[#06315b]">
+                                            Sisa invoice baru: {formatRupiah(Math.max(0, manualTargetRemaining))}
+                                        </p>
+                                    </div>
+                                    {pendingInstallments.length > 0 && (
+                                        <p className="rounded-lg border border-amber-300 bg-white p-2 text-[11px] font-semibold text-amber-900 sm:col-span-2">
+                                            Masih ada {pendingInstallments.length} cicilan pending. Review atau tolak seluruhnya sebelum mengubah paket.
+                                        </p>
+                                    )}
+                                    {manualTargetPackage && manualTargetTotal < paidAmount && (
+                                        <p className="rounded-lg border border-red-200 bg-red-50 p-2 text-[11px] font-semibold text-red-800 sm:col-span-2">
+                                            Harga baru lebih rendah dari pembayaran. Kelebihan bayar harus ditangani melalui Refund D-04; invoice baru tidak akan diterbitkan.
+                                        </p>
+                                    )}
+                                    {manualTargetPackage && manualTargetTotal === paidAmount && (
+                                        <p className="rounded-lg border border-amber-300 bg-white p-2 text-[11px] font-semibold text-amber-900 sm:col-span-2">
+                                            Harga baru tepat sama dengan pembayaran. Penyelesaian harus dilakukan manual tanpa menerbitkan invoice Rp0.
+                                        </p>
+                                    )}
+                                    <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
+                                        Alasan perubahan (wajib, minimal 3 karakter)
+                                        <textarea
+                                            value={manualPackageReason}
+                                            onChange={(event) => setManualPackageReason(event.target.value)}
+                                            minLength={3}
+                                            maxLength={1000}
+                                            required
+                                            rows={2}
+                                            placeholder="Tuliskan alasan perubahan paket dan persetujuan operasional."
+                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs"
+                                        />
+                                    </label>
+                                    <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                                        <button
+                                            type="submit"
+                                            disabled={manualPackageBusy || manualPackageBlocked || manualPackageReason.trim().length < 3}
+                                            className="rounded-lg bg-[#06315b] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                                        >
+                                            {manualPackageBusy ? 'Mengubah paket...' : 'Ubah Paket & Terbitkan Invoice Sisa'}
+                                        </button>
+                                        {manualPackageError && <p role="alert" className="text-xs font-semibold text-red-700">{manualPackageError}</p>}
+                                        {manualPackageMessage && <p role="status" className="text-xs font-semibold text-emerald-700">{manualPackageMessage}</p>}
+                                    </div>
+                                </form>
+                            </section>
+                        )}
+
+                        {canRead && (
+                            <section className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 sm:p-4 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h4 className="text-xs font-extrabold text-[#06315b]">Exception batas pelunasan H-45</h4>
+                                        <p className="mt-1 text-[10px] text-slate-600">
+                                            Persetujuan hanya berlaku untuk tanggal keberangkatan final yang sedang terkonfirmasi.
+                                        </p>
+                                    </div>
+                                    {h45ExceptionLoading && <span className="text-[10px] text-slate-500">Memuat status…</span>}
+                                </div>
+
+                                {h45Batch?.confirmed_departure_date ? (
+                                    <p className="text-[11px] text-slate-700">
+                                        Tanggal final batch: <strong>{h45Batch.confirmed_departure_date}</strong>
+                                    </p>
+                                ) : (
+                                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900">
+                                        Exception belum dapat diberikan karena order belum berada pada batch dengan tanggal final CONFIRMED.
+                                    </p>
+                                )}
+
+                                {h45Exception && (
+                                    <div className="rounded-lg border border-slate-200 bg-white p-3 text-[11px] text-slate-700 space-y-1">
+                                        <p>
+                                            Status: <strong>{h45Exception.status}</strong>
+                                            {h45Exception.status === 'INVALIDATED_BY_DATE_CHANGE' && (
+                                                <span className="ml-2 font-bold text-amber-700">Perlu tinjauan ulang — tanggal final berubah.</span>
+                                            )}
+                                        </p>
+                                        <p>Terikat pada tanggal final: {h45Exception.bound_confirmed_departure_date}</p>
+                                        <p>Berlaku sampai: {h45Exception.exception_due_date}</p>
+                                        <p>Disetujui oleh: {h45Exception.approved_by_role || 'Role tidak tersedia'}</p>
+                                        <p>Alasan: {h45Exception.reason}</p>
+                                    </div>
+                                )}
+
+                                {canApproveH45Exception ? (
+                                <form onSubmit={(event) => { event.preventDefault(); void submitH45Exception('APPROVE'); }} className="grid gap-3 sm:grid-cols-2">
+                                    <label className="block text-xs font-semibold text-slate-700">
+                                        Tanggal akhir exception (WIB)
+                                        <input
+                                            type="date"
+                                            value={h45ExceptionDueDate}
+                                            onChange={(event) => setH45ExceptionDueDate(event.target.value)}
+                                            required
+                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm"
+                                        />
+                                    </label>
+                                    <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
+                                        Alasan persetujuan / pembaruan
+                                        <textarea
+                                            value={h45ExceptionReason}
+                                            onChange={(event) => setH45ExceptionReason(event.target.value)}
+                                            minLength={3}
+                                            maxLength={1000}
+                                            required
+                                            rows={2}
+                                            placeholder="Tuliskan alasan operasional dan tenggat penyesuaian pembayaran."
+                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs"
+                                        />
+                                    </label>
+                                    <div className="flex flex-wrap gap-2 sm:col-span-2">
+                                        <button
+                                            type="submit"
+                                            disabled={h45ExceptionBusy || h45ExceptionLoading || !h45Batch?.confirmed_departure_date}
+                                            className="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                                        >
+                                            {h45ExceptionBusy ? 'Menyimpan…' : h45Exception ? 'Setujui / Perbarui Exception' : 'Setujui Exception'}
+                                        </button>
+                                        {h45Exception?.stored_status === 'ACTIVE' && (
+                                            <button
+                                                type="button"
+                                                onClick={() => void submitH45Exception('REVOKE')}
+                                                disabled={h45ExceptionBusy}
+                                                className="rounded-lg border border-red-200 bg-white px-4 py-2 text-xs font-bold text-red-700 disabled:opacity-50"
+                                            >
+                                                Cabut Exception
+                                            </button>
+                                        )}
+                                    </div>
+                                </form>
+                                ) : (
+                                    <p className="text-[10px] text-slate-500">Akun ini tidak memiliki permission persetujuan exception H-45.</p>
+                                )}
+                                {h45ExceptionError && <p role="alert" className="text-xs font-semibold text-red-700">{h45ExceptionError}</p>}
+                                {h45ExceptionMessage && <p role="status" className="text-xs font-semibold text-emerald-700">{h45ExceptionMessage}</p>}
+                            </section>
+                        )}
+
                         <div className="space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <h4 className="text-xs font-extrabold text-[#06315b]">
@@ -365,7 +726,7 @@ export default function AdminDepartureReviewPanel({
 
                         {!canReview && (
                             <p className="text-[10px] text-slate-500">
-                                Akun Anda hanya memiliki akses melihat. Keputusan pembayaran dilakukan oleh Super Admin atau Admin Verifikator.
+                                Akun Anda hanya memiliki akses melihat. Keputusan pembayaran dilakukan oleh Super Admin atau Admin Keuangan.
                             </p>
                         )}
                     </>

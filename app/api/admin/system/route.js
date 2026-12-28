@@ -69,7 +69,7 @@ export async function GET(req) {
         .order('last_seen_at', { ascending: false })
         .limit(50),
       supabase.from('kdj_system_controls')
-        .select('global_safe_mode, paused_modules, updated_at')
+        .select('global_safe_mode, safe_mode_outbound, paused_modules, updated_by, updated_at')
         .eq('id', 1)
         .maybeSingle()
     ]);
@@ -139,7 +139,7 @@ export async function GET(req) {
       monitoring_level: 'PARTIAL',
       components,
       incidents: incidentResult.data || [],
-      controls: controlResult.data || { global_safe_mode: false, paused_modules: [] },
+      controls: controlResult.data || { global_safe_mode: false, safe_mode_outbound: false, paused_modules: [] },
       limitations: [
         'External watchdog dan kanal alert independen belum dikonfigurasi.',
         'Gemini adalah komponen berbasis permintaan; status UNKNOWN berarti belum ada panggilan model baru-baru ini, bukan bukti layanan DOWN.',
@@ -162,6 +162,35 @@ export async function POST(req) {
   }
 
   const action = String(body.action || '').toUpperCase();
+
+  if (action === 'UPDATE_CONTROLS') {
+    if (typeof body.global_safe_mode !== 'boolean'
+        || typeof body.safe_mode_outbound !== 'boolean'
+        || !Array.isArray(body.paused_modules)
+        || body.paused_modules.length > 40
+        || body.paused_modules.some((value) => typeof value !== 'string' || !value.trim() || value.trim().length > 80)) {
+      return jsonError('Pengaturan safety controls tidak valid.', 400);
+    }
+    try {
+      const supabase = getSupabaseAdmin();
+      const { data, error } = await supabase.rpc('kdj_admin_update_system_controls', {
+        p_global_safe_mode: body.global_safe_mode,
+        p_safe_mode_outbound: body.safe_mode_outbound,
+        p_paused_modules: [...new Set(body.paused_modules.map((value) => value.trim().toLowerCase()))],
+        p_actor_admin_id: owner.admin.id
+      });
+      if (error) {
+        if (error.code === '42501') return jsonError('Hanya Super Admin aktif yang dapat mengubah safety controls.', 403);
+        throw error;
+      }
+      if (data?.success !== true) return jsonError('Database tidak mengonfirmasi perubahan safety controls.', 409);
+      return NextResponse.json({ success: true, controls: data });
+    } catch (error) {
+      console.error('[-] /api/admin/system UPDATE_CONTROLS:', error?.code, error?.message);
+      return jsonError('Gagal memperbarui safety controls.', 500);
+    }
+  }
+
   const incidentId = String(body.incident_id || '');
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(incidentId)) {
     return jsonError('ID incident tidak valid.', 400);

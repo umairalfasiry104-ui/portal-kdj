@@ -21,6 +21,13 @@ const CUSTOMER_USER_COLUMNS = [
     'nama_lengkap',
     'nama_orang_tua_wali',
     'no_wa_orang_tua_wali',
+    'email',
+    'passport_status',
+    'is_minor',
+    'parent_consent_granted',
+    'parent_consent_at',
+    'parent_consent_version',
+    'ijazah_original_confirmed',
     'tempat_lahir',
     'tanggal_lahir',
     'jenis_kelamin',
@@ -45,6 +52,13 @@ function toCustomerUserDto(record) {
         nama_lengkap: record.nama_lengkap,
         nama_orang_tua_wali: record.nama_orang_tua_wali ?? null,
         no_wa_orang_tua_wali: record.no_wa_orang_tua_wali ?? null,
+        email: record.email ?? null,
+        passport_status: record.passport_status || 'BELUM_ADA',
+        is_minor: record.is_minor === true,
+        parent_consent_granted: record.parent_consent_granted === true,
+        parent_consent_at: record.parent_consent_at ?? null,
+        parent_consent_version: record.parent_consent_version ?? null,
+        ijazah_original_confirmed: record.ijazah_original_confirmed === true,
         tempat_lahir: record.tempat_lahir,
         tanggal_lahir: record.tanggal_lahir,
         jenis_kelamin: record.jenis_kelamin,
@@ -126,7 +140,7 @@ export async function POST(req) {
             error: existingUserError
         } = await supabase
             .from('pendaftar')
-            .select(CUSTOMER_USER_COLUMNS)
+            .select(`${CUSTOMER_USER_COLUMNS}, archived_at`)
             .in('no_wa', candidates)
             .maybeSingle();
 
@@ -141,8 +155,43 @@ export async function POST(req) {
 
         let userRecord = existingUser;
 
-        if (!userRecord) {
-            // Pendaftar baru tetap dibuat dengan status draft eksplisit.
+        if (userRecord) {
+            const wasArchived = Boolean(userRecord.archived_at);
+            const { data: unarchiveData, error: unarchiveError } = await supabase.rpc(
+                'kdj_auto_unarchive_pendaftar',
+                {
+                    p_pendaftar_id: userRecord.id,
+                    p_source: 'AUTO_OTP_LOGIN',
+                    p_reason: 'Akun aktif kembali setelah verifikasi OTP berhasil.'
+                }
+            );
+
+            if (
+                unarchiveError
+                || unarchiveData?.success !== true
+                || unarchiveData?.pendaftar_id !== userRecord.id
+            ) {
+                console.error(
+                    '[-] Gagal memulihkan/memperbarui status login pendaftar:',
+                    unarchiveError?.code || 'RPC_INVALID_RESPONSE',
+                    unarchiveError?.message || ''
+                );
+                if (wasArchived) {
+                    return NextResponse.json(
+                        {
+                            success: false,
+                            code: 'ARCHIVE_UNARCHIVE_FAILED',
+                            message: 'Akun terarsip belum dapat dipulihkan saat ini. Silakan coba kembali.'
+                        },
+                        { status: 503 }
+                    );
+                }
+                throw unarchiveError || new Error('Gagal memperbarui aktivitas login pendaftar.');
+            }
+        } else {
+            // Pendaftar baru dibuat dengan status draft eksplisit, timestamp login/aktivitas,
+            // dan form_started_at tetap NULL agar tidak dianggap sudah mengisi formulir.
+            const nowIso = new Date().toISOString();
             const {
                 data: createdUser,
                 error: insertError
@@ -151,7 +200,10 @@ export async function POST(req) {
                 .insert({
                     no_wa: normalizedPhone,
                     status_pendaftaran: 'draft_berkas',
-                    status_pembayaran: 'Belum Bayar'
+                    status_pembayaran: 'Belum Bayar',
+                    last_login_at: nowIso,
+                    last_activity_at: nowIso,
+                    form_started_at: null
                 })
                 .select(CUSTOMER_USER_COLUMNS)
                 .single();

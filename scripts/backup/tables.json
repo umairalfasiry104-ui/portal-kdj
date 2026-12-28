@@ -1,0 +1,425 @@
+{
+  "version": 1,
+  "source_project_ref": "faoxkegwhpcuubtiserj",
+  "schema": "public",
+  "page_size": 500,
+  "tables": [
+    {
+      "name": "admin_lifecycle_audit",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "admin_permission_overrides",
+      "primary_key": [
+        "admin_id",
+        "permission"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "admins",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "booking_notification_outbox",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "dokumen_pendaftar",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "jadwal_konsultasi",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_admin_daily_report_deliveries",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_admin_daily_report_delivery_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_admin_daily_report_runs",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_auth_throttle_state",
+      "primary_key": [
+        "key_hash"
+      ],
+      "optional_until_retention_migration": false,
+      "backup_exclude_reason": "Ephemeral authentication throttle counters; Production API intentionally denies service-role reads and these transient controls are not restored."
+    },
+    {
+      "name": "kdj_bot_activity_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_bot_reporting_config",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_departure_batch_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_departure_batches",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_departure_h45_exception_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_departure_h45_exceptions",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_departure_installments",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_departure_orders",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_departure_packages",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_departure_payment_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_financial_document_counters",
+      "primary_key": [
+        "document_year",
+        "document_type"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_financial_document_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_financial_document_outbox",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_financial_documents",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_followup_cloud_reply_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_followup_consent_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_followup_control_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_followup_conversation_state",
+      "primary_key": [
+        "phone_local"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_followup_delivery_gate",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_followup_delivery_gate_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_followup_jobs",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_followup_profiles",
+      "primary_key": [
+        "phone_local"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_lead_qualification_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_lead_qualifications",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_monthly_knowledge",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_monthly_knowledge_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_registration_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_registration_payment_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_registration_payment_proofs",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_registration_payments",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_registration_reporting_config",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_registration_status_notification_outbox",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_student_progress",
+      "primary_key": [
+        "pendaftar_id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_student_progress_documents",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_student_progress_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_system_controls",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_system_heartbeats",
+      "primary_key": [
+        "component",
+        "instance_id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_system_incident_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_system_incidents",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "otp_auth",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "pendaftar",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "wa_contact_identity_map",
+      "primary_key": [
+        "phone_local"
+      ],
+      "optional_until_retention_migration": false
+    },
+    {
+      "name": "kdj_lead_retention_batches",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": true
+    },
+    {
+      "name": "kdj_lead_retention_batch_items",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": true
+    },
+    {
+      "name": "kdj_lead_retention_legal_holds",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": true
+    },
+    {
+      "name": "kdj_lead_retention_suppressions",
+      "primary_key": [
+        "phone_local"
+      ],
+      "optional_until_retention_migration": true
+    },
+    {
+      "name": "kdj_lead_retention_storage_queue",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": true
+    },
+    {
+      "name": "kdj_lead_retention_deletion_log",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": true
+    },
+    {
+      "name": "kdj_lead_retention_events",
+      "primary_key": [
+        "id"
+      ],
+      "optional_until_retention_migration": true
+    }
+  ]
+}

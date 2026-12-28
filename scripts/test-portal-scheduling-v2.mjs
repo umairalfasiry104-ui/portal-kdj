@@ -10,9 +10,11 @@ const rootDir = path.resolve(__dirname, '..');
 const routePath = path.join(rootDir, 'app', 'api', 'admin', 'jadwal', 'route.js');
 const retryPath = path.join(rootDir, 'app', 'api', 'admin', 'jadwal', 'notifications', 'retry', 'route.js');
 const pagePath = path.join(rootDir, 'app', 'admin', 'page.js');
+const adminDatePath = path.join(rootDir, 'app', 'admin', 'lib', 'admin-datetime.js');
 const routeSource = fs.readFileSync(routePath, 'utf8');
 const retrySource = fs.readFileSync(retryPath, 'utf8');
 const pageSource = fs.readFileSync(pagePath, 'utf8');
+const adminDateSource = fs.readFileSync(adminDatePath, 'utf8');
 
 function extractFunction(source, functionName) {
     const pattern = new RegExp(`function ${functionName}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`, 'm');
@@ -58,7 +60,9 @@ assert.match(retrySource, /booking\.outbox\.retry_failed/);
 assert.match(retrySource, /kdj_retry_booking_notification/);
 assert.match(retrySource, /confirm_unknown/);
 assert.match(retrySource, /process-booking-notifications/);
-assert.match(pageSource, /timeZone:\s*'Asia\/Jakarta'/);
+assert.ok(pageSource.includes("from './lib/admin-datetime'"));
+assert.match(adminDateSource, /timeZone:\s*'Asia\/Jakarta'/);
+assert.match(adminDateSource, /hourCycle:\s*'h23'/);
 assert.match(pageSource, /type="date"/);
 assert.match(pageSource, /type="time"/);
 assert.match(pageSource, /T\$\{scheduleDraft\.time\}:00\+07:00/);

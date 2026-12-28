@@ -1,19 +1,23 @@
 import { NextResponse } from 'next/server';
 import {
   getSupabaseAdmin,
+  getEffectiveAdminPermissions,
   checkSharedRateLimit,
   getClientIpAddress,
   SHARED_AUTH_RATE_LIMITS,
   checkSharedAuthLock,
   recordSharedAuthFailure,
-  clearSharedAuthFailures,
+  checkAdminLoginLock,
+  recordAdminLoginFailure,
+  recordAdminLoginSuccess,
   verifyAdminPassword,
   setAdminSessionCookie,
   setAdminPasswordChangeSessionCookie,
   clearSessionCookie,
   ADMIN_COOKIE_NAME,
   isCanonicalAdminRole,
-  requireAdminPermission
+  requireAdminPermission,
+  verifySessionToken
 } from '@/lib/security';
 
 const DISABLED_PORTAL_LIFECYCLE_ACTIONS = new Set([
@@ -53,8 +57,21 @@ function toAdminDirectoryItem(admin) {
     role: admin.role,
     is_active: admin.is_active,
     created_at: admin.created_at,
+    last_login_at: admin.last_login_at ?? null,
     disabled_at: admin.disabled_at ?? null
   };
+}
+
+function invalidCredentialsResponse(retryAfterSec = 0) {
+  return NextResponse.json(
+    { success: false, message: 'Username/Email atau Password salah.' },
+    {
+      status: 401,
+      headers: retryAfterSec > 0
+        ? { 'Retry-After': String(retryAfterSec) }
+        : undefined
+    }
+  );
 }
 
 function toAdminSessionClientDto(admin) {
@@ -66,6 +83,7 @@ function toAdminSessionClientDto(admin) {
     no_wa: admin.no_wa || null,
     nama_admin: admin.nama_admin,
     role: admin.role,
+    permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
     is_active: admin.is_active,
     must_change_password: admin.must_change_password === true
   };
@@ -100,6 +118,28 @@ export async function POST(req) {
     }
 
     if (action === 'logout') {
+      const token = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
+      const session = verifySessionToken(token);
+      if (
+        session &&
+        ['admin', 'admin_password_change'].includes(session.type) &&
+        typeof session.sub === 'string' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(session.sub)
+      ) {
+        try {
+          const supabase = getSupabaseAdmin();
+          const { error } = await supabase.rpc('kdj_admin_logout_audit', {
+            p_admin_id: session.sub
+          });
+          if (error) {
+            console.error('[-] Admin logout audit failed:', error.code || 'DB_ERROR');
+          }
+        } catch (auditError) {
+          // Logout must still clear the browser cookie if the audit service is unavailable.
+          console.error('[-] Admin logout audit unavailable:', auditError?.code || 'DB_ERROR');
+        }
+      }
+
       const response = NextResponse.json({
         success: true,
         message: 'Logout berhasil.'
@@ -168,18 +208,7 @@ export async function POST(req) {
       );
 
       if (bruteCheck.locked) {
-        return NextResponse.json(
-          {
-            success: false,
-            message: `Terlalu banyak percobaan password salah. Silakan tunggu ${bruteCheck.retryAfterSec} detik.`
-          },
-          {
-            status: 429,
-            headers: {
-              'Retry-After': String(bruteCheck.retryAfterSec)
-            }
-          }
-        );
+        return invalidCredentialsResponse(bruteCheck.retryAfterSec);
       }
 
       let adminQuery = supabase
@@ -207,26 +236,44 @@ export async function POST(req) {
         );
       }
 
+      if (admin) {
+        const accountLock = await checkAdminLoginLock(
+          supabase,
+          admin,
+          parsedIdentifier.value
+        );
+        if (accountLock.locked) {
+          return invalidCredentialsResponse(accountLock.retryAfterSec);
+        }
+      }
+
       const isPasswordValid =
         admin &&
         typeof admin.password_hash === 'string' &&
         await verifyAdminPassword(rawPassword, admin.password_hash);
 
       if (!admin || !isPasswordValid) {
-        await recordSharedAuthFailure(
+        if (admin) {
+          // The new RPC writes only the stable Admin-ID bucket. Any audit
+          // failure is swallowed inside its isolated SQL exception block.
+          const failure = await recordAdminLoginFailure(
+            supabase,
+            admin,
+            parsedIdentifier.value
+          );
+          return invalidCredentialsResponse(failure.retryAfterSec);
+        }
+
+        // Unknown account identifiers retain their normalized shared throttle,
+        // but never create Admin lifecycle audit rows.
+        const failure = await recordSharedAuthFailure(
           supabase,
           'admin-login-account',
           parsedIdentifier.value,
           5,
           10 * 60 * 1000
         );
-        return NextResponse.json(
-          {
-            success: false,
-            message: 'Username/Email atau Password salah.'
-          },
-          { status: 401 }
-        );
+        return invalidCredentialsResponse(failure.retryAfterSec);
       }
 
       if (admin.is_active !== true) {
@@ -261,11 +308,14 @@ export async function POST(req) {
         );
       }
 
-      await clearSharedAuthFailures(
+      // One transaction resets the canonical + legacy lockout keys,
+      // updates last_login_at, and appends the successful-login audit event.
+      await recordAdminLoginSuccess(
         supabase,
-        'admin-login-account',
+        admin,
         parsedIdentifier.value
       );
+      admin.permissions = await getEffectiveAdminPermissions(supabase, admin);
 
       const mustChangePassword = admin.must_change_password === true;
       const response = NextResponse.json({
@@ -305,7 +355,7 @@ export async function GET(req) {
     const supabase = getSupabaseAdmin();
     const { data: admins, error } = await supabase
       .from('admins')
-      .select('id, username, email, no_wa, nama_admin, role, is_active, created_at, disabled_at')
+      .select('id, username, email, no_wa, nama_admin, role, is_active, created_at, last_login_at, disabled_at')
       .order('created_at', { ascending: true });
 
     if (error) throw error;

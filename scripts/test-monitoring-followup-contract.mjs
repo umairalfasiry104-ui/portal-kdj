@@ -10,9 +10,19 @@ const migration = read('docs/database/migration-source-archive/2026-11-12/202611
 const systemApi = read('app/api/admin/system/route.js');
 const followupApi = read('app/api/admin/followups/route.js');
 const consentApi = read('app/api/followups/consent/route.js');
-const bot = fs.readFileSync(path.resolve(root, '../kdj-wa-bot/index.js'), 'utf8');
-const botMessageHandler = fs.readFileSync(path.resolve(root, '../kdj-wa-bot/lib/whatsapp/message-handler.js'), 'utf8');
-const systemOps = fs.readFileSync(path.resolve(root, '../kdj-wa-bot/lib/system-ops.js'), 'utf8');
+const botRoot = path.resolve(root, '..', 'kdj-wa-bot');
+
+function readExternalBot(relativePath) {
+    const absolutePath = path.resolve(botRoot, relativePath);
+    if (!fs.existsSync(absolutePath) || !fs.statSync(absolutePath).isFile()) {
+        if (process.env.KDJ_REQUIRE_BOT_REPO === '1') {
+            throw new Error(`Required external Bot file missing: ${absolutePath}`);
+        }
+        console.log(`SKIP [EXTERNAL_BOT_REPO_MISSING]: ${absolutePath}`);
+        return null;
+    }
+    return fs.readFileSync(absolutePath, 'utf8');
+}
 const adminPage = read('app/admin/page.js');
 const followupPanel = read('app/admin/components/AdminFollowupsPanel.jsx');
 const monitoringPanel = read('app/admin/components/AdminSystemPanel.jsx');
@@ -39,16 +49,29 @@ assert.match(followupApi, /auth\.admin\.role !== 'Super Admin'/);
 assert.match(followupApi, /kdj_admin_stop_followup/);
 assert.match(consentApi, /getUserSession/);
 assert.match(consentApi, /kdj_set_followup_consent/);
-assert.match(bot, /recordFollowupInbound/);
-assert.match(bot, /startBotSystemHeartbeats/);
-assert.match(botMessageHandler, /'gemini'/);
-assert.match(systemOps, /kdj_record_followup_inbound/);
-assert.match(systemOps, /kdj_set_followup_consent/);
 assert.match(adminPage, /AdminSystemPanel/);
 assert.match(adminPage, /AdminFollowupsPanel/);
 assert.match(followupPanel, /Stop FU/);
 assert.match(monitoringPanel, /Incident Operasional/);
-assert.match(publicPage, /Saya bersedia menerima pesan tindak lanjut/);
+assert.match(publicPage, /Saya setuju menerima maksimal 3 pesan tindak lanjut WhatsApp/);
 assert.match(publicPage, /Tidak dicentang secara default/);
 
-console.log('PASS: monitoring/FU schema, role gates, lifecycle cancellation, consent, and UI integration contracts.');
+console.log('PASS [PORTAL]: monitoring/FU schema, role gates, lifecycle cancellation, consent, and UI integration contracts.');
+
+const bot = readExternalBot('index.js');
+const botMessageHandler = readExternalBot(path.join('lib', 'whatsapp', 'message-handler.js'));
+const systemOps = readExternalBot(path.join('lib', 'system-ops.js'));
+
+if (bot !== null) {
+    assert.ok(/recordFollowupInbound/.test(bot), 'Bot index.js must integrate recordFollowupInbound');
+    assert.ok(/startBotSystemHeartbeats/.test(bot), 'Bot index.js must integrate startBotSystemHeartbeats');
+}
+if (botMessageHandler !== null) {
+    assert.ok(/'gemini'/.test(botMessageHandler), 'Bot message handler must retain Gemini provider integration');
+}
+if (systemOps !== null) {
+    assert.ok(/kdj_record_followup_inbound/.test(systemOps), 'Bot system-ops must record follow-up inbound events');
+    assert.ok(/kdj_set_followup_consent/.test(systemOps), 'Bot system-ops must persist follow-up consent');
+}
+
+console.log('PASS: monitoring/FU contract checks completed; missing sibling Bot files are explicitly skipped.');

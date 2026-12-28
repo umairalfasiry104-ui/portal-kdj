@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createHash, randomUUID } from 'node:crypto';
+import { toViewerAcademicDocumentDto } from '@/lib/admin-academic-preview.mjs';
+import {
+  validateApplicantDocumentMetadata,
+  hasApplicantDocumentMagicBytes,
+  normalizeApplicantDocumentType
+} from '@/lib/applicant-document-validation.js';
 import {
   getSupabaseAdmin,
   getUserSession,
@@ -11,32 +17,7 @@ import {
   createSignedStorageUrl
 } from '@/lib/security';
 
-const ALLOWED_DOC_TYPES = ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran', 'bukti_bayar'];
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
-const ALLOWED_MIME_MAP = {
-  'application/pdf': 'pdf',
-  'image/jpeg': 'jpg',
-  'image/png': 'png'
-};
-
-function verifyFileMagicBytes(buffer, mimeType) {
-  if (!buffer || buffer.length < 4) return false;
-  if (mimeType === 'application/pdf') {
-    return buffer[0] === 0x25 && buffer[1] === 0x50 && buffer[2] === 0x44 && buffer[3] === 0x46; // %PDF
-  }
-  if (mimeType === 'image/jpeg') {
-    return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff; // JPEG SOI
-  }
-  if (mimeType === 'image/png') {
-    return (
-      buffer[0] === 0x89 &&
-      buffer[1] === 0x50 &&
-      buffer[2] === 0x4e &&
-      buffer[3] === 0x47
-    ); // PNG signature
-  }
-  return false;
-}
+const ALLOWED_DOC_TYPES = ['pasfoto', 'paspor', 'ijazah', 'transkrip', 'akta_kelahiran', 'bukti_bayar'];
 
 export async function POST(req) {
   try {
@@ -50,7 +31,7 @@ export async function POST(req) {
 
     const formData = await req.formData();
     const file = formData.get('file');
-    const jenis_dokumen = formData.get('jenis_dokumen');
+    const jenis_dokumen = normalizeApplicantDocumentType(formData.get('jenis_dokumen'));
     const requestedPhone = formData.get('no_wa');
 
     if (!file || !jenis_dokumen) {
@@ -77,20 +58,14 @@ export async function POST(req) {
       );
     }
 
-    if (typeof file.size !== 'number' || file.size <= 0 || file.size > MAX_FILE_SIZE_BYTES) {
+    const fileValidation = validateApplicantDocumentMetadata(file);
+    if (!fileValidation.ok) {
       return NextResponse.json(
-        { success: false, message: 'Ukuran file harus di antara 1 byte hingga maksimal 5 MB.' },
+        { success: false, code: fileValidation.code, message: fileValidation.message },
         { status: 400 }
       );
     }
-
-    const canonicalExt = ALLOWED_MIME_MAP[file.type];
-    if (!canonicalExt) {
-      return NextResponse.json(
-        { success: false, message: 'Format file tidak didukung. Gunakan PDF, JPG, atau PNG.' },
-        { status: 400 }
-      );
-    }
+    const canonicalExt = fileValidation.extension;
 
     const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png']);
     const rawFileName = typeof file.name === 'string' ? file.name.trim() : '';
@@ -105,7 +80,7 @@ export async function POST(req) {
     }
 
     const fileBuffer = Buffer.from(await file.arrayBuffer());
-    if (!verifyFileMagicBytes(fileBuffer, file.type)) {
+    if (!hasApplicantDocumentMagicBytes(fileBuffer, file.type)) {
       return NextResponse.json(
         { success: false, message: 'Isi file tidak sesuai dengan format PDF, JPG, atau PNG yang sah.' },
         { status: 400 }
@@ -118,7 +93,7 @@ export async function POST(req) {
       error: pendaftarError
     } = await supabase
       .from('pendaftar')
-      .select('id, no_wa, status_pendaftaran, status_pembayaran, bukti_bayar_url')
+      .select('id, no_wa, status_pendaftaran, status_pembayaran, bukti_bayar_url, passport_status')
       .eq('id', session.sub)
       .maybeSingle();
 
@@ -128,6 +103,13 @@ export async function POST(req) {
       return NextResponse.json(
         { success: false, message: 'Data pendaftar tidak ditemukan.' },
         { status: 404 }
+      );
+    }
+
+    if (jenis_dokumen === 'paspor' && pendaftar.passport_status !== 'SUDAH_ADA') {
+      return NextResponse.json(
+        { success: false, code: 'PASSPORT_NOT_DECLARED', message: 'Upload paspor hanya tersedia jika status paspor dipilih Sudah ada.' },
+        { status: 409 }
       );
     }
 
@@ -175,24 +157,19 @@ export async function POST(req) {
           { status: 409 }
         );
       }
-    } else {
-      const { data, error } = await supabase
-        .from('kdj_registration_payments')
-        .select('status')
-        .eq('pendaftar_id', pendaftar.id)
-        .maybeSingle();
-      if (error) throw error;
+    }
 
-      const paymentIsPaid = data
-        ? data.status === 'PAID'
-        : pendaftar.status_pembayaran === 'Lunas';
-
-      if (!paymentIsPaid) {
-        return NextResponse.json(
-          { success: false, code: 'PAYMENT_NOT_PAID', message: 'Upload berkas akademik baru dapat dilakukan setelah pembayaran dikonfirmasi Lunas oleh Admin.' },
-          { status: 403 }
-        );
-      }
+    const { data: formStartedData, error: formStartedError } = await supabase.rpc(
+      'kdj_record_pendaftar_form_started',
+      { p_pendaftar_id: pendaftar.id }
+    );
+    if (formStartedError || formStartedData?.success !== true) {
+      console.error(
+        '[-] Gagal mencatat form_started_at saat unggah dokumen:',
+        formStartedError?.code || 'RPC_INVALID_RESPONSE',
+        formStartedError?.message || ''
+      );
+      throw formStartedError || new Error('Gagal mencatat aktivitas unggah dokumen.');
     }
 
     const safeObjectPath = `${sessionPhone}/${jenis_dokumen}-${randomUUID()}.${canonicalExt}`;
@@ -349,7 +326,7 @@ export async function GET(req) {
     } else {
       const adminCheck = await requireAdminSession(req);
       if (!adminCheck.authorized) return adminCheck.response;
-      adminRole = adminCheck.admin.role;
+      adminRole = adminCheck.admin;
       const canReadAcademic = hasAdminPermission(adminRole, 'dokumen.academic.read');
       const canReadPayment = hasAdminPermission(adminRole, 'dokumen.payment_proof.read');
       if (!canReadAcademic && !canReadPayment) {
@@ -369,7 +346,7 @@ export async function GET(req) {
 
     const supabase = getSupabaseAdmin();
     const pendaftarColumns = userSession
-      ? 'id, no_wa, bukti_bayar_url, status_pembayaran, status_pendaftaran, catatan_admin, nama_orang_tua_wali, no_wa_orang_tua_wali, nominal_tagihan'
+      ? 'id, no_wa, bukti_bayar_url, status_pembayaran, status_pendaftaran, catatan_admin, nama_orang_tua_wali, no_wa_orang_tua_wali, email, passport_status, is_minor, parent_consent_granted, parent_consent_at, parent_consent_version, ijazah_original_confirmed, nominal_tagihan'
       : 'id, no_wa, bukti_bayar_url, status_pembayaran, status_pendaftaran, catatan_admin';
     let pendaftarQuery = supabase
       .from('pendaftar')
@@ -398,6 +375,7 @@ export async function GET(req) {
 
       registrationPayment = paymentRow || (
         pendaftar.status_pembayaran === 'Lunas'
+          // Keep the historical legacy amount when no payment-ledger row exists.
           ? { status: 'PAID', amount_idr: pendaftar.nominal_tagihan || 1500000, legacy: true }
           : null
       );
@@ -420,13 +398,19 @@ export async function GET(req) {
 
     const signedDocs = [];
     const canAccessAcademic = userSession || hasAdminPermission(adminRole, 'dokumen.academic.read');
+    const isViewer = adminRole?.role === 'Admin Viewer';
     for (const d of (docs || [])) {
-      let url = null;
-      const isAkademik = ['pasfoto', 'paspor', 'ijazah', 'transkrip', 'akta_kelahiran'].includes(d.jenis_dokumen);
-      if (canAccessAcademic && isAkademik) {
-        url = await createSignedStorageUrl(supabase, d.file_path);
+      const normalizedDocumentType = normalizeApplicantDocumentType(d.jenis_dokumen);
+      const isAkademik = ['pasfoto', 'paspor', 'ijazah', 'transkrip', 'akta_kelahiran'].includes(normalizedDocumentType);
+      if (!canAccessAcademic || !isAkademik) continue;
+
+      const normalizedDocument = { ...d, jenis_dokumen: normalizedDocumentType };
+      if (isViewer) {
+        signedDocs.push(toViewerAcademicDocumentDto(normalizedDocument, pendaftar.id));
+      } else {
+        const url = await createSignedStorageUrl(supabase, d.file_path);
+        signedDocs.push({ ...normalizedDocument, file_path: url });
       }
-      signedDocs.push({ ...d, file_path: url });
     }
 
     let studentProgress = null;
@@ -440,15 +424,24 @@ export async function GET(req) {
       if (progressError) throw progressError;
       studentProgress = progressRow;
 
+      const { data: departureOrder, error: departureOrderError } = await supabase
+        .from('kdj_departure_orders')
+        .select('payment_status')
+        .eq('pendaftar_id', pendaftar.id)
+        .maybeSingle();
+      if (departureOrderError) throw departureOrderError;
+      const departurePackagePaid = departureOrder?.payment_status === 'PAID';
+
       const { data: progressRows, error: progressDocsError } = await supabase
         .from('kdj_student_progress_documents')
-        .select('id, document_type, version_no, original_filename, mime_type, size_bytes, uploaded_at, note, object_path')
+        .select('id, document_type, version_no, original_filename, mime_type, size_bytes, uploaded_at, note, document_status, is_current')
         .eq('pendaftar_id', pendaftar.id)
+        .eq('document_status', 'PUBLISHED')
         .eq('is_current', true)
         .order('document_type', { ascending: true });
       if (progressDocsError) throw progressDocsError;
 
-      studentProgressDocuments = await Promise.all((progressRows || []).map(async (document) => ({
+      studentProgressDocuments = (progressRows || []).map((document) => ({
         id: document.id,
         document_type: document.document_type,
         version_no: document.version_no,
@@ -457,8 +450,13 @@ export async function GET(req) {
         size_bytes: document.size_bytes,
         uploaded_at: document.uploaded_at,
         note: document.note,
-        download_url: await createSignedStorageUrl(supabase, document.object_path)
-      })));
+        document_status: document.document_status,
+        is_current: document.is_current,
+        download_locked: !departurePackagePaid,
+        download_url: departurePackagePaid
+          ? '/api/student-progress/' + document.id + '/download'
+          : null
+      }));
     }
 
     const projectedPendaftar = userSession
@@ -478,7 +476,7 @@ export async function GET(req) {
 
     return NextResponse.json({
       success: true,
-      documents: signedDocs.filter((document) => document.file_path !== null),
+      documents: signedDocs.filter((document) => isViewer || document.file_path !== null),
       pendaftar: projectedPendaftar,
       ...(userSession ? {
         registration_payment: registrationPayment,

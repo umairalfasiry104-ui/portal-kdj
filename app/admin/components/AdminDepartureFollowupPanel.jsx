@@ -151,9 +151,9 @@ export default function AdminDepartureFollowupPanel() {
                 </div>
 
                 <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
-                    <b>Aturan H-45:</b> hanya memulai pengingat dan monitoring, bukan batas akhir pembayaran.
-                    Customer tetap boleh membayar sebagian setelah H-45, termasuk H-30 dan H-7, sampai lunas.
-                    H-30 adalah target operasional umum, bukan hard deadline. Jangan menolak atau menahan pembayaran karena melewati H-45.
+                    <b>Aturan H-45:</b> tenggat dihitung dari tanggal keberangkatan final yang telah dikonfirmasi.
+                    Setelah H-45 terlewati, pengajuan wajib melunasi seluruh sisa tagihan kecuali ada exception aktif dari Admin Keuangan atau Super Admin.
+                    Tanggal estimasi tidak mengaktifkan pembatasan; H-30 dan H-7 tetap menjadi titik follow-up operasional.
                 </div>
 
                 {error && (
