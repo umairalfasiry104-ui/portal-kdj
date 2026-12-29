@@ -20,6 +20,7 @@ import AdminAccountsPanel from './components/AdminAccountsPanel';
 import AdminHandoverPanel from './components/AdminHandoverPanel';
 import AdminAcademicDocumentPreview from './components/AdminAcademicDocumentPreview';
 import { KDJLogoSquare } from './components/AdminBranding';
+import { isCompleteCalonMahasiswa } from '@/lib/pendaftar-completeness.mjs';
 
 import {
     canAccessPendaftarTab,
@@ -39,6 +40,7 @@ import {
 
 const ADMIN_ICON_PATHS = {
  users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
+ userSearch: <><circle cx="10.5" cy="8" r="4" /><path d="M3 21v-2a5.5 5.5 0 0 1 11 0v2M17 17l4 4M19 12.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Z" /></>,
  calendar: <><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>,
  target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
  plane: <><path d="m22 2-7 20-4-9-9-4 20-7Z" /><path d="M22 2 11 13" /></>,
@@ -101,6 +103,19 @@ export default function AdminDashboard() {
     const [emailChangeReason, setEmailChangeReason] = useState('');
     const [emailChangeLoading, setEmailChangeLoading] = useState(false);
     const [emailChangeFeedback, setEmailChangeFeedback] = useState(null);
+    const [showManualDeleteModal, setShowManualDeleteModal] = useState(false);
+    const [manualDeletePreview, setManualDeletePreview] = useState(null);
+    const [manualDeletePrecheckLoading, setManualDeletePrecheckLoading] = useState(false);
+    const [manualDeleteLoading, setManualDeleteLoading] = useState(false);
+    const [manualDeleteReason, setManualDeleteReason] = useState('');
+    const [manualDeleteConfirmation, setManualDeleteConfirmation] = useState('');
+    const [includeWaSchedules, setIncludeWaSchedules] = useState(false);
+    const [manualDeleteFeedback, setManualDeleteFeedback] = useState(null);
+    const [showManualArchiveModal, setShowManualArchiveModal] = useState(false);
+    const [manualArchiveReason, setManualArchiveReason] = useState('');
+    const [manualArchiveLoading, setManualArchiveLoading] = useState(false);
+    const [manualArchiveFeedback, setManualArchiveFeedback] = useState(null);
+    const [pendaftarActionFeedback, setPendaftarActionFeedback] = useState(null);
     const [showEarlyDeleteModal, setShowEarlyDeleteModal] = useState(false);
     const [earlyDeletePreview, setEarlyDeletePreview] = useState(null);
     const [earlyDeletePrecheckLoading, setEarlyDeletePrecheckLoading] = useState(false);
@@ -852,6 +867,137 @@ useEffect(() => {
         }
     };
 
+    const openManualDeleteModal = async () => {
+        if (adminUser?.role !== 'Super Admin' || !selectedUser?.id) return;
+        setShowManualDeleteModal(true);
+        setManualDeletePreview(null);
+        setManualDeleteReason('');
+        setManualDeleteConfirmation('');
+        setIncludeWaSchedules(false);
+        setManualDeleteFeedback(null);
+        setManualDeletePrecheckLoading(true);
+        try {
+            const response = await fetch('/api/admin/pendaftar/' + encodeURIComponent(selectedUser.id) + '/manual-delete', { cache: 'no-store' });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success !== true) {
+                setManualDeleteFeedback({ type: 'error', message: result?.message || 'Pre-check Hapus Permanen gagal dimuat.' });
+                return;
+            }
+            setManualDeletePreview({
+                eligible: result.eligible === true,
+                status_pendaftaran: result.status_pendaftaran,
+                age_days: Number(result.age_days || 0),
+                is_strict_empty: result.is_strict_empty === true,
+                blockers: Array.isArray(result.blockers) ? result.blockers : [],
+                will_delete_counts: result.will_delete_counts || {},
+                storage_file_count: Number(result.storage_file_count || 0)
+            });
+        } catch {
+            setManualDeleteFeedback({ type: 'error', message: 'Gangguan jaringan saat memeriksa data.' });
+        } finally {
+            setManualDeletePrecheckLoading(false);
+        }
+    };
+
+    const handleManualDelete = async (event) => {
+        event.preventDefault();
+        if (adminUser?.role !== 'Super Admin' || !selectedUser?.id || !manualDeletePreview?.eligible) return;
+        if (manualDeleteReason.trim().length < 10 || manualDeleteReason.trim().length > 500) {
+            setManualDeleteFeedback({ type: 'error', message: 'Alasan penghapusan wajib 10–500 karakter.' });
+            return;
+        }
+        if (manualDeleteConfirmation !== 'HAPUS PERMANEN') {
+            setManualDeleteFeedback({ type: 'error', message: 'Ketik persis HAPUS PERMANEN untuk melanjutkan.' });
+            return;
+        }
+        setManualDeleteLoading(true);
+        setManualDeleteFeedback(null);
+        try {
+            const response = await fetch('/api/admin/pendaftar/' + encodeURIComponent(selectedUser.id) + '/manual-delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reason: manualDeleteReason.trim(), confirmation: manualDeleteConfirmation, include_wa_schedules: includeWaSchedules })
+            });
+            const result = await response.json().catch(() => null);
+            if (response.status === 409 && result?.code === 'MANUAL_DELETE_BLOCKED') {
+                setManualDeletePreview((current) => ({ ...(current || {}), eligible: false, blockers: Array.isArray(result.blockers) ? result.blockers : [] }));
+                setManualDeleteFeedback({ type: 'error', message: result.message || 'Penghapusan diblokir. Gunakan Arsipkan.' });
+                return;
+            }
+            if (!response.ok || result?.success !== true) {
+                setManualDeleteFeedback({ type: 'error', message: result?.message || 'Hapus Permanen gagal diproses.' });
+                return;
+            }
+            setShowManualDeleteModal(false);
+            setManualDeleteReason('');
+            setManualDeleteConfirmation('');
+            setManualDeletePreview(null);
+            setManualDeleteFeedback(null);
+            setIncludeWaSchedules(false);
+            setShowManualArchiveModal(false);
+            setManualArchiveReason('');
+            setSelectedUser(null);
+            setShowPendaftarDetail(false);
+            await fetchPendaftar();
+            setPendaftarActionFeedback({
+                type: 'success',
+                message: result.storage_cleanup_failed_count > 0
+                    ? 'Data berhasil dihapus. Ada ' + result.storage_cleanup_failed_count + ' file Storage yang belum berhasil dibersihkan.'
+                    : 'Data berhasil dihapus permanen dan audit Super Admin tercatat.'
+            });
+        } catch {
+            setManualDeleteFeedback({ type: 'error', message: 'Gangguan jaringan saat menghapus data.' });
+        } finally {
+            setManualDeleteLoading(false);
+        }
+    };
+
+    const openManualArchiveModal = () => {
+        if (adminUser?.role !== 'Super Admin' || !selectedUser?.id) return;
+        setManualArchiveReason('');
+        setManualArchiveFeedback(null);
+        setShowManualArchiveModal(true);
+    };
+
+    const handleManualArchive = async (event) => {
+        event.preventDefault();
+        if (adminUser?.role !== 'Super Admin' || !selectedUser?.id) return;
+        if (manualArchiveReason.trim().length < 10 || manualArchiveReason.trim().length > 500) {
+            setManualArchiveFeedback({ type: 'error', message: 'Alasan arsip wajib 10–500 karakter.' });
+            return;
+        }
+        setManualArchiveLoading(true);
+        setManualArchiveFeedback(null);
+        try {
+            const response = await fetch('/api/admin/pendaftar/' + encodeURIComponent(selectedUser.id) + '/archive', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reason: manualArchiveReason.trim() })
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success !== true) {
+                setManualArchiveFeedback({ type: 'error', message: result?.message || 'Arsip manual gagal diproses.' });
+                return;
+            }
+            setShowManualArchiveModal(false);
+            setManualArchiveReason('');
+            setManualArchiveFeedback(null);
+            setShowManualDeleteModal(false);
+            setManualDeletePreview(null);
+            setManualDeleteReason('');
+            setManualDeleteConfirmation('');
+            setIncludeWaSchedules(false);
+            setSelectedUser(null);
+            setShowPendaftarDetail(false);
+            await fetchPendaftar();
+            setPendaftarActionFeedback({ type: 'success', message: 'Akun masuk Arsip Manual. Histori finansial dan dokumen tetap utuh; pemulihan tersedia di /admin/arsip.' });
+        } catch {
+            setManualArchiveFeedback({ type: 'error', message: 'Gangguan jaringan saat mengarsipkan akun.' });
+        } finally {
+            setManualArchiveLoading(false);
+        }
+    };
+
     const openEarlyDeleteModal = async () => {
         if (adminUser?.role !== 'Super Admin' || selectedUser?.status_pendaftaran !== 'Leads Baru') return;
         setShowEarlyDeleteModal(true);
@@ -1041,7 +1187,8 @@ useEffect(() => {
   };
 
   const activeTabMeta = {
-    pendaftar: { title: 'Data Pendaftar', section: 'Operasional', description: 'Kelola data pendaftaran, dokumen, dan status calon mahasiswa.' },
+    pendaftar: { title: 'Data Pendaftar', section: 'Operasional', description: 'Kelola data pendaftaran lengkap dan akun yang sudah memiliki histori transaksi.' },
+    'leads-incomplete': { title: 'Leads login & belum lengkap', section: 'Operasional', description: 'Tinjau akun login dan draft biodata yang belum lengkap serta belum memiliki histori transaksi.' },
     'departure-batches': { title: 'Gelombang Keberangkatan', section: 'Keberangkatan', description: 'Kelola perkiraan dan tanggal keberangkatan setiap gelombang.' },
     'departure-packages': { title: 'Master Paket Keberangkatan', section: 'Keberangkatan', description: 'Kelola harga dasar dan eligibility kampus/jurusan paket.' },
     'departure-followups': { title: 'Monitoring Pelunasan', section: 'Keberangkatan', description: 'Pantau progres pembayaran dan tindak lanjut keberangkatan.' },
@@ -1061,7 +1208,10 @@ useEffect(() => {
     {
       title: 'Operasional',
       items: [
-        ...(canAccessPendaftarTab(adminUser?.role) ? [{ id: 'pendaftar', label: 'Data Pendaftar', icon: 'users', count: pendaftarList.length }] : []),
+        ...(canAccessPendaftarTab(adminUser?.role) ? [
+          { id: 'pendaftar', label: 'Data Pendaftar', icon: 'users', count: pendaftarList.filter((item) => isCompleteCalonMahasiswa(item, item.has_financial_record)).length },
+          { id: 'leads-incomplete', label: 'Leads login & belum lengkap', icon: 'userSearch', count: pendaftarList.filter((item) => !isCompleteCalonMahasiswa(item, item.has_financial_record)).length }
+        ] : []),
         ...(canAccessJadwalTab(adminUser?.role) ? [{ id: 'jadwal', label: 'Jadwal Konsultasi', icon: 'calendar', count: jadwalList.length }] : []),
         ...(canAccessLeadQualificationTab(adminUser?.role) ? [{ id: 'lead-qualification', label: 'Kualifikasi Lead', icon: 'target' }] : [])
       ]
@@ -1095,25 +1245,45 @@ useEffect(() => {
     }
   ].filter((group) => group.items.length > 0);
 
+  const dataPendaftarCount = pendaftarList.filter((item) => isCompleteCalonMahasiswa(item, item.has_financial_record)).length;
+  const incompleteLeadCount = pendaftarList.length - dataPendaftarCount;
   const filteredPendaftarList = pendaftarList.filter((item) => {
     const q = pendaftarSearch.trim().toLowerCase();
     const searchable = [item.nama_leads, item.nama_lengkap, item.no_wa, item.email, item.pilihan_kampus].filter(Boolean).join(' ').toLowerCase();
     const matchesSearch = !q || searchable.includes(q);
     const normalized = String(item.status_pendaftaran || 'Submitted').toLowerCase();
     const matchesStatus = pendaftarStatusFilter === 'all' || normalized === pendaftarStatusFilter.toLowerCase();
-    return matchesSearch && matchesStatus;
+    const complete = isCompleteCalonMahasiswa(item, item.has_financial_record);
+    const matchesTab = activeTab === 'leads-incomplete' ? !complete : complete;
+    return matchesSearch && matchesStatus && matchesTab;
   });
   const pendaftarKpis = [
-    { label: 'Total pendaftar', value: pendaftarList.length },
-    { label: 'Leads Baru', value: pendaftarList.filter((item) => item.status_pendaftaran === 'Leads Baru').length },
-    { label: 'Sudah bayar', value: pendaftarList.filter((item) => ['Lunas', 'Sudah Bayar', 'PAID'].includes(String(item.status_pembayaran || '').trim())).length },
-    { label: 'Belum punya email', value: pendaftarList.some((item) => Object.prototype.hasOwnProperty.call(item, 'email')) ? pendaftarList.filter((item) => !String(item.email || '').trim()).length : '—' }
+    { label: 'Total akun aktif', value: pendaftarList.length },
+    { label: 'Data Pendaftar', value: dataPendaftarCount },
+    { label: 'Leads login & belum lengkap', value: incompleteLeadCount },
+    { label: 'Pengecualian \u00b7 Ada Transaksi', value: pendaftarList.filter((item) => !item.biodata_complete && item.has_financial_record).length }
   ];
 
   const handleNavigateTab = (tab) => {
     setActiveTab(tab);
     setIsSidebarOpen(false);
-    if (tab !== 'pendaftar') setShowPendaftarDetail(false);
+    if (tab !== activeTab) {
+      setSelectedUser(null);
+      setShowPendaftarDetail(false);
+      setShowManualDeleteModal(false);
+      setManualDeletePreview(null);
+      setManualDeleteReason('');
+      setManualDeleteConfirmation('');
+      setIncludeWaSchedules(false);
+      setManualDeleteFeedback(null);
+      setShowManualArchiveModal(false);
+      setManualArchiveReason('');
+      setManualArchiveFeedback(null);
+      setShowEmailModal(false);
+      setEmailChangeFeedback(null);
+      setShowEarlyDeleteModal(false);
+      setPendaftarActionFeedback(null);
+    }
   };
 
     // ================= LOGIN ADMIN (USERNAME/EMAIL + PASSWORD) =================
@@ -1353,7 +1523,7 @@ useEffect(() => {
                 </header>
 
             {/* TAB PENDAFTAR */}
-            {activeTab === 'pendaftar' && (
+            {(activeTab === 'pendaftar' || activeTab === 'leads-incomplete') && (
                 <div className="mx-auto max-w-[1600px] min-w-0 overflow-x-hidden p-3 sm:p-5 lg:p-6">
                     <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
                         {pendaftarKpis.map((kpi) => (
@@ -1363,6 +1533,11 @@ useEffect(() => {
                             </div>
                         ))}
                     </div>
+                    {pendaftarActionFeedback?.type === 'success' && (
+                        <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+                            {pendaftarActionFeedback.message}
+                        </div>
+                    )}
                     {earlyDeleteFeedback?.type === 'success' && (
                         <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
                             {earlyDeleteFeedback.message}
@@ -1373,8 +1548,8 @@ useEffect(() => {
                         <div className="shrink-0 border-b border-slate-100 bg-white p-4">
                             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                    <h2 className="font-extrabold text-[#06315b]">Daftar Calon Mahasiswa</h2>
-                                    <p className="mt-0.5 text-[11px] text-slate-500">{filteredPendaftarList.length} dari {pendaftarList.length} data</p>
+                                    <h2 className="font-extrabold text-[#06315b]">{activeTab === 'leads-incomplete' ? 'Leads login & belum lengkap' : 'Daftar Calon Mahasiswa'}</h2>
+                                    <p className="mt-0.5 text-[11px] text-slate-500">{filteredPendaftarList.length} akun dalam kategori ini \u00b7 {pendaftarList.length} akun aktif total</p>
                                 </div>
                                 <button type="button" onClick={fetchPendaftar} className="inline-flex items-center rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-bold text-[#06315b] transition hover:border-amber-300 hover:bg-amber-50">
                                     <AdminIcon name="refresh" className="mr-1.5 inline h-3.5 w-3.5" />Refresh
@@ -1388,6 +1563,8 @@ useEffect(() => {
                                 <select value={pendaftarStatusFilter} onChange={(event) => setPendaftarStatusFilter(event.target.value)} aria-label="Filter status pendaftaran" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none transition focus:border-amber-400">
                                     <option value="all">Semua status</option>
                                     <option value="Leads Baru">Leads Baru</option>
+                                    <option value="Draft">Draft</option>
+                                    <option value="draft_berkas">draft_berkas</option>
                                     <option value="Submitted">Submitted</option>
                                     <option value="Approved">Approved</option>
                                     <option value="Rejected">Rejected</option>
@@ -1418,6 +1595,9 @@ useEffect(() => {
                                             <div className="mt-1 flex flex-wrap gap-x-1 text-[11px] text-slate-400">
                                                 Berkas Portal: {(item.dokumen_pendaftar || []).filter((doc) => ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'].includes(doc.jenis_dokumen)).length} / 4 {'\u2022'} Bayar: <strong className="text-slate-600">{item.status_pembayaran || 'Belum Bayar'}</strong>
                                             </div>
+                                            {activeTab === 'pendaftar' && !item.biodata_complete && item.has_financial_record && (
+                                                <span className="mt-2 inline-flex rounded-full bg-sky-50 px-2 py-1 text-[10px] font-extrabold text-sky-700">Pengecualian · Ada Transaksi</span>
+                                            )}
                                         </div>
                                         <span className={`max-w-full self-start whitespace-normal break-words rounded-full px-3 py-1 text-[11px] font-extrabold uppercase sm:shrink-0 ${
                                             st === 'approved' ? 'bg-emerald-100 text-emerald-800' :
@@ -1472,6 +1652,8 @@ useEffect(() => {
                                         <button type="button" onClick={openEmailChangeModal} className="shrink-0 rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-extrabold text-amber-300 shadow-sm transition hover:bg-[#042444]">
                                             {selectedUser.email ? 'Ubah Email' : 'Tautkan Email'}
                                         </button>
+                                        <button type="button" onClick={openManualArchiveModal} className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-[11px] font-extrabold text-slate-700 transition hover:border-slate-400 hover:bg-slate-100">Arsipkan</button>
+                                        <button type="button" onClick={openManualDeleteModal} className="shrink-0 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-extrabold text-rose-700 transition hover:border-rose-300 hover:bg-rose-100">Hapus Permanen</button>
                                         {selectedUser.status_pendaftaran === 'Leads Baru' && (
                                             <button type="button" onClick={openEarlyDeleteModal} className="shrink-0 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-extrabold text-rose-700 transition hover:border-rose-300 hover:bg-rose-100">
                                                 Hapus Lead Kosong
@@ -2633,6 +2815,102 @@ useEffect(() => {
                     </form>
                 </div>
             )}
+            {showManualDeleteModal && adminUser?.role === 'Super Admin' && selectedUser && (
+                <div className="fixed inset-0 z-[85] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-[2px]">
+                    <form onSubmit={handleManualDelete} className="my-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                        <div className="border-b border-rose-100 bg-rose-700 px-5 py-4 text-white">
+                            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-rose-100">Tindakan Khusus Super Admin — Semua status dan umur</p>
+                            <h3 className="mt-1 text-lg font-extrabold">Hapus Permanen</h3>
+                        </div>
+                        <div className="space-y-4 p-5">
+                            {manualDeletePrecheckLoading ? (
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-center text-sm font-bold text-slate-700">Memeriksa legal hold, histori finansial, relasi dan dokumen...</div>
+                            ) : manualDeletePreview ? (
+                                <>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className={"rounded-full px-3 py-1 text-[11px] font-extrabold " + (manualDeletePreview.eligible ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}>{manualDeletePreview.eligible ? 'PRE-CHECK · LAYAK' : 'PRE-CHECK · BLOCKED'}</span>
+                                        <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-extrabold text-slate-700">{manualDeletePreview.is_strict_empty ? 'Lead Kosong' : 'Hapus Manual Super Admin'}</span>
+                                        <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-700">Umur {manualDeletePreview.age_days} hari</span>
+                                        <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-700">Status {manualDeletePreview.status_pendaftaran || '-'}</span>
+                                    </div>
+                                    {manualDeletePreview.eligible ? (
+                                        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Relasi non-finansial akan dihapus. Legal hold dan seluruh histori finansial adalah blocker mutlak.</div>
+                                    ) : (
+                                        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4">
+                                            <p className="text-xs font-extrabold text-rose-800">BLOCKED - tidak dapat dihapus permanen</p>
+                                            <p className="mt-1 text-xs leading-5 text-rose-700">LEGAL_HOLD atau HAS_FINANCIAL_RECORDS mengharuskan akun dipindahkan ke Arsipkan. Histori finansial dan dokumen tidak boleh dihapus.</p>
+                                            <ul className="mt-2 space-y-1">{(manualDeletePreview.blockers || []).map((blocker) => <li key={blocker} className="rounded bg-white px-2 py-1 font-mono text-[10px] font-bold text-rose-800">{blocker}</li>)}</ul>
+                                            <button type="button" onClick={() => { setShowManualDeleteModal(false); openManualArchiveModal(); }} className="mt-3 rounded-lg bg-[#06315b] px-3 py-2 text-xs font-extrabold text-amber-300">Pindah ke Arsipkan</button>
+                                        </div>
+                                    )}
+                                    {manualDeletePreview.eligible && (
+                                        <>
+                                            <div className="overflow-hidden rounded-xl border border-slate-200">
+                                                <div className="border-b border-slate-100 bg-slate-50 px-3 py-2 text-xs font-extrabold text-slate-700">Tabel ringkas data yang ikut dihapus</div>
+                                                <div className="max-h-48 overflow-y-auto">
+                                                    <table className="w-full text-left text-[11px]">
+                                                        <thead className="sticky top-0 bg-white text-[10px] font-extrabold uppercase tracking-wide text-slate-500">
+                                                            <tr><th scope="col" className="px-3 py-2">Relasi / data</th><th scope="col" className="px-3 py-2 text-right">Jumlah</th></tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {Object.entries(manualDeletePreview.will_delete_counts || {}).map(([tableName, count]) => (
+                                                                <tr key={tableName} className="border-t border-slate-100">
+                                                                    <th scope="row" className="break-all px-3 py-2 font-mono font-medium text-slate-600">{tableName}</th>
+                                                                    <td className="px-3 py-2 text-right font-extrabold tabular-nums text-slate-900">{Number(count || 0)}</td>
+                                                                </tr>
+                                                            ))}
+                                                            <tr className="border-t border-slate-200 bg-slate-50">
+                                                                <th scope="row" className="px-3 py-2 font-bold text-slate-700">File Storage</th>
+                                                                <td className="px-3 py-2 text-right font-extrabold tabular-nums text-slate-900">{manualDeletePreview.storage_file_count}</td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                            <label className="flex items-start gap-2 rounded-xl border border-slate-200 p-3 text-xs leading-5 text-slate-700">
+                                                <input type="checkbox" checked={includeWaSchedules} onChange={(event) => setIncludeWaSchedules(event.target.checked)} className="mt-1" />
+                                                <span>Ikut hapus jadwal konsultasi WhatsApp dan booking notification outbox yang cocok dengan alias nomor WA. Default tidak dicentang; bila tidak dicentang, histori jadwal tetap utuh.</span>
+                                            </label>
+                                        </>
+                                    )}
+                                </>
+                            ) : (
+                                <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{manualDeleteFeedback?.message || 'Pre-check belum tersedia.'}</p>
+                            )}
+                            {manualDeleteFeedback?.type === 'error' && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{manualDeleteFeedback.message}</p>}
+                            {manualDeletePreview?.eligible && !manualDeletePrecheckLoading && (
+                                <>
+                                    <div><label htmlFor="manual-delete-reason" className="mb-1 block text-xs font-bold text-slate-700">Alasan (10–500 karakter)</label><textarea id="manual-delete-reason" rows={3} required minLength={10} maxLength={500} value={manualDeleteReason} onChange={(event) => setManualDeleteReason(event.target.value)} placeholder="Jangan tuliskan email, nomor WhatsApp, atau identitas pribadi." className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
+                                    <div><label htmlFor="manual-delete-confirmation" className="mb-1 block text-xs font-bold text-slate-700">Ketik tepat: HAPUS PERMANEN</label><input id="manual-delete-confirmation" value={manualDeleteConfirmation} onChange={(event) => setManualDeleteConfirmation(event.target.value)} autoComplete="off" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-extrabold tracking-wide" /></div>
+                                </>
+                            )}
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4">
+                            <button type="button" disabled={manualDeleteLoading} onClick={() => setShowManualDeleteModal(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-600">Tutup</button>
+                            {manualDeletePreview?.eligible && !manualDeletePrecheckLoading && <button type="submit" disabled={manualDeleteLoading || manualDeleteReason.trim().length < 10 || manualDeleteConfirmation !== 'HAPUS PERMANEN'} className="rounded-xl bg-rose-700 px-4 py-2.5 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-50">{manualDeleteLoading ? 'Memproses...' : 'Hapus Permanen'}</button>}
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {showManualArchiveModal && adminUser?.role === 'Super Admin' && selectedUser && (
+                <div className="fixed inset-0 z-[85] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-[2px]">
+                    <form onSubmit={handleManualArchive} className="my-auto w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                        <div className="border-b border-slate-100 bg-[#06315b] px-5 py-4 text-white"><p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-amber-300">Tindakan Khusus Super Admin</p><h3 className="mt-1 text-lg font-extrabold">Arsipkan Akun</h3></div>
+                        <div className="space-y-4 p-5">
+                            <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs leading-5 text-emerald-900">Akun disembunyikan dari daftar aktif. Histori finansial, invoice, kuitansi, dokumen, email, dan histori WA tetap utuh. Akun dapat dipulihkan melalui <strong>/admin/arsip</strong>.</p>
+                            <div><label htmlFor="manual-archive-reason" className="mb-1 block text-xs font-bold text-slate-700">Alasan pengarsipan (10–500 karakter)</label><textarea id="manual-archive-reason" rows={4} minLength={10} maxLength={500} required value={manualArchiveReason} onChange={(event) => setManualArchiveReason(event.target.value)} placeholder="Tuliskan alasan administratif pengarsipan..." className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
+                            {manualArchiveFeedback?.type === 'error' && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{manualArchiveFeedback.message}</p>}
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4">
+                            <button type="button" disabled={manualArchiveLoading} onClick={() => setShowManualArchiveModal(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-600">Batal</button>
+                            <button type="submit" disabled={manualArchiveLoading || manualArchiveReason.trim().length < 10 || manualArchiveReason.trim().length > 500} className="rounded-xl bg-[#06315b] px-4 py-2.5 text-xs font-extrabold text-amber-300 disabled:cursor-not-allowed disabled:opacity-50">{manualArchiveLoading ? 'Memproses...' : 'Arsipkan'}</button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+
             </main>
         </div>
   );

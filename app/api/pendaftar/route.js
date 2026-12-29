@@ -25,7 +25,6 @@ const CUSTOMER_UPDATE_COLUMNS = [
     'parent_consent_granted',
     'parent_consent_at',
     'parent_consent_version',
-    'ijazah_original_confirmed',
     'tempat_lahir',
     'tanggal_lahir',
     'jenis_kelamin',
@@ -55,7 +54,6 @@ function toCustomerUpdateDto(record) {
         parent_consent_granted: record.parent_consent_granted === true,
         parent_consent_at: record.parent_consent_at ?? null,
         parent_consent_version: record.parent_consent_version ?? null,
-        ijazah_original_confirmed: record.ijazah_original_confirmed === true,
         tempat_lahir: record.tempat_lahir,
         tanggal_lahir: record.tanggal_lahir,
         jenis_kelamin: record.jenis_kelamin,
@@ -151,7 +149,6 @@ const requiredFields = [
     'passport_status',
     'email',
     'parent_consent_granted',
-    'ijazah_original_confirmed',
     'nama_orang_tua_wali',
     'no_wa_orang_tua_wali',
     'alamat_lengkap',
@@ -233,7 +230,7 @@ if (invalidStringFields.length > 0) {
     );
 }
 
-for (const field of ['parent_consent_granted', 'ijazah_original_confirmed']) {
+for (const field of ['parent_consent_granted']) {
     if (body[field] !== undefined && typeof body[field] !== 'boolean') {
         return NextResponse.json(
             { success: false, message: `${field} harus berupa boolean.` },
@@ -260,7 +257,7 @@ const {
     email,
     passport_status,
     parent_consent_granted,
-    ijazah_original_confirmed
+
 } = body;
 
 if (
@@ -374,7 +371,6 @@ if (hasPayloadPhone) {
             : 'BELUM_ADA';
         const isMinor = calculateIsMinor(tanggal_lahir);
         const parentConsentGranted = parent_consent_granted === true;
-        const originalIjazahConfirmed = ijazah_original_confirmed === true;
         const cleanAlamat = typeof alamat_lengkap === 'string' ? alamat_lengkap.trim() : '';
         const cleanSekolah = typeof asal_sekolah === 'string' ? asal_sekolah.trim() : '';
         const cleanGender = jenis_kelamin || 'Laki-laki';
@@ -539,18 +535,6 @@ if (hasPayloadPhone) {
             ? 'Revisi Diajukan'
             : is_final_submit === true ? 'Submitted' : 'draft_berkas';
 
-        // Original diploma is a hard requirement; temporary SKL is never accepted.
-        if (is_final_submit === true && !originalIjazahConfirmed) {
-            return NextResponse.json(
-                {
-                    success: false,
-                    code: 'ORIGINAL_IJAZAH_REQUIRED',
-                    message: 'Scan Ijazah asli SMA/MA/Pesantren sederajat wajib. SKL sementara atau surat keterangan lulus tidak diterima.'
-                },
-                { status: 422 }
-            );
-        }
-
         // Penegakan aturan Final Submit di sisi server (ACT-08 / T-14)
         if (is_final_submit === true) {
             if (
@@ -564,13 +548,12 @@ if (hasPayloadPhone) {
                 !cleanSekolah ||
                 !parsedTahunLulus ||
                 (cleanPassportStatus === 'SUDAH_ADA' && !cleanPaspor) ||
-                (isMinor && !parentConsentGranted) ||
-                !originalIjazahConfirmed
+                (isMinor && !parentConsentGranted)
             ) {
                 return NextResponse.json(
                     {
                         success: false,
-                        message: 'Lengkapi identitas, email, kontak orang tua/wali, persetujuan wali bagi pendaftar di bawah 18 tahun, status paspor, data pendidikan, dan pernyataan Ijazah asli sebelum mengirim pendaftaran.'
+                        message: 'Lengkapi identitas, email, kontak orang tua/wali, persetujuan wali bagi pendaftar di bawah 18 tahun, status paspor, dan data pendidikan sebelum mengirim pendaftaran.'
                     },
                     { status: 400 }
                 );
@@ -632,7 +615,6 @@ if (hasPayloadPhone) {
                 ? (currentRecord.parent_consent_at || new Date().toISOString())
                 : null,
             parent_consent_version: parentConsentGranted ? PARENT_CONSENT_VERSION : null,
-            ijazah_original_confirmed: originalIjazahConfirmed,
             alamat_lengkap: cleanAlamat,
             asal_sekolah: cleanSekolah,
             tahun_lulus: parsedTahunLulus,

@@ -346,7 +346,7 @@ export async function GET(req) {
 
     const supabase = getSupabaseAdmin();
     const pendaftarColumns = userSession
-      ? 'id, no_wa, bukti_bayar_url, status_pembayaran, status_pendaftaran, catatan_admin, nama_orang_tua_wali, no_wa_orang_tua_wali, email, passport_status, is_minor, parent_consent_granted, parent_consent_at, parent_consent_version, ijazah_original_confirmed, nominal_tagihan'
+      ? 'id, no_wa, bukti_bayar_url, status_pembayaran, status_pendaftaran, catatan_admin, nama_orang_tua_wali, no_wa_orang_tua_wali, email, passport_status, is_minor, parent_consent_granted, parent_consent_at, parent_consent_version, nominal_tagihan'
       : 'id, no_wa, bukti_bayar_url, status_pembayaran, status_pendaftaran, catatan_admin';
     let pendaftarQuery = supabase
       .from('pendaftar')
