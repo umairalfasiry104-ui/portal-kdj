@@ -1909,14 +1909,6 @@ useEffect(() => {
                                 />
                             )}
 
-                            {adminUser?.role === 'Super Admin' && (
-                                <AdminFinancialDocumentsPanel
-                                    key={selectedUser.id}
-                                    pendaftarId={selectedUser.id}
-                                    documents={financialDocumentInfo}
-                                    loading={financialDocumentLoading}
-                                />
-                            )}
 
                             {/* PEMERIKSAAN DOKUMEN PERSYARATAN */}
                             {['Super Admin', 'Admin Verifikator', 'Admin Viewer'].includes(adminUser?.role) && (
