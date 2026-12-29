@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 function formatRupiah(value) {
     return new Intl.NumberFormat('id-ID', {
@@ -11,9 +11,9 @@ function formatRupiah(value) {
 }
 
 function formatDate(value) {
-    if (!value) return '—';
+    if (!value) return '?';
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '—';
+    if (Number.isNaN(date.getTime())) return '?';
     return new Intl.DateTimeFormat('id-ID', {
         timeZone: 'Asia/Jakarta',
         dateStyle: 'medium',
@@ -32,13 +32,76 @@ const DELIVERY_LABEL = {
 export default function AdminFinancialDocumentsPanel({
     pendaftarId,
     documents = [],
-    loading = false
+    loading = false,
+    adminRole = ''
 }) {
     const [refreshedItems, setRefreshedItems] = useState(null);
     const items = refreshedItems ?? documents;
     const [busyOutboxId, setBusyOutboxId] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
+    const [preRenderOverview, setPreRenderOverview] = useState(null);
+    const [preRenderLoading, setPreRenderLoading] = useState(adminRole === 'Super Admin');
+    const [preRenderBusy, setPreRenderBusy] = useState(false);
+    const [preRenderError, setPreRenderError] = useState('');
+    const [preRenderResults, setPreRenderResults] = useState([]);
+
+    const refreshPreRenderOverview = async () => {
+        const response = await fetch('/api/admin/financial-documents/prerender', {
+            cache: 'no-store'
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || result?.success !== true) {
+            throw new Error(result?.message || 'Ringkasan pre-render PDF gagal dimuat.');
+        }
+        setPreRenderOverview(result);
+        return result;
+    };
+
+    useEffect(() => {
+        if (adminRole !== 'Super Admin') return undefined;
+        let active = true;
+        fetch('/api/admin/financial-documents/prerender', { cache: 'no-store' })
+            .then(async (response) => {
+                const result = await response.json().catch(() => null);
+                if (!response.ok || result?.success !== true) {
+                    throw new Error(result?.message || 'Ringkasan pre-render PDF gagal dimuat.');
+                }
+                if (active) setPreRenderOverview(result);
+            })
+            .catch((loadError) => {
+                if (active) setPreRenderError(loadError?.message || 'Ringkasan pre-render PDF gagal dimuat.');
+            })
+            .finally(() => {
+                if (active) setPreRenderLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [adminRole]);
+
+    const runPreRenderBatch = async () => {
+        setPreRenderBusy(true);
+        setPreRenderError('');
+        setPreRenderResults([]);
+        try {
+            const response = await fetch('/api/admin/financial-documents/prerender', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ limit: 5 })
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success !== true) {
+                throw new Error(result?.message || 'Batch pre-render PDF gagal diproses.');
+            }
+            setPreRenderResults(Array.isArray(result.results) ? result.results : []);
+            await refreshPreRenderOverview();
+        } catch (renderError) {
+            setPreRenderError(renderError?.message || 'Batch pre-render PDF gagal diproses.');
+        } finally {
+            setPreRenderBusy(false);
+        }
+    };
 
     const refresh = async () => {
         if (!pendaftarId) return;
@@ -125,6 +188,67 @@ export default function AdminFinancialDocumentsPanel({
                 </p>
             </div>
 
+            {adminRole === 'Super Admin' && (
+                <section className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h4 className="text-xs font-extrabold uppercase tracking-wide text-emerald-950">
+                                Pre-Render PDF Belum Terbuat
+                            </h4>
+                            <p className="mt-1 text-[11px] text-slate-600">
+                                Membuat PDF invoice/kuitansi tanpa mengirim WhatsApp atau mengubah status antrean.
+                                SUPERSEDED, outbox FAILED, dan status selain ISSUED/PAID akan dilewati.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={runPreRenderBatch}
+                            disabled={preRenderBusy || preRenderLoading || Number(preRenderOverview?.summary?.ready_to_render || 0) < 1}
+                            className="rounded-lg bg-emerald-800 px-3 py-2 text-[11px] font-extrabold text-white transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {preRenderBusy ? 'Merender...' : 'Render Batch (maks 5)'}
+                        </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                        {[
+                            { label: 'Siap render', value: preRenderOverview?.summary?.ready_to_render ?? '?' },
+                            { label: 'Sudah ter-render', value: preRenderOverview?.summary?.already_rendered ?? '?' },
+                            { label: 'Dikecualikan', value: preRenderOverview?.summary?.excluded ?? '?' }
+                        ].map((item) => (
+                            <div key={item.label} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+                                <p className="text-[9px] font-bold uppercase leading-tight text-slate-500">{item.label}</p>
+                                <p className="mt-1 text-lg font-black tabular-nums text-slate-900">{preRenderLoading ? '?' : item.value}</p>
+                            </div>
+                        ))}
+                    </div>
+
+                    {preRenderError && (
+                        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-[11px] font-semibold text-red-700">
+                            {preRenderError}
+                        </p>
+                    )}
+
+                    {preRenderResults.length > 0 && (
+                        <div role="status" className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5">
+                            <p className="text-[10px] font-extrabold uppercase text-slate-600">
+                                Hasil: {preRenderResults.filter((item) => item.ok).length} berhasil ? {preRenderResults.filter((item) => !item.ok).length} gagal/dilewati
+                            </p>
+                            {preRenderResults.map((item, index) => (
+                                <div key={item.document_id || index} className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                                    <span className="font-semibold text-slate-700">
+                                        {item.document_type || 'Dokumen'} ? {item.status || '?'}
+                                    </span>
+                                    <span className={item.ok ? 'font-bold text-emerald-700' : 'font-bold text-rose-700'}>
+                                        {item.ok ? 'PDF siap' : (item.error_code || 'Gagal')}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </section>
+            )}
+
             {error && (
                 <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
                     {error}
@@ -157,8 +281,8 @@ export default function AdminFinancialDocumentsPanel({
                                     <p className="mt-1 text-base font-black text-slate-900">{formatRupiah(document.amount_idr)}</p>
                                     <p className="mt-1 text-[10px] text-slate-500">
                                         Terbit {formatDate(document.issued_at)}
-                                        {document.due_at ? ' • Jatuh tempo ' + formatDate(document.due_at) : ''}
-                                        {document.paid_at ? ' • Lunas ' + formatDate(document.paid_at) : ''}
+                                        {document.due_at ? ' ? Jatuh tempo ' + formatDate(document.due_at) : ''}
+                                        {document.paid_at ? ' ? Lunas ' + formatDate(document.paid_at) : ''}
                                     </p>
                                 </div>
                                 <span className={

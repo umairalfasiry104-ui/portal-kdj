@@ -9,12 +9,6 @@ function fail(message, status = 400, code = 'INVALID_LEAD_RETENTION_REQUEST') {
   return NextResponse.json({ success: false, code, message }, { status });
 }
 
-function maskPhone(value) {
-  const digits = String(value || '').replace(/\D/g, '');
-  if (digits.length < 8) return '***';
-  return digits.slice(0, 4) + '*'.repeat(Math.max(2, digits.length - 7)) + digits.slice(-3);
-}
-
 async function authorize(req) {
   const auth = await requireAdminSession(req);
   if (!auth.authorized) return { ok: false, response: auth.response };
@@ -41,100 +35,28 @@ function mapRpcError(error) {
   return null;
 }
 
-async function readBatchSnapshot(supabase, batchId, offset = 0, pageSize = 200) {
-  const { data: batch, error: batchError } = await supabase
-    .from('kdj_lead_retention_batches')
-    .select('id,status,retention_months,cutoff_at,total_items,eligible_items,blocked_items,preview_summary,created_by_type,created_at,approved_at,approval_reason,executed_at,execution_reason,execution_summary')
-    .eq('id', batchId)
-    .maybeSingle();
-  if (batchError) throw batchError;
-  if (!batch) return null;
-
-  const { data: items, error: itemError, count: itemsCount } = await supabase
-    .from('kdj_lead_retention_batch_items')
-    .select('id,entity_type,pendaftar_id,profile_id,last_activity_at,status,block_reason,created_at', { count: 'exact' })
-    .eq('batch_id', batchId)
-    .order('last_activity_at', { ascending: true })
-    .range(offset, offset + pageSize - 1);
-  if (itemError) throw itemError;
-
-  const pendaftarIds = [...new Set((items || []).map((item) => item.pendaftar_id).filter(Boolean))];
-  const profileIds = [...new Set((items || []).map((item) => item.profile_id).filter(Boolean))];
-  const statuses = ['ELIGIBLE', 'BLOCKED', 'DELETED', 'STALE'];
-  const [pendaftarResult, profilesResult, storageResult, logResult, ...statusResults] = await Promise.all([
-    pendaftarIds.length
-      ? supabase.from('pendaftar').select('id,no_wa,phone').in('id', pendaftarIds)
-      : Promise.resolve({ data: [], error: null }),
-    profileIds.length
-      ? supabase.from('kdj_followup_profiles').select('profile_id,phone_local,opted_out_at').in('profile_id', profileIds)
-      : Promise.resolve({ data: [], error: null }),
-    supabase.from('kdj_lead_retention_storage_queue').select('id,status').eq('batch_id', batchId),
-    supabase.from('kdj_lead_retention_deletion_log')
-      .select('id,source_entity_type,source_ref_hash,retained_as_suppression,deleted_tables,storage_objects_queued,deleted_at')
-      .eq('batch_id', batchId).order('deleted_at', { ascending: false }).limit(100),
-    ...statuses.map((status) => supabase
-      .from('kdj_lead_retention_batch_items')
-      .select('id', { count: 'exact', head: true })
-      .eq('batch_id', batchId)
-      .eq('status', status))
-  ]);
-  if (pendaftarResult.error) throw pendaftarResult.error;
-  if (profilesResult.error) throw profilesResult.error;
-  if (storageResult.error) throw storageResult.error;
-  if (logResult.error) throw logResult.error;
-  for (const statusResult of statusResults) {
-    if (statusResult.error) throw statusResult.error;
-  }
-
-  const statusCounts = Object.fromEntries(statuses.map((status, index) => [
-    status.toLowerCase(),
-    statusResults[index].count || 0
-  ]));
-  const pendaftarById = new Map((pendaftarResult.data || []).map((row) => [row.id, row]));
-  const profileById = new Map((profilesResult.data || []).map((row) => [row.profile_id, row]));
-  const storageRows = storageResult.data || [];
-
-  return {
-    batch,
-    items_count: itemsCount || 0,
-    items_offset: offset,
-    status_counts: statusCounts,
-    items_page_size: pageSize,
-    items: (items || []).map((item) => {
-      const pendaftar = item.pendaftar_id ? pendaftarById.get(item.pendaftar_id) : null;
-      const profile = item.profile_id ? profileById.get(item.profile_id) : null;
-      return {
-        id: item.id,
-        entity_type: item.entity_type,
-        last_activity_at: item.last_activity_at,
-        status: item.status,
-        block_reason: item.block_reason,
-        phone_masked: maskPhone(profile?.phone_local || pendaftar?.no_wa || pendaftar?.phone),
-        opt_out: Boolean(profile?.opted_out_at)
-      };
-    }),
-    storage: {
-      pending: storageRows.filter((row) => row.status === 'PENDING').length,
-      failed: storageRows.filter((row) => row.status === 'FAILED').length,
-      done: storageRows.filter((row) => row.status === 'DONE').length
-    },
-    deletion_logs: logResult.data || []
-  };
+async function readBatchSnapshot(supabase, actorAdminId, batchId, offset = 0, pageSize = 200) {
+  const { data, error } = await supabase.rpc('kdj_admin_get_lead_retention_batch_snapshot', {
+    p_actor_admin_id: actorAdminId,
+    p_batch_id: batchId,
+    p_offset: offset,
+    p_page_size: pageSize
+  });
+  if (error) throw error;
+  return data || null;
 }
 
 async function processStorageQueue(supabase, actorAdminId, batchId) {
-  const { data: queue, error: queueError } = await supabase
-    .from('kdj_lead_retention_storage_queue')
-    .select('id,bucket_id,object_path')
-    .eq('batch_id', batchId)
-    .in('status', ['PENDING', 'FAILED'])
-    .not('object_path', 'is', null)
-    .order('created_at', { ascending: true })
-    .limit(STORAGE_BATCH_LIMIT);
+  const { data: queue, error: queueError } = await supabase.rpc('kdj_admin_get_lead_retention_storage_queue', {
+    p_actor_admin_id: actorAdminId,
+    p_batch_id: batchId,
+    p_limit: STORAGE_BATCH_LIMIT
+  });
   if (queueError) throw queueError;
 
+  const entries = Array.isArray(queue) ? queue : [];
   const groups = new Map();
-  for (const entry of queue || []) {
+  for (const entry of entries) {
     const group = groups.get(entry.bucket_id) || [];
     group.push(entry);
     groups.set(entry.bucket_id, group);
@@ -142,36 +64,37 @@ async function processStorageQueue(supabase, actorAdminId, batchId) {
 
   let completed = 0;
   let failed = 0;
-  for (const [bucketId, entries] of groups.entries()) {
+  for (const [bucketId, bucketEntries] of groups.entries()) {
     const { error: storageError } = await supabase.storage
       .from(bucketId)
-      .remove(entries.map((entry) => entry.object_path));
+      .remove(bucketEntries.map((entry) => entry.object_path));
 
     const { data: recorded, error: recordError } = await supabase.rpc('kdj_admin_record_lead_retention_storage_result', {
       p_actor_admin_id: actorAdminId,
-      p_queue_ids: entries.map((entry) => entry.id),
+      p_queue_ids: bucketEntries.map((entry) => entry.id),
       p_success: !storageError,
       p_error_code: storageError ? 'STORAGE_DELETE_FAILED' : null
     });
     if (recordError) throw recordError;
+
     const updated = Number(recorded?.updated || 0);
     if (storageError) failed += updated;
     else completed += updated;
   }
 
-  const { data: remaining, error: remainingError } = await supabase
-    .from('kdj_lead_retention_storage_queue')
-    .select('id,status')
-    .eq('batch_id', batchId)
-    .in('status', ['PENDING', 'FAILED']);
-  if (remainingError) throw remainingError;
+  const { data: counts, error: countsError } = await supabase.rpc('kdj_admin_get_lead_retention_storage_counts', {
+    p_actor_admin_id: actorAdminId,
+    p_batch_id: batchId
+  });
+  if (countsError) throw countsError;
 
+  const remaining = Number(counts?.pending || 0) + Number(counts?.failed || 0);
   return {
-    attempted: (queue || []).length,
+    attempted: entries.length,
     completed,
     failed,
-    remaining: (remaining || []).length,
-    limit_reached: (queue || []).length === STORAGE_BATCH_LIMIT
+    remaining,
+    limit_reached: entries.length === STORAGE_BATCH_LIMIT
   };
 }
 
@@ -191,20 +114,28 @@ export async function GET(req) {
       return fail('Posisi halaman retensi tidak valid.', 400, 'INVALID_RETENTION_OFFSET');
     }
 
-    const { data: batches, error } = await supabase
-      .from('kdj_lead_retention_batches')
-      .select('id,status,retention_months,cutoff_at,total_items,eligible_items,blocked_items,preview_summary,created_by_type,created_at,approved_at,executed_at')
-      .order('created_at', { ascending: false })
-      .limit(10);
-    if (error) throw error;
+    const { data, error } = await supabase.rpc('kdj_admin_get_lead_retention_batches', {
+      p_actor_admin_id: auth.admin.id
+    });
+    if (error) {
+      const mapped = mapRpcError(error);
+      if (mapped) return mapped;
+      throw error;
+    }
 
+    const batches = Array.isArray(data?.batches) ? data.batches : [];
     const selectedBatchId = requestedBatchId || batches?.[0]?.id || null;
-    const snapshot = selectedBatchId ? await readBatchSnapshot(supabase, selectedBatchId, offset, 200) : null;
-    return NextResponse.json({ success: true, batches: batches || [], snapshot }, {
+    const snapshot = selectedBatchId
+      ? await readBatchSnapshot(supabase, auth.admin.id, selectedBatchId, offset, 200)
+      : null;
+
+    return NextResponse.json({ success: true, batches, snapshot }, {
       headers: { 'Cache-Control': 'no-store' }
     });
   } catch (error) {
-    console.error('[-] /api/admin/lead-retention GET:', error?.message || error);
+    const mapped = mapRpcError(error);
+    if (mapped) return mapped;
+    console.error('[-] /api/admin/lead-retention GET failed.');
     return fail('Data retensi lead gagal dimuat.', 503, 'LEAD_RETENTION_READ_FAILED');
   }
 }
@@ -227,7 +158,7 @@ export async function POST(req) {
     return fail('Aksi retensi tidak dikenal.');
   }
   if (reason.length < 5 || reason.length > 500) {
-    return fail('Alasan tindakan wajib 5–500 karakter.', 422, 'INVALID_RETENTION_REASON');
+    return fail('Alasan tindakan wajib 5?500 karakter.', 422, 'INVALID_RETENTION_REASON');
   }
   if (['APPROVE', 'EXECUTE', 'RETRY_STORAGE'].includes(action) && (!batchId || !UUID.test(batchId))) {
     return fail('ID batch retensi tidak valid.', 400, 'INVALID_BATCH_ID');
@@ -262,7 +193,9 @@ export async function POST(req) {
       };
     } else {
       const storage = await processStorageQueue(supabase, auth.admin.id, batchId);
-      return NextResponse.json({ success: true, action, storage });
+      return NextResponse.json({ success: true, action, storage }, {
+        headers: { 'Cache-Control': 'no-store' }
+      });
     }
 
     const { data, error } = await supabase.rpc(rpcName, rpcArgs);
@@ -287,7 +220,9 @@ export async function POST(req) {
         : 'Tindakan retensi berhasil diproses.'
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
-    console.error('[-] /api/admin/lead-retention POST:', error?.message || error);
+    const mapped = mapRpcError(error);
+    if (mapped) return mapped;
+    console.error('[-] /api/admin/lead-retention POST failed.');
     return fail('Tindakan retensi gagal diproses. Periksa status batch sebelum mencoba ulang.', 503, 'LEAD_RETENTION_ACTION_FAILED');
   }
 }
