@@ -316,12 +316,12 @@ export default function AdminFinancialDocumentsPanel({
                     {preRenderResults.length > 0 && (
                         <div role="status" className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5">
                             <p className="text-[10px] font-extrabold uppercase text-slate-600">
-                                Hasil: {preRenderResults.filter((item) => item.ok).length} berhasil ? {preRenderResults.filter((item) => !item.ok).length} gagal/dilewati
+                                Hasil: {preRenderResults.filter((item) => item.ok).length} berhasil · {preRenderResults.filter((item) => !item.ok).length} gagal/dilewati
                             </p>
                             {preRenderResults.map((item, index) => (
                                 <div key={item.document_id || index} className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
                                     <span className="font-semibold text-slate-700">
-                                        {item.document_type || 'Dokumen'} ? {item.status || '?'}
+                                        {item.document_type || 'Dokumen'} · {item.status || '?'}
                                     </span>
                                     <span className={item.ok ? 'font-bold text-emerald-700' : 'font-bold text-rose-700'}>
                                         {item.ok ? 'PDF siap' : (item.error_code || 'Gagal')}
@@ -470,8 +470,8 @@ export default function AdminFinancialDocumentsPanel({
                                     <p className="mt-1 text-base font-black text-slate-900">{formatRupiah(document.amount_idr)}</p>
                                     <p className="mt-1 text-[10px] text-slate-500">
                                         Terbit {formatDate(document.issued_at)}
-                                        {document.due_at ? ' ? Jatuh tempo ' + formatDate(document.due_at) : ''}
-                                        {document.paid_at ? ' ? Lunas ' + formatDate(document.paid_at) : ''}
+                                        {document.due_at ? ' · Jatuh tempo ' + formatDate(document.due_at) : ''}
+                                        {document.paid_at ? ' · Lunas ' + formatDate(document.paid_at) : ''}
                                     </p>
                                 </div>
                                 <span className={

@@ -6,6 +6,10 @@ const nextConfig = {
     agentUpgrade: 'security',
   },
   cacheComponents: true,
+  outputFileTracingIncludes: {
+    '/api/admin/financial-documents/prerender': ['./public/kdj-logo.png'],
+    '/api/internal/financial-documents/render': ['./public/kdj-logo.png'],
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

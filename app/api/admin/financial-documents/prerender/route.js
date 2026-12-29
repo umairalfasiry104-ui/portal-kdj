@@ -25,21 +25,26 @@ async function authorize(request) {
 }
 
 function safeErrorCode(error) {
-  const candidate = String(error?.safeCode || error?.code || error?.message || '');
-  const known = [
-    'KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED',
-    'FINANCIAL_DOCUMENT_PDF_TOO_LARGE',
-    'FINANCIAL_DOCUMENT_NOT_FOUND',
-    'FINANCIAL_DOCUMENT_PDF_RENDER_FAILED',
-    'FINANCIAL_DOCUMENT_PDF_UPLOAD_FAILED',
-    'FINANCIAL_DOCUMENT_PDF_METADATA_FAILED',
-    'STORED_PDF_CHECKSUM_FAILED',
-    'DOCUMENT_NOT_RENDERABLE',
-    'SUPERSEDED_DOCUMENT',
-    'OUTBOX_FAILED',
-    'ALREADY_RENDERED'
-  ];
-  return known.find((code) => candidate.includes(code)) || 'FINANCIAL_DOCUMENT_PRERENDER_FAILED';
+  // Inspect details only for allowlisted classification; never log raw messages or paths.
+  const details = [error?.safeCode, error?.code, error?.message, error?.path].filter(Boolean).join(' ');
+
+  if (details.includes('KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED')) return 'KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED';
+  if (/KDJ_ISSUER_SIGNATURE_BASE64|KDJ_ISSUER_SIGNATURE_HASH_MISMATCH|Signature asset must be/i.test(details)) return 'SIGNATURE_INVALID';
+  if (error?.code === 'ENOENT' && (details.includes('Helvetica.afm') || details.includes('/data/') || details.includes('standard-fonts'))) return 'PDF_FONT_ASSET_MISSING';
+  if (error?.code === 'ENOENT' && details.toLowerCase().includes('kdj-logo.png')) return 'PDF_LOGO_ASSET_MISSING';
+  if (/Financial PDF upload failed:|FINANCIAL_DOCUMENT_PDF_UPLOAD_FAILED/i.test(details)) return 'STORAGE_UPLOAD_FAILED';
+  if (/Failed to persist financial PDF metadata:|FINANCIAL_DOCUMENT_PDF_METADATA_FAILED/i.test(details)) return 'MARK_RENDERED_RPC_FAILED';
+  if (/Stored financial PDF is missing or its checksum|STORED_PDF_CHECKSUM_FAILED/i.test(details)) return 'STORED_PDF_CHECKSUM_FAILED';
+  if (/KDJ_LOGO_ASSET_HASH_MISMATCH|Logo asset must/i.test(details)) return 'PDF_LOGO_ASSET_INVALID';
+  if (details.includes('FINANCIAL_DOCUMENT_PDF_TOO_LARGE')) return 'FINANCIAL_DOCUMENT_PDF_TOO_LARGE';
+  if (details.includes('FINANCIAL_DOCUMENT_NOT_FOUND')) return 'FINANCIAL_DOCUMENT_NOT_FOUND';
+  if (details.includes('FINANCIAL_DOCUMENT_PDF_RENDER_FAILED')) return 'FINANCIAL_DOCUMENT_PDF_RENDER_FAILED';
+  if (details.includes('DOCUMENT_NOT_RENDERABLE')) return 'DOCUMENT_NOT_RENDERABLE';
+  if (details.includes('SUPERSEDED_DOCUMENT')) return 'SUPERSEDED_DOCUMENT';
+  if (details.includes('OUTBOX_FAILED')) return 'OUTBOX_FAILED';
+  if (details.includes('ALREADY_RENDERED')) return 'ALREADY_RENDERED';
+
+  return 'RENDER_HELPER_FAILED';
 }
 
 function resultRow(documentId, documentType, status, ok, errorCode = null) {
