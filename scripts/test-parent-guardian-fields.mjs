@@ -38,7 +38,7 @@ assert.ok(page.includes('Persetujuan Orang Tua/Wali'));
 assert.ok(page.includes('Kotak ini tidak dicentang otomatis'));
 assert.ok(page.includes('isMinorByBirthDate(formData.tanggal_lahir)'));
 assert.ok(page.includes('formData.email'));
-for (const key of ['email', 'passport_status', 'parent_consent_granted', 'ijazah_original_confirmed']) {
+for (const key of ['email', 'passport_status', 'parent_consent_granted']) {
   assert.ok(page.includes('parsed.' + key), key + ' local session hydration');
   assert.ok(page.includes('data.user.' + key), key + ' OTP hydration');
   assert.ok(page.includes('data.pendaftar.' + key), key + ' DB refresh hydration');
@@ -52,7 +52,7 @@ assert.ok(saveApi.includes('timeZone: \'Asia/Jakarta\''));
 assert.ok(saveApi.includes('(isMinor && !parentConsentGranted)'));
 assert.ok(saveApi.includes('email: cleanEmail || null'));
 assert.ok(saveApi.includes('parent_consent_at: parentConsentGranted'));
-assert.ok(saveApi.includes('ijazah_original_confirmed: originalIjazahConfirmed'));
+assert.ok(!saveApi.includes('ijazah_original_confirmed'));
 assert.ok(saveApi.includes('no_paspor: cleanPassportStatus === \'SUDAH_ADA\' ? cleanPaspor : null'));
 const botNotifyStart = saveApi.lastIndexOf('callWaBotApi(');
 const botNotifyBlock = saveApi.slice(botNotifyStart);

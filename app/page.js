@@ -125,7 +125,6 @@ export default function PortalKDJ() {
         nama_orang_tua_wali: '',
         no_wa_orang_tua_wali: '',
         parent_consent_granted: false,
-        ijazah_original_confirmed: false,
         tempat_lahir: '',
         tanggal_lahir: '',
         jenis_kelamin: 'Laki-laki',
@@ -225,7 +224,6 @@ export default function PortalKDJ() {
                         nama_orang_tua_wali: prev.nama_orang_tua_wali || data.pendaftar.nama_orang_tua_wali || '',
                         no_wa_orang_tua_wali: prev.no_wa_orang_tua_wali || data.pendaftar.no_wa_orang_tua_wali || '',
                         parent_consent_granted: data.pendaftar.parent_consent_granted === true,
-                        ijazah_original_confirmed: data.pendaftar.ijazah_original_confirmed === true,
                         tempat_lahir: prev.tempat_lahir || data.pendaftar.tempat_lahir || '',
                         tanggal_lahir: prev.tanggal_lahir || data.pendaftar.tanggal_lahir || '',
                         jenis_kelamin: prev.jenis_kelamin || data.pendaftar.jenis_kelamin || 'Laki-laki',
@@ -276,7 +274,6 @@ export default function PortalKDJ() {
             nama_orang_tua_wali: parsed.nama_orang_tua_wali || '',
             no_wa_orang_tua_wali: parsed.no_wa_orang_tua_wali || '',
             parent_consent_granted: parsed.parent_consent_granted === true,
-            ijazah_original_confirmed: parsed.ijazah_original_confirmed === true,
             tempat_lahir: parsed.tempat_lahir || '',
             tanggal_lahir: parsed.tanggal_lahir || '',
             jenis_kelamin: parsed.jenis_kelamin || 'Laki-laki',
@@ -400,7 +397,6 @@ export default function PortalKDJ() {
                     nama_orang_tua_wali: data.user.nama_orang_tua_wali || '',
                     no_wa_orang_tua_wali: data.user.no_wa_orang_tua_wali || '',
                     parent_consent_granted: data.user.parent_consent_granted === true,
-                    ijazah_original_confirmed: data.user.ijazah_original_confirmed === true,
                     tempat_lahir: data.user.tempat_lahir || '',
                     tanggal_lahir: data.user.tanggal_lahir || '',
                     jenis_kelamin: data.user.jenis_kelamin || 'Laki-laki',
@@ -433,7 +429,6 @@ export default function PortalKDJ() {
             nama_orang_tua_wali: customer.nama_orang_tua_wali || '',
             no_wa_orang_tua_wali: customer.no_wa_orang_tua_wali || '',
             parent_consent_granted: customer.parent_consent_granted === true,
-            ijazah_original_confirmed: customer.ijazah_original_confirmed === true,
             tempat_lahir: customer.tempat_lahir || '',
             tanggal_lahir: customer.tanggal_lahir || '',
             jenis_kelamin: customer.jenis_kelamin || 'Laki-laki',
@@ -599,12 +594,6 @@ export default function PortalKDJ() {
                 setWizardStep(1);
                 return;
             }
-            if (formData.ijazah_original_confirmed !== true) {
-                alert('Anda wajib menyatakan bahwa dokumen yang diunggah adalah Ijazah asli. SKL sementara tidak diterima.');
-                setWizardStep(3);
-                return;
-            }
-
             const requiredDocs = ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'];
             if (formData.passport_status === 'SUDAH_ADA') requiredDocs.push('paspor');
             const missingDocs = requiredDocs.filter((doc) => !uploadedDocs[doc]);
@@ -1331,9 +1320,6 @@ export default function PortalKDJ() {
                                 <div className="border-l-4 border-[#06315b] pl-3">
                                     <h2 className="text-base font-bold text-[#06315b]">3. Upload Berkas Pendaftaran</h2>
                                     <p className="text-xs text-slate-500">Unggah file PDF/JPEG/PNG berukuran 1 byte–5 MB. Upload akademik dapat dilakukan sebelum pembayaran biaya pendaftaran.</p>
-                                    <p className="mt-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold leading-relaxed text-red-900">
-                                        IJAZAH ASLI WAJIB. Unggah scan Ijazah asli SMA/MA/Pesantren sederajat. SKL sementara atau surat keterangan lulus tidak diterima.
-                                    </p>
                                 </div>
 
                                 <div className="space-y-4">
@@ -1342,7 +1328,7 @@ export default function PortalKDJ() {
                                         ...(formData.passport_status === 'SUDAH_ADA'
                                             ? [{ id: 'paspor', title: 'Scan Halaman Identitas Paspor Aktif', req: 'Wajib' }]
                                             : []),
-                                        { id: 'ijazah', title: 'Scan IJAZAH ASLI SMA / MA / Pesantren Sederajat', req: 'Wajib — SKL tidak diterima' },
+                                        { id: 'ijazah', title: 'Scan Ijazah SMA / MA / Pesantren Sederajat', req: 'Wajib' },
                                         { id: 'transkrip', title: 'Transkrip Nilai / SKHUN', req: 'Wajib' },
                                         { id: 'akta_kelahiran', title: 'Scan Akta Kelahiran', req: 'Wajib' }
                                     ].map((doc) => {
