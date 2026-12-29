@@ -45,6 +45,12 @@ export default function AdminFinancialDocumentsPanel({
     const [preRenderBusy, setPreRenderBusy] = useState(false);
     const [preRenderError, setPreRenderError] = useState('');
     const [preRenderResults, setPreRenderResults] = useState([]);
+    const [emailDispatchOverview, setEmailDispatchOverview] = useState(null);
+    const [emailDispatchLoading, setEmailDispatchLoading] = useState(adminRole === 'Super Admin');
+    const [emailDispatchBusy, setEmailDispatchBusy] = useState('');
+    const [emailDispatchError, setEmailDispatchError] = useState('');
+    const [emailDispatchResults, setEmailDispatchResults] = useState([]);
+    const [emailConfirmMode, setEmailConfirmMode] = useState('');
 
     const refreshPreRenderOverview = async () => {
         const response = await fetch('/api/admin/financial-documents/prerender', {
@@ -100,6 +106,84 @@ export default function AdminFinancialDocumentsPanel({
             setPreRenderError(renderError?.message || 'Batch pre-render PDF gagal diproses.');
         } finally {
             setPreRenderBusy(false);
+        }
+    };
+
+    const refreshEmailDispatchOverview = async () => {
+        const response = await fetch('/api/admin/financial-documents/dispatch-email', { cache: 'no-store' });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || result?.success !== true) {
+            throw new Error(result?.message || 'Ringkasan dispatcher email gagal dimuat.');
+        }
+        setEmailDispatchOverview(result);
+        return result;
+    };
+
+    useEffect(() => {
+        if (adminRole !== 'Super Admin') return undefined;
+        let active = true;
+        fetch('/api/admin/financial-documents/dispatch-email', { cache: 'no-store' })
+            .then(async (response) => {
+                const result = await response.json().catch(() => null);
+                if (!response.ok || result?.success !== true) {
+                    throw new Error(result?.message || 'Ringkasan dispatcher email gagal dimuat.');
+                }
+                if (active) setEmailDispatchOverview(result);
+            })
+            .catch((loadError) => {
+                if (active) setEmailDispatchError(loadError?.message || 'Ringkasan dispatcher email gagal dimuat.');
+            })
+            .finally(() => {
+                if (active) setEmailDispatchLoading(false);
+            });
+        return () => { active = false; };
+    }, [adminRole]);
+
+    const runEmailDryRun = async () => {
+        setEmailDispatchBusy('dry-run');
+        setEmailDispatchError('');
+        setEmailDispatchResults([]);
+        try {
+            const response = await fetch('/api/admin/financial-documents/dispatch-email', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ limit: 5, dry_run: true })
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success !== true) {
+                throw new Error(result?.message || 'Pratinjau email gagal diproses.');
+            }
+            setEmailDispatchResults(Array.isArray(result.results) ? result.results : []);
+            await refreshEmailDispatchOverview();
+        } catch (previewError) {
+            setEmailDispatchError(previewError?.message || 'Pratinjau email gagal diproses.');
+        } finally {
+            setEmailDispatchBusy('');
+        }
+    };
+
+    const sendConfirmedEmailBatch = async () => {
+        const limit = emailConfirmMode === 'single' ? 1 : 5;
+        setEmailDispatchBusy('send');
+        setEmailDispatchError('');
+        setEmailDispatchResults([]);
+        setEmailConfirmMode('');
+        try {
+            const response = await fetch('/api/admin/financial-documents/dispatch-email', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ limit })
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success !== true) {
+                throw new Error(result?.message || 'Pengiriman email dokumen gagal diproses.');
+            }
+            setEmailDispatchResults(Array.isArray(result.results) ? result.results : []);
+            await refreshEmailDispatchOverview();
+        } catch (sendError) {
+            setEmailDispatchError(sendError?.message || 'Pengiriman email dokumen gagal diproses.');
+        } finally {
+            setEmailDispatchBusy('');
         }
     };
 
@@ -244,6 +328,111 @@ export default function AdminFinancialDocumentsPanel({
                                     </span>
                                 </div>
                             ))}
+                        </div>
+                    )}
+                </section>
+            )}
+
+            {adminRole === 'Super Admin' && (
+                <section className="space-y-3 rounded-xl border border-sky-200 bg-sky-50/40 p-3 sm:p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h4 className="text-xs font-extrabold uppercase tracking-wide text-sky-950">
+                                Kirim Dokumen via Email (SMTP)
+                            </h4>
+                            <p className="mt-1 text-[11px] text-slate-600">
+                                Mengirim invoice/kuitansi PDF ke email pendaftar. Preview tidak mengirim email; pengiriman nyata memerlukan konfirmasi.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => refreshEmailDispatchOverview().catch((loadError) => setEmailDispatchError(loadError?.message || 'Ringkasan dispatcher email gagal dimuat.'))}
+                            disabled={emailDispatchLoading || emailDispatchBusy !== ''}
+                            className="rounded-lg border border-sky-300 bg-white px-3 py-2 text-[11px] font-bold text-sky-900 disabled:opacity-50"
+                        >
+                            Perbarui Ringkasan
+                        </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                        {[
+                            { label: 'Siap Kirim', value: emailDispatchOverview?.summary?.ready_to_send ?? '?' },
+                            { label: 'Belum Punya Email', value: emailDispatchOverview?.summary?.email_missing ?? '?' },
+                            { label: 'Belum Ter-render', value: emailDispatchOverview?.summary?.not_rendered ?? '?' },
+                            { label: 'Terkirim', value: emailDispatchOverview?.summary?.sent ?? '?' },
+                            { label: 'Dikecualikan', value: emailDispatchOverview?.summary?.excluded ?? '?' }
+                        ].map((item) => (
+                            <div key={item.label} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+                                <p className="text-[9px] font-bold uppercase leading-tight text-slate-500">{item.label}</p>
+                                <p className="mt-1 text-lg font-black tabular-nums text-slate-900">{emailDispatchLoading ? '?' : item.value}</p>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                        <button
+                            type="button"
+                            onClick={runEmailDryRun}
+                            disabled={emailDispatchBusy !== '' || emailDispatchLoading}
+                            className="rounded-lg border border-sky-300 bg-white px-3 py-2 text-[11px] font-extrabold text-sky-900 disabled:opacity-50"
+                        >
+                            {emailDispatchBusy === 'dry-run' ? 'Memeriksa...' : 'Cek Pratinjau (Dry Run)'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setEmailConfirmMode('single')}
+                            disabled={emailDispatchBusy !== '' || emailDispatchLoading || Number(emailDispatchOverview?.summary?.ready_to_send || 0) < 1}
+                            className="rounded-lg bg-sky-800 px-3 py-2 text-[11px] font-extrabold text-white hover:bg-sky-900 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            Kirim 1 Dokumen Uji
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setEmailConfirmMode('batch')}
+                            disabled={emailDispatchBusy !== '' || emailDispatchLoading || Number(emailDispatchOverview?.summary?.ready_to_send || 0) < 1}
+                            className="rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-extrabold text-white hover:bg-[#042444] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            Kirim Batch Email (maks 5)
+                        </button>
+                    </div>
+
+                    <p className="text-[10px] leading-relaxed text-slate-600">
+                        Pendaftar yang belum memiliki email tidak akan dikirimi dokumen. Buka detail pendaftar lalu gunakan tombol <strong>Tautkan Email</strong> untuk menautkan alamat email terlebih dahulu.
+                    </p>
+
+                    {emailDispatchError && (
+                        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-[11px] font-semibold text-red-700">{emailDispatchError}</p>
+                    )}
+
+                    {emailDispatchResults.length > 0 && (
+                        <div role="status" className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5">
+                            <p className="text-[10px] font-extrabold uppercase text-slate-600">Hasil pratinjau/pengiriman</p>
+                            {emailDispatchResults.map((item, index) => (
+                                <div key={item.document_id || index} className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                                    <span className="font-semibold text-slate-700">{item.document_type || 'Dokumen'} · {item.document_number || item.document_id || '—'}</span>
+                                    <span className={item.ok ? 'font-bold text-emerald-700' : 'font-bold text-rose-700'}>
+                                        {item.ok ? (item.status === 'DRY_RUN_READY' ? 'Siap (dry run)' : 'Terkirim') : (item.error_code || item.skipped_reason || 'Dilewati')}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {emailConfirmMode !== '' && (
+                        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="presentation">
+                            <div role="dialog" aria-modal="true" aria-labelledby="financial-email-confirm-title" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+                                <h5 id="financial-email-confirm-title" className="text-sm font-black text-slate-900">Konfirmasi Pengiriman Email</h5>
+                                <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                                    Anda akan mengirim lampiran PDF invoice/kuitansi ke alamat email mahasiswa yang telah tertaut. Tindakan ini mengirim email sungguhan dan tidak dapat ditarik kembali.
+                                </p>
+                                <p className="mt-2 rounded-lg bg-amber-50 p-3 text-[11px] font-semibold text-amber-900">
+                                    {emailConfirmMode === 'single' ? 'Kirim maksimal 1 dokumen.' : 'Kirim maksimal 5 dokumen dalam batch ini.'}
+                                </p>
+                                <div className="mt-4 flex justify-end gap-2">
+                                    <button type="button" onClick={() => setEmailConfirmMode('')} disabled={emailDispatchBusy !== ''} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">Batal</button>
+                                    <button type="button" onClick={sendConfirmedEmailBatch} disabled={emailDispatchBusy !== ''} className="rounded-lg bg-sky-800 px-3 py-2 text-xs font-extrabold text-white disabled:opacity-50">{emailDispatchBusy === 'send' ? 'Mengirim...' : 'Ya, Kirim Email'}</button>
+                                </div>
+                            </div>
                         </div>
                     )}
                 </section>
