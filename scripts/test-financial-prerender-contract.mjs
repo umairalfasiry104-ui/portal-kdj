@@ -8,6 +8,7 @@ const route = fs.readFileSync(path.join(root, 'app/api/admin/financial-documents
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261229130000_kdj_admin_financial_doc_prerender_list_v1.sql'), 'utf8');
 const ui = fs.readFileSync(path.join(root, 'app/admin/components/AdminFinancialDocumentsPanel.jsx'), 'utf8');
 const page = fs.readFileSync(path.join(root, 'app/admin/page.js'), 'utf8');
+const nextConfig = fs.readFileSync(path.join(root, 'next.config.mjs'), 'utf8');
 
 assert.match(route, /requireAdminSession/);
 assert.match(route, /auth\.admin\?\.role !== 'Super Admin'/);
@@ -24,11 +25,20 @@ assert.doesNotMatch(route, /WA_BOT_API_KEY|INTERNAL_API_KEY|x-kdj-bot-api-key|\/
 assert.doesNotMatch(route, /createFinancialDocumentSignedUrl|signedUrl|download_url|expires_at/);
 assert.doesNotMatch(route, /kdj_financial_document_outbox|status\s*:\s*['"]SENT['"]|\.update\(\s*\{[^}]*SENT/s);
 assert.doesNotMatch(route, /export\s+const\s+runtime/);
+assert.match(nextConfig, /cacheComponents:\s*true/);
+assert.match(nextConfig, /outputFileTracingIncludes:\s*\{/);
+assert.match(nextConfig, /['\"]\/api\/admin\/financial-documents\/prerender['\"]:\s*\[['\"]\.\/public\/kdj-logo\.png['\"]\]/);
+assert.match(nextConfig, /['\"]\/api\/internal\/financial-documents\/render['\"]:\s*\[['\"]\.\/public\/kdj-logo\.png['\"]\]/);
 assert.match(route, /document_id:\s*documentId/);
 assert.match(route, /document_type:\s*documentType/);
 assert.match(route, /error_code:\s*errorCode/);
 assert.match(route, /console\.error\([^;]*mapped/);
 assert.match(route, /console\.error\([^;]*safeErrorCode/);
+for (const code of ['SIGNATURE_INVALID','PDF_FONT_ASSET_MISSING','PDF_LOGO_ASSET_MISSING','STORAGE_UPLOAD_FAILED','MARK_RENDERED_RPC_FAILED','PDF_LOGO_ASSET_INVALID','RENDER_HELPER_FAILED']) {
+  assert.ok(route.includes(code), 'Safe error classification missing: ' + code);
+}
+assert.match(route, /console\.error\([^;]*code/);
+assert.doesNotMatch(route, /console\.error\([^;]*error\.message/);
 
 const result = route.match(/function resultRow[\s\S]*?return\s*\{([\s\S]*?)\};/);
 assert.ok(result);
@@ -51,6 +61,16 @@ assert.match(ui, /Render Batch \(maks 5\)/);
 assert.match(ui, /ready_to_render/);
 assert.match(ui, /already_rendered/);
 assert.match(ui, /excluded/);
+const separator = String.fromCharCode(0x00b7);
+assert.ok(ui.includes(separator), 'Pre-render dot separator missing');
+assert.ok(ui.includes("{item.document_type || 'Dokumen'} " + separator + " {item.status || '?'}"), 'Pre-render type/status separator missing');
+assert.ok(ui.includes('berhasil ' + separator + ' {preRenderResults'), 'Pre-render result summary separator missing');
+assert.ok(!ui.includes('berhasil ? {preRenderResults'), 'Literal question mark remains in result summary');
+assert.ok(!ui.includes('} ? {item.status'), 'Literal question mark remains between type and status');
+assert.ok(!ui.includes(' ? Jatuh tempo '), 'Literal question mark remains in due-date separator');
+assert.ok(!ui.includes(' ? Lunas '), 'Literal question mark remains in paid-date separator');
+assert.doesNotMatch(ui, /berhasil \? .*gagal\/dilewati/);
+assert.doesNotMatch(ui, /item\.document_type \|\| 'Dokumen'\} \? \{item\.status/);
 assert.match(page, /adminRole=\{adminUser\?\.role\}/);
 assert.equal((page.match(/<AdminFinancialDocumentsPanel\b/g) || []).length, 1, 'Only one financial documents panel should be mounted');
 assert.doesNotMatch(page, /export\s+const\s+runtime/);
