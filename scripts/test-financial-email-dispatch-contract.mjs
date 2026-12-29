@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -11,12 +11,16 @@ const migration = read('supabase/migrations/20261229140000_kdj_financial_documen
 const ui = read('app/admin/components/AdminFinancialDocumentsPanel.jsx');
 const email = read('lib/email.js');
 const helper = read('lib/financial-document-email-dispatch.mjs');
-const baseEmail = execFileSync('git', ['show', 'origin/main:lib/email.js'], { cwd: root, encoding: 'utf8' });
+const OTP_PREFIX_SHA256_LF = '567507e701d1b315089330c64a4d5059d5c11f386c220a854a69f4cd38f66a69';
+const normalizeLineEndings = (value) => value.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 const otpBoundary = email.indexOf('export async function sendFinancialDocumentEmail(');
 
 assert.ok(otpBoundary > 0, 'Separate financial-document email helper must be appended');
-assert.equal(email.slice(0, otpBoundary).trimEnd(), baseEmail.trimEnd(),
-    'Existing OTP code and SMTP helpers must remain byte-for-byte unchanged');
+const otpPrefixSha256Lf = createHash('sha256')
+    .update(normalizeLineEndings(email.slice(0, otpBoundary)).trimEnd(), 'utf8')
+    .digest('hex');
+assert.equal(otpPrefixSha256Lf, OTP_PREFIX_SHA256_LF,
+    'Existing OTP code and SMTP helpers must match the pinned LF-normalized SHA-256 baseline from main commit 7ae09c66');
 
 assert.match(route, /requireAdminSession/);
 assert.match(route, /auth\.admin\?\.role !== 'Super Admin'/);
@@ -107,5 +111,5 @@ console.log('[PASS] Endpoint Super Admin RBAC, limit/document_ids contract, dry-
 console.log('[PASS] Storage download -> SHA-256 verification -> SMTP send ordering; SENT only after send success.');
 console.log('[PASS] Separate email outbox/ACL/channel and zero mutation to WhatsApp outbox.');
 console.log('[PASS] SMTP helper sanitizes errors and always closes transporter.');
-console.log('[PASS] OTP portion of lib/email.js is byte-identical to origin/main.');
+console.log('[PASS] OTP portion of lib/email.js matches the pinned LF-normalized SHA-256 baseline.');
 console.log('[PASS] Super Admin UI has five KPIs, dry-run, single/batch send and explicit confirmation modal.');
