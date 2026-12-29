@@ -9,6 +9,9 @@ const migration = fs.readFileSync(path.join(root, 'supabase/migrations/202612291
 const ui = fs.readFileSync(path.join(root, 'app/admin/components/AdminFinancialDocumentsPanel.jsx'), 'utf8');
 const page = fs.readFileSync(path.join(root, 'app/admin/page.js'), 'utf8');
 const nextConfig = fs.readFileSync(path.join(root, 'next.config.mjs'), 'utf8');
+const storage = fs.readFileSync(path.join(root, 'lib/financial-document-storage.mjs'), 'utf8');
+const pdfRenderer = fs.readFileSync(path.join(root, 'lib/financial-document-pdf.mjs'), 'utf8');
+const internalRoute = fs.readFileSync(path.join(root, 'app/api/internal/financial-documents/render/route.js'), 'utf8');
 
 assert.match(route, /requireAdminSession/);
 assert.match(route, /auth\.admin\?\.role !== 'Super Admin'/);
@@ -20,6 +23,14 @@ assert.match(route, /const MAX_BATCH_SIZE = 5/);
 assert.match(route, /const limit = hasLimit \? body\.limit : MAX_BATCH_SIZE/);
 assert.match(route, /body\.document_ids\.length > MAX_BATCH_SIZE/);
 assert.match(route, /ensureFinancialDocumentPdf\(supabase, document\)/);
+assert.match(pdfRenderer, /export function resolveIssuerSignatureBuffer/);
+assert.match(pdfRenderer, /KDJ_ISSUER_SIGNATURE_BASE64/);
+assert.match(pdfRenderer, /KDJ_ISSUER_SIGNATURE_LEGACY_BASE64/);
+assert.match(pdfRenderer, /resolveIssuerSignatureBuffer\(issuer\.signature_sha256\)/);
+assert.doesNotMatch(storage, /if\s*\(!process\.env\.KDJ_ISSUER_SIGNATURE_BASE64\)/);
+assert.match(storage, /renderFinancialDocumentPdf\(document\)/);
+assert.match(internalRoute, /ensureFinancialDocumentPdf\(supabase, document\)/);
+assert.doesNotMatch(internalRoute, /process\.env\.KDJ_ISSUER_SIGNATURE_(?:BASE64|LEGACY_BASE64)/);
 assert.match(route, /kdj_admin_prepare_financial_document_prerender/);
 assert.doesNotMatch(route, /WA_BOT_API_KEY|INTERNAL_API_KEY|x-kdj-bot-api-key|\/api\/internal\/financial-documents\/render/);
 assert.doesNotMatch(route, /createFinancialDocumentSignedUrl|signedUrl|download_url|expires_at/);
@@ -34,7 +45,7 @@ assert.match(route, /document_type:\s*documentType/);
 assert.match(route, /error_code:\s*errorCode/);
 assert.match(route, /console\.error\([^;]*mapped/);
 assert.match(route, /console\.error\([^;]*safeErrorCode/);
-for (const code of ['SIGNATURE_INVALID','PDF_FONT_ASSET_MISSING','PDF_LOGO_ASSET_MISSING','STORAGE_UPLOAD_FAILED','MARK_RENDERED_RPC_FAILED','PDF_LOGO_ASSET_INVALID','RENDER_HELPER_FAILED']) {
+for (const code of ['KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED','SIGNATURE_LEGACY_NOT_CONFIGURED','SIGNATURE_FORMAT_INVALID','SIGNATURE_HASH_MISMATCH','PDF_FONT_ASSET_MISSING','PDF_LOGO_ASSET_MISSING','STORAGE_UPLOAD_FAILED','MARK_RENDERED_RPC_FAILED','STORED_PDF_CHECKSUM_FAILED','PDF_LOGO_ASSET_INVALID','RENDER_HELPER_FAILED']) {
   assert.ok(route.includes(code), 'Safe error classification missing: ' + code);
 }
 assert.match(route, /console\.error\([^;]*code/);
@@ -75,6 +86,6 @@ assert.match(page, /adminRole=\{adminUser\?\.role\}/);
 assert.equal((page.match(/<AdminFinancialDocumentsPanel\b/g) || []).length, 1, 'Only one financial documents panel should be mounted');
 assert.doesNotMatch(page, /export\s+const\s+runtime/);
 
-console.log('[PASS] Super Admin endpoint auth, five-document cap, direct PDF helper and sanitized result contract.');
+console.log('[PASS] Super Admin endpoint auth, five-document cap, shared SHA-256 signature resolver and sanitized result contract.');
 console.log('[PASS] Superseded/failed/rendered guards; outbox status has no mutation path; no secret or signed URL path.');
 console.log('[PASS] Admin UI is gated to Super Admin and shows summary, Render Batch, and sanitized outcomes.');
