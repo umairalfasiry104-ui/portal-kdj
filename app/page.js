@@ -557,6 +557,16 @@ export default function PortalKDJ() {
             || Boolean(user?.bukti_bayar_url)
             || ['Menunggu Verifikasi', 'Ditolak'].includes(user?.status_pembayaran);
         const isInitialSubmit = isFinalSubmit && !hasExistingPaymentWorkflow;
+        const isFinalSubmitStatusLocked = ['submitted', 'menunggu verifikasi', 'revisi diajukan', 'approved', 'final_submit']
+            .includes(String(user?.status_pendaftaran || '').toLowerCase());
+        if (isFinalSubmit && isFinalSubmitStatusLocked && !isUnlockedManually) {
+            if (user?.registration_payment?.id) {
+                await fetchUploadedDocs(user.no_wa);
+                setWizardStep(4);
+            }
+            alert('Pendaftaran Anda sudah dikirim dan sedang diproses. Submit ulang formulir akademik tidak diperlukan.');
+            return;
+        }
         const isMinorApplicant = isMinorByBirthDate(formData.tanggal_lahir);
 
         if (isInitialSubmit && referralCode.trim()) {
@@ -624,7 +634,12 @@ export default function PortalKDJ() {
             });
             const result = await response.json().catch(() => null);
             if (!response.ok || result?.success !== true) {
-                alert('Gagal menyimpan pendaftaran: ' + (result?.message || 'Respons server tidak valid.'));
+                const errorMessage = result?.message || 'Terjadi kesalahan saat menyimpan pendaftaran.';
+                if (response.status === 403) {
+                    // Refresh server state when the server already considers this applicant Submitted/locked.
+                    await fetchUploadedDocs(user.no_wa);
+                }
+                alert('Gagal menyimpan pendaftaran: ' + errorMessage);
                 return;
             }
 
@@ -644,8 +659,15 @@ export default function PortalKDJ() {
 
             if (nextStep) {
                 setWizardStep(nextStep);
-            } else {
-                alert('✕ Gagal menyimpan: ' + data.message);
+            } else if (isFinalSubmit) {
+                // Refresh applicant/payment ledger first; Step 4 mounts a fresh financial-document list
+                // and fetches the newly issued invoice without requiring a manual page reload.
+                await fetchUploadedDocs(user.no_wa);
+                const paymentWorkflowCreated = isInitialSubmit
+                    || Boolean(result.payment?.id)
+                    || Boolean(updatedUser.registration_payment?.id);
+                if (paymentWorkflowCreated) setWizardStep(4);
+                else setWizardStep(3);
             }
         } catch {
             alert('✕ Terjadi kesalahan saat menyimpan data.');
@@ -738,11 +760,10 @@ export default function PortalKDJ() {
         const isRejected = normStatus === 'rejected';
         const isApproved = normStatus === 'approved';
         const isWaitingVerification =
-            ['submitted', 'menunggu verifikasi', 'revisi diajukan', 'final_submit'].includes(normStatus) &&
-            Boolean(buktiBayarUrl);
+            ['submitted', 'menunggu verifikasi', 'revisi diajukan', 'final_submit'].includes(normStatus);
 
-        // Form hanya dikunci jika sudah Approved, atau sedang Menunggu Verifikasi (dan tidak dibuka manual oleh user)
-        const isLocked = isApproved || (isWaitingVerification && !isUnlockedManually);
+        // Academic form/document lock is independent of whether proof of payment has been uploaded.
+        const isAcademicLocked = (isApproved || isWaitingVerification) && !isUnlockedManually;
 
         const persistedPaymentStatus = user?.registration_payment?.status
             || (user?.status_pembayaran === 'Lunas' ? 'PAID'
@@ -776,6 +797,14 @@ export default function PortalKDJ() {
             REOPENED: 'Tagihan Dibuka Kembali'
         })[paymentStatus] || 'Belum Ada Tagihan';
         const hasPaidRegistration = paymentStatus === 'PAID';
+        const canUploadPaymentProof = Boolean(user?.registration_payment?.id)
+            && !hasPaidRegistration
+            && ['PENDING_PAYMENT', 'REVISION_REQUIRED', 'REOPENED'].includes(paymentStatus);
+        const hasExistingPaymentWorkflow = Boolean(user?.registration_payment?.id)
+            || hasPaidRegistration
+            || Boolean(user?.bukti_bayar_url)
+            || ['Menunggu Verifikasi', 'Ditolak'].includes(user?.status_pembayaran);
+        const isInitialSubmit = !hasExistingPaymentWorkflow && !isAcademicLocked;
 
         const inputClass =
             'w-full px-3.5 py-2.5 bg-white text-slate-900 placeholder:text-slate-400 disabled:bg-slate-100 disabled:text-slate-500 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-[#06315b] focus:ring-1 focus:ring-[#06315b]';
@@ -1008,7 +1037,7 @@ export default function PortalKDJ() {
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nama Lengkap (Sesuai Paspor) <span className="text-red-500">*</span></label>
                                         <input
                                             type="text"
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.nama_lengkap}
                                             onChange={(e) => setFormData({ ...formData, nama_lengkap: e.target.value })}
                                             placeholder="Masukkan nama lengkap"
@@ -1018,7 +1047,7 @@ export default function PortalKDJ() {
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Jenis Kelamin <span className="text-red-500">*</span></label>
                                         <select
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.jenis_kelamin}
                                             onChange={(e) => setFormData({ ...formData, jenis_kelamin: e.target.value })}
                                             className={inputClass}
@@ -1031,7 +1060,7 @@ export default function PortalKDJ() {
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Tempat Lahir <span className="text-red-500">*</span></label>
                                         <input
                                             type="text"
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.tempat_lahir}
                                             onChange={(e) => setFormData({ ...formData, tempat_lahir: e.target.value })}
                                             placeholder="Contoh: Semarang"
@@ -1042,7 +1071,7 @@ export default function PortalKDJ() {
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Tanggal Lahir <span className="text-red-500">*</span></label>
                                         <input
                                             type="date"
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.tanggal_lahir}
                                             onChange={(e) => setFormData({ ...formData, tanggal_lahir: e.target.value })}
                                             className={inputClass}
@@ -1051,7 +1080,7 @@ export default function PortalKDJ() {
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Status Paspor <span className="text-red-500">*</span></label>
                                         <select
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.passport_status}
                                             onChange={(event) => setFormData({ ...formData, passport_status: event.target.value })}
                                             className={inputClass}
@@ -1064,7 +1093,7 @@ export default function PortalKDJ() {
                                                 <label className="block text-xs font-semibold text-slate-700 mt-3 mb-1.5">Nomor Paspor <span className="text-red-500">*</span></label>
                                                 <input
                                                     type="text"
-                                                    disabled={isLocked}
+                                                    disabled={isAcademicLocked}
                                                     value={formData.no_paspor}
                                                     onChange={(event) => setFormData({ ...formData, no_paspor: event.target.value })}
                                                     placeholder="Contoh: X1234567"
@@ -1083,7 +1112,7 @@ export default function PortalKDJ() {
                                             type="email"
                                             autoComplete="email"
                                             maxLength={254}
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.email}
                                             onChange={(event) => setFormData({ ...formData, email: event.target.value.trimStart() })}
                                             placeholder="nama@email.com"
@@ -1105,7 +1134,7 @@ export default function PortalKDJ() {
                                         <input
                                             type="text"
                                             maxLength={150}
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.nama_orang_tua_wali}
                                             onChange={(e) => setFormData({ ...formData, nama_orang_tua_wali: e.target.value })}
                                             placeholder="Masukkan nama orang tua/wali"
@@ -1119,7 +1148,7 @@ export default function PortalKDJ() {
                                             inputMode="tel"
                                             autoComplete="tel"
                                             maxLength={20}
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.no_wa_orang_tua_wali}
                                             onChange={(e) => setFormData({ ...formData, no_wa_orang_tua_wali: e.target.value })}
                                             placeholder="+62..., +962..., +967..., atau kode negara lain"
@@ -1134,7 +1163,7 @@ export default function PortalKDJ() {
                                                 <input
                                                     type="checkbox"
                                                     checked={formData.parent_consent_granted === true}
-                                                    disabled={isLocked}
+                                                    disabled={isAcademicLocked}
                                                     onChange={(event) => setFormData({ ...formData, parent_consent_granted: event.target.checked })}
                                                     className="mt-0.5 h-4 w-4 accent-[#06315b]"
                                                 />
@@ -1147,7 +1176,7 @@ export default function PortalKDJ() {
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Alamat Lengkap Domisili <span className="text-red-500">*</span></label>
                                         <textarea
                                             rows={2}
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.alamat_lengkap}
                                             onChange={(e) => setFormData({ ...formData, alamat_lengkap: e.target.value })}
                                             placeholder="Nama jalan, kecamatan, kabupaten/kota, provinsi..."
@@ -1157,7 +1186,7 @@ export default function PortalKDJ() {
                                 </div>
 
                                 <div className="flex justify-end pt-4 border-t border-slate-100">
-                                    {isLocked ? (
+                                    {isAcademicLocked ? (
                                         <button type="button" onClick={() => setWizardStep(2)} className="px-6 py-2.5 bg-[#06315b] text-amber-400 text-sm font-bold rounded-lg transition shadow">
                                             Lanjut ke Step 2 &rarr;
                                         </button>
@@ -1183,7 +1212,7 @@ export default function PortalKDJ() {
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nama Sekolah / Pesantren Asal <span className="text-red-500">*</span></label>
                                         <input
                                             type="text"
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.asal_sekolah}
                                             onChange={(e) => setFormData({ ...formData, asal_sekolah: e.target.value })}
                                             placeholder="Contoh: MA Al-Irsyad / SMA Negeri 1"
@@ -1194,7 +1223,7 @@ export default function PortalKDJ() {
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Tahun Kelulusan <span className="text-red-500">*</span></label>
                                         <input
                                             type="number"
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.tahun_lulus}
                                             onChange={(e) => setFormData({ ...formData, tahun_lulus: e.target.value })}
                                             placeholder="Contoh: 2026"
@@ -1204,7 +1233,7 @@ export default function PortalKDJ() {
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Pilihan Kampus / Program <span className="text-red-500">*</span></label>
                                         <select
-                                            disabled={isLocked}
+                                            disabled={isAcademicLocked}
                                             value={formData.pilihan_kampus}
                                             onChange={(event) => {
                                                 const nextCampus = event.target.value;
@@ -1243,7 +1272,7 @@ export default function PortalKDJ() {
                                             <>
                                                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">Pilihan Jurusan <span className="text-red-500">*</span></label>
                                                 <select
-                                                    disabled={isLocked}
+                                                    disabled={isAcademicLocked}
                                                     value={formData.pilihan_jurusan}
                                                     onChange={(event) => setFormData({ ...formData, pilihan_jurusan: event.target.value })}
                                                     className={inputClass}
@@ -1301,7 +1330,7 @@ export default function PortalKDJ() {
                                     <button type="button" onClick={() => setWizardStep(1)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
                                         &lt; Kembali
                                     </button>
-                                    {isLocked ? (
+                                    {isAcademicLocked ? (
                                         <button type="button" onClick={() => setWizardStep(3)} className="px-6 py-2.5 bg-[#06315b] text-amber-400 text-sm font-bold rounded-lg transition shadow">
                                             Lanjut ke Step 3 &rarr;
                                         </button>
@@ -1363,7 +1392,7 @@ export default function PortalKDJ() {
                                                     )}
                                                 </div>
 
-                                                {!isLocked && (
+                                                {!isAcademicLocked && (
                                                     <label className={`cursor-pointer px-4 py-2 text-xs font-bold rounded-lg shadow-sm transition shrink-0 ${
                                                         isCurrentUploading
                                                             ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
@@ -1375,7 +1404,7 @@ export default function PortalKDJ() {
                                                         <input
                                                             type="file"
                                                             accept=".pdf,.jpg,.jpeg,.png"
-                                                            disabled={isCurrentUploading || isLocked}
+                                                            disabled={isCurrentUploading || isAcademicLocked}
                                                             className="hidden"
                                                             onChange={(e) => handleFileUpload(e, doc.id)}
                                                         />
@@ -1392,12 +1421,61 @@ export default function PortalKDJ() {
                                     compact
                                 />
 
+                                {isInitialSubmit && (
+                                    <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3" aria-label="Kode Promo atau Referral">
+                                        <div>
+                                            <h3 className="text-sm font-extrabold text-[#06315b]">Kode Promo / Referral (Opsional)</h3>
+                                            <p className="mt-1 text-xs text-slate-500">Masukkan kode promo yang Anda miliki. Kosongkan bila tidak menggunakan kode.</p>
+                                        </div>
+                                        <div className="flex flex-col sm:flex-row gap-2">
+                                            <input type="text" value={referralCode} maxLength={40} autoComplete="off" spellCheck={false}
+                                                placeholder="Masukkan kode promo" aria-label="Kode Promo / Referral (Opsional)"
+                                                onChange={(event) => { setReferralCode(event.target.value.toUpperCase()); setReferralValidation(null); }}
+                                                className={inputClass + ' uppercase'} />
+                                            <button type="button" onClick={handleCheckReferralCode}
+                                                disabled={checkingReferralCode || !referralCode.trim()}
+                                                className="shrink-0 rounded-lg bg-[#06315b] px-4 py-2.5 text-xs font-bold text-amber-300 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500">
+                                                {checkingReferralCode ? 'Memeriksa...' : 'Terapkan / Cek Kode'}
+                                            </button>
+                                            <button type="button" onClick={() => { setReferralCode(''); setReferralValidation(null); }}
+                                                disabled={!referralCode && !referralValidation}
+                                                className="shrink-0 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 disabled:cursor-not-allowed disabled:text-slate-400">
+                                                Hapus
+                                            </button>
+                                        </div>
+                                        {!referralCode.trim() ? (
+                                            <p className="text-xs text-slate-500">Kode referral tidak wajib. Anda tetap dapat melanjutkan tanpa kode.</p>
+                                        ) : referralValidation?.valid === true && referralValidation.code === referralCode.trim().toUpperCase() ? (
+                                            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 space-y-1">
+                                                <p className="font-bold">Kode {referralValidation.code} berhasil diterapkan.</p>
+                                                <p>Diskon biaya pendaftaran: {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(referralValidation.registration_discount_amount_idr) || 0)}.</p>
+                                                <p className="font-semibold">Estimasi biaya pendaftaran: {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Math.max(0, 2000000 - (Number(referralValidation.registration_discount_amount_idr) || 0)))}.</p>
+                                                {(Number(referralValidation.platinum_extra_discount_amount_idr) || 0) > 0 && (
+                                                    <p>Potongan tambahan paket Platinum: {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(referralValidation.platinum_extra_discount_amount_idr) || 0)} (terpisah dari biaya pendaftaran).</p>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <p role="alert" className="text-xs font-medium text-rose-700">
+                                                {referralValidation?.valid === false
+                                                    ? (referralValidation.message || 'Kode promo belum valid. Periksa kembali atau hapus kode untuk melanjutkan tanpa promo.')
+                                                    : 'Tekan Terapkan / Cek Kode untuk memeriksa kode sebelum mengirim pendaftaran.'}
+                                            </p>
+                                        )}
+                                    </section>
+                                )}
+
+                                {isAcademicLocked && (
+                                    <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                                        Formulir akademik sedang dikunci. Submit ulang dan perubahan dokumen akademik dinonaktifkan selama verifikasi.
+                                    </p>
+                                )}
+
                                 <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
                                     <button type="button" onClick={() => setWizardStep(2)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
                                         &lt; Kembali ke Pendidikan
                                     </button>
-                                    <button type="button" onClick={() => handleSaveStep(null)} disabled={loading} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
-                                        {loading ? 'Mengirim...' : 'Submit Pendaftaran & Lanjut Pembayaran'}
+                                    <button type="button" onClick={() => handleSaveStep(null)} disabled={loading || isAcademicLocked} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
+                                        {loading ? 'Mengirim...' : isAcademicLocked ? 'Formulir Dikunci' : 'Submit Pendaftaran & Lanjut Pembayaran'}
                                     </button>
                                 </div>
                             </div>
@@ -1513,7 +1591,7 @@ export default function PortalKDJ() {
                                         )}
                                     </div>
 
-                                    {!isLocked && !hasPaidRegistration && !['PROOF_SUBMITTED', 'EXPIRED'].includes(paymentStatus) && (
+                                    {canUploadPaymentProof && (
                                         <label className={`cursor-pointer px-4 py-2 text-xs font-bold rounded-lg shadow-sm transition shrink-0 ${
                                             uploadingDoc === 'bukti_bayar'
                                                 ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
@@ -1525,7 +1603,7 @@ export default function PortalKDJ() {
                                             <input
                                                 type="file"
                                                 accept=".pdf,.jpg,.jpeg,.png"
-                                                disabled={uploadingDoc === 'bukti_bayar' || isLocked}
+                                                disabled={uploadingDoc === 'bukti_bayar'}
                                                 className="hidden"
                                                 onChange={(e) => handleFileUpload(e, 'bukti_bayar')}
                                             />

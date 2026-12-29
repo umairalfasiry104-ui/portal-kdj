@@ -113,16 +113,27 @@ export async function POST(req) {
       );
     }
 
+    const isPaymentProofUpload = jenis_dokumen === 'bukti_bayar';
     const normStatus = (pendaftar.status_pendaftaran || '').toLowerCase();
-    if (['submitted', 'menunggu verifikasi', 'revisi diajukan', 'approved', 'final_submit'].includes(normStatus)) {
+    const lockedAcademicStatuses = ['submitted', 'menunggu verifikasi', 'revisi diajukan', 'approved', 'final_submit'];
+
+    // The academic form lock must never block a valid registration-payment proof.
+    // Payment proof still has its own strict ledger, state, deadline, and RPC gates below.
+    if (!isPaymentProofUpload && lockedAcademicStatuses.includes(normStatus)) {
       return NextResponse.json(
-        { success: false, message: 'Dokumen tidak dapat diubah karena pendaftaran sedang diverifikasi atau sudah disetujui.' },
+        { success: false, code: 'ACADEMIC_DOCUMENTS_LOCKED', message: 'Dokumen akademik tidak dapat diubah karena pendaftaran sedang diverifikasi atau sudah disetujui.' },
+        { status: 403 }
+      );
+    }
+    if (isPaymentProofUpload && normStatus === 'approved') {
+      return NextResponse.json(
+        { success: false, code: 'PAYMENT_PROOF_STATUS_NOT_ELIGIBLE', message: 'Unggah bukti pembayaran tidak tersedia setelah pendaftaran disetujui.' },
         { status: 403 }
       );
     }
 
     let paymentRecord = null;
-    if (jenis_dokumen === 'bukti_bayar') {
+    if (isPaymentProofUpload) {
       const { data, error } = await supabase
         .from('kdj_registration_payments')
         .select('id, status, deadline_at')
@@ -149,13 +160,22 @@ export async function POST(req) {
           { status: 409 }
         );
       }
-      // Deadline authority is PostgreSQL, enforced again inside
-      // kdj_record_registration_payment_proof after Storage upload.
+      // Reject missing/invalid/expired deadlines before Storage; PostgreSQL remains
+      // authoritative and enforces the deadline again in the proof-recording RPC.
       if (paymentRecord && !paymentRecord.deadline_at) {
         return NextResponse.json(
           { success: false, code: 'PAYMENT_DEADLINE_MISSING', message: 'Batas pembayaran belum tersedia. Hubungi Admin.' },
           { status: 409 }
         );
+      }
+      if (paymentRecord) {
+        const paymentDeadlineMs = Date.parse(paymentRecord.deadline_at);
+        if (!Number.isFinite(paymentDeadlineMs) || paymentDeadlineMs <= Date.now()) {
+          return NextResponse.json(
+            { success: false, code: 'PAYMENT_DEADLINE_EXPIRED', message: 'Batas unggah bukti pembayaran telah berakhir. Hubungi Admin untuk meminta pembukaan kembali tagihan.' },
+            { status: 409 }
+          );
+        }
       }
     }
 
