@@ -972,7 +972,7 @@ export default function PortalKDJ() {
                                                     <div className="min-w-0">
                                                         <p className="text-xs font-bold text-slate-800">{item.label}</p>
                                                         <p className="mt-1 text-[11px] text-slate-500">
-                                                            {document ? `Tersedia Â· versi ${document.version_no}` : 'Belum tersedia'}
+                                                            {document ? `Tersedia · versi ${document.version_no}` : 'Belum tersedia'}
                                                         </p>
                                                     </div>
                                                     {document?.download_url ? (
