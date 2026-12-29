@@ -521,7 +521,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
 
                     {hasPendingReview ? (
                         <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900 font-medium">
-                            Ã¢ÂÂ³ Bukti cicilan Anda sebelumnya sedang dalam antrean verifikasi Admin KDJ. Formulir pembayaran baru akan aktif kembali setelah bukti diverifikasi atau direvisi.
+                            Informasi: Bukti cicilan Anda sebelumnya sedang dalam antrean verifikasi Admin KDJ. Formulir pembayaran baru akan aktif kembali setelah bukti diverifikasi atau direvisi.
                         </div>
                     ) : (
                         <form onSubmit={handleSubmitInstallment} className="space-y-4">
@@ -625,13 +625,13 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                                             )}
                                             {inst.status === 'PENDING_VERIFICATION' && (
                                                 <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold text-[10px]">
-                                                    MENUNGGU VERIFIKASI Ã¢ÂÂ³
+                                                    MENUNGGU VERIFIKASI
                                                 </span>
                                             )}
                                             {inst.status === 'REJECTED' && (
                                                 <div>
                                                     <span className="px-2 py-0.5 rounded bg-red-100 text-red-800 font-bold text-[10px]">
-                                                        DITOLAK Ã¢ÂÅ’
+                                                        DITOLAK
                                                     </span>
                                                     {inst.rejection_reason && (
                                                         <p className="mt-1 text-[10px] text-red-600 italic">&quot;{inst.rejection_reason}&quot;</p>

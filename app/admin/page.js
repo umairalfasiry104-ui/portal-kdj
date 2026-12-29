@@ -101,7 +101,13 @@ export default function AdminDashboard() {
     const [emailChangeReason, setEmailChangeReason] = useState('');
     const [emailChangeLoading, setEmailChangeLoading] = useState(false);
     const [emailChangeFeedback, setEmailChangeFeedback] = useState(null);
-
+    const [showEarlyDeleteModal, setShowEarlyDeleteModal] = useState(false);
+    const [earlyDeletePreview, setEarlyDeletePreview] = useState(null);
+    const [earlyDeletePrecheckLoading, setEarlyDeletePrecheckLoading] = useState(false);
+    const [earlyDeleteLoading, setEarlyDeleteLoading] = useState(false);
+    const [earlyDeleteReason, setEarlyDeleteReason] = useState('');
+    const [earlyDeleteConfirmation, setEarlyDeleteConfirmation] = useState('');
+    const [earlyDeleteFeedback, setEarlyDeleteFeedback] = useState(null);
     const [statusBaru, setStatusBaru] = useState('');
     const [statusPembayaranBaru, setStatusPembayaranBaru] = useState('');
     const [paymentReview, setPaymentReview] = useState(undefined);
@@ -846,6 +852,104 @@ useEffect(() => {
         }
     };
 
+    const openEarlyDeleteModal = async () => {
+        if (adminUser?.role !== 'Super Admin' || selectedUser?.status_pendaftaran !== 'Leads Baru') return;
+        setShowEarlyDeleteModal(true);
+        setEarlyDeletePreview(null);
+        setEarlyDeleteReason('');
+        setEarlyDeleteConfirmation('');
+        setEarlyDeleteFeedback(null);
+        setEarlyDeletePrecheckLoading(true);
+        try {
+            const response = await fetch(
+                `/api/admin/pendaftar/${encodeURIComponent(selectedUser.id)}/delete-empty`,
+                { cache: 'no-store' }
+            );
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success !== true) {
+                setEarlyDeleteFeedback({
+                    type: 'error',
+                    message: result?.message || 'Pre-check penghapusan gagal dimuat.'
+                });
+                return;
+            }
+            setEarlyDeletePreview({
+                eligible: result.eligible === true,
+                status: result.status,
+                age_days: Number(result.age_days || 0),
+                blockers: Array.isArray(result.blockers) ? result.blockers : [],
+                archive_path: result.archive_path || '/admin/arsip'
+            });
+        } catch {
+            setEarlyDeleteFeedback({ type: 'error', message: 'Gangguan jaringan saat memeriksa relasi lead.' });
+        } finally {
+            setEarlyDeletePrecheckLoading(false);
+        }
+    };
+
+    const handleEarlyDeleteLead = async (event) => {
+        event.preventDefault();
+        if (adminUser?.role !== 'Super Admin' || !selectedUser?.id) return;
+        if (!earlyDeletePreview?.eligible) return;
+        if (earlyDeleteReason.trim().length < 10 || earlyDeleteReason.trim().length > 500) {
+            setEarlyDeleteFeedback({ type: 'error', message: 'Alasan penghapusan wajib 10–500 karakter.' });
+            return;
+        }
+        if (earlyDeleteConfirmation !== 'HAPUS DATA') {
+            setEarlyDeleteFeedback({ type: 'error', message: 'Ketik persis HAPUS DATA untuk melanjutkan.' });
+            return;
+        }
+
+        setEarlyDeleteLoading(true);
+        setEarlyDeleteFeedback(null);
+        try {
+            const response = await fetch(
+                `/api/admin/pendaftar/${encodeURIComponent(selectedUser.id)}/delete-empty`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        reason: earlyDeleteReason.trim(),
+                        confirmation: earlyDeleteConfirmation
+                    })
+                }
+            );
+            const result = await response.json().catch(() => null);
+
+            if (response.status === 409 && result?.code === 'LEAD_DELETE_BLOCKED') {
+                setEarlyDeletePreview({
+                    eligible: false,
+                    status: 'BLOCKED',
+                    blockers: Array.isArray(result.blockers) ? result.blockers : [],
+                    archive_path: result.archive_path || '/admin/arsip'
+                });
+                setEarlyDeleteFeedback({ type: 'error', message: result.message || 'Lead memiliki relasi dan tidak dapat dihapus.' });
+                return;
+            }
+            if (!response.ok || result?.success !== true) {
+                setEarlyDeleteFeedback({ type: 'error', message: result?.message || 'Penghapusan lead gagal diproses.' });
+                return;
+            }
+
+            const deletedId = selectedUser.id;
+            setPendaftarList((current) => current.filter((item) => item.id !== deletedId));
+            setSelectedUser(null);
+            setShowPendaftarDetail(false);
+            setShowEarlyDeleteModal(false);
+            setEarlyDeleteReason('');
+            setEarlyDeleteConfirmation('');
+            setEarlyDeletePreview(null);
+            setEarlyDeleteFeedback({
+                type: 'success',
+                message: 'Lead kosong berhasil dihapus. Audit EARLY_MANUAL_EMPTY tersimpan.'
+            });
+        } catch {
+            setEarlyDeleteFeedback({ type: 'error', message: 'Gangguan jaringan saat menghapus lead.' });
+        } finally {
+            setEarlyDeleteLoading(false);
+        }
+    };
+
     const handleDocStatusChange = (docId, newStatus) => {
         setDocUpdates((prev) =>
             prev.map((d) => (d.id === docId ? { ...d, status_dokumen: newStatus } : d))
@@ -1259,7 +1363,11 @@ useEffect(() => {
                             </div>
                         ))}
                     </div>
-
+                    {earlyDeleteFeedback?.type === 'success' && (
+                        <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+                            {earlyDeleteFeedback.message}
+                        </div>
+                    )}
                     <div className="grid min-w-0 grid-cols-1 items-start gap-4 overflow-x-hidden lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)] xl:gap-5">
                     <section className={(showPendaftarDetail ? 'hidden' : 'flex') + ' min-w-0 h-[calc(100dvh-190px)] flex-col overflow-hidden rounded-2xl border border-slate-200 border-t-4 border-t-[#06315b] bg-white shadow-sm lg:flex lg:h-[calc(100dvh-180px)]'}>
                         <div className="shrink-0 border-b border-slate-100 bg-white p-4">
@@ -1364,7 +1472,11 @@ useEffect(() => {
                                         <button type="button" onClick={openEmailChangeModal} className="shrink-0 rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-extrabold text-amber-300 shadow-sm transition hover:bg-[#042444]">
                                             {selectedUser.email ? 'Ubah Email' : 'Tautkan Email'}
                                         </button>
-
+                                        {selectedUser.status_pendaftaran === 'Leads Baru' && (
+                                            <button type="button" onClick={openEarlyDeleteModal} className="shrink-0 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-extrabold text-rose-700 transition hover:border-rose-300 hover:bg-rose-100">
+                                                Hapus Lead Kosong
+                                            </button>
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -2438,6 +2550,97 @@ useEffect(() => {
                 </div>
             )}
 
+            {showEarlyDeleteModal && adminUser?.role === 'Super Admin' && selectedUser?.status_pendaftaran === 'Leads Baru' && (
+                <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-[2px]">
+                    <form onSubmit={handleEarlyDeleteLead} className="my-auto w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                        <div className="border-b border-rose-100 bg-rose-700 px-5 py-4 text-white">
+                            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-rose-100">Tindakan Khusus Super Admin</p>
+                            <h3 className="mt-1 text-lg font-extrabold">Hapus Lead Kosong</h3>
+                            <p className="mt-1 text-xs text-rose-100">Khusus data uji coba, spam, atau salah input berumur kurang dari 12 bulan.</p>
+                        </div>
+                        <div className="space-y-4 p-5">
+                            {earlyDeletePrecheckLoading ? (
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-center">
+                                    <p className="text-sm font-bold text-slate-700">Memeriksa relasi data...</p>
+                                    <p className="mt-1 text-xs text-slate-500">Seluruh relasi FK dan legal hold sedang diperiksa.</p>
+                                </div>
+                            ) : earlyDeletePreview?.eligible ? (
+                                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                                    <p className="text-xs font-extrabold text-emerald-800">Pre-check: memenuhi syarat awal</p>
+                                    <p className="mt-1 text-xs text-emerald-700">Umur lead: {earlyDeletePreview.age_days} hari. Tidak ditemukan relasi FK maupun legal hold pada saat pre-check.</p>
+                                    <p className="mt-2 text-[11px] text-emerald-800">Validasi atomik akan diulang oleh database tepat sebelum penghapusan.</p>
+                                </div>
+                            ) : earlyDeletePreview ? (
+                                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4">
+                                    <p className="text-xs font-extrabold text-rose-800">BLOCKED — data tidak boleh dihapus langsung</p>
+                                    <p className="mt-1 text-xs leading-5 text-rose-700">Satu atau lebih relasi masih tercatat. Gunakan Arsip (#17) untuk meninjau dan mengelola status data ini.</p>
+                                    <ul className="mt-3 space-y-1.5">
+                                        {(earlyDeletePreview.blockers || []).map((blocker) => (
+                                            <li key={blocker} className="break-all rounded-md border border-rose-100 bg-white/80 px-2.5 py-1.5 font-mono text-[10px] font-bold text-rose-800">{blocker}</li>
+                                        ))}
+                                    </ul>
+                                    <Link href={earlyDeletePreview.archive_path || '/admin/arsip'} className="mt-4 inline-flex rounded-lg bg-[#06315b] px-3 py-2 text-xs font-extrabold text-amber-300 transition hover:bg-[#042444]">
+                                        Buka Arsip (#17)
+                                    </Link>
+                                </div>
+                            ) : (
+                                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                                    {earlyDeleteFeedback?.message || 'Pre-check belum tersedia. Tutup modal dan coba periksa kembali.'}
+                                </div>
+                            )}
+
+                            {earlyDeleteFeedback?.type === 'error' && (
+                                <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{earlyDeleteFeedback.message}</p>
+                            )}
+
+                            {earlyDeletePreview?.eligible && !earlyDeletePrecheckLoading && (
+                                <>
+                                    <div>
+                                        <label htmlFor="early-lead-delete-reason" className="mb-1.5 block text-xs font-bold text-slate-700">Alasan Penghapusan (10–500 karakter)</label>
+                                        <textarea
+                                            id="early-lead-delete-reason"
+                                            required
+                                            minLength={10}
+                                            maxLength={500}
+                                            rows={3}
+                                            value={earlyDeleteReason}
+                                            onChange={(event) => setEarlyDeleteReason(event.target.value)}
+                                            placeholder="Jelaskan alasan data uji coba/spam/salah input perlu dihapus..."
+                                            className="w-full resize-y rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-rose-400 focus:ring-2 focus:ring-rose-100"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="early-lead-delete-confirmation" className="mb-1.5 block text-xs font-bold text-slate-700">Ketik frasa konfirmasi: HAPUS DATA</label>
+                                        <input
+                                            id="early-lead-delete-confirmation"
+                                            type="text"
+                                            required
+                                            autoComplete="off"
+                                            value={earlyDeleteConfirmation}
+                                            onChange={(event) => setEarlyDeleteConfirmation(event.target.value)}
+                                            placeholder="HAPUS DATA"
+                                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-extrabold tracking-wider outline-none transition focus:border-rose-400 focus:ring-2 focus:ring-rose-100"
+                                        />
+                                    </div>
+                                    <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-5 text-rose-900">
+                                        <strong>Penghapusan permanen:</strong> tindakan ini hanya diizinkan jika seluruh relasi FK tetap nol dan tidak ada legal hold. Database mengulang semua pemeriksaan dalam transaksi yang sama sebelum menghapus.
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4">
+                            <button type="button" disabled={earlyDeleteLoading} onClick={() => setShowEarlyDeleteModal(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-100 disabled:opacity-50">
+                                Tutup
+                            </button>
+                            {earlyDeletePreview?.eligible && !earlyDeletePrecheckLoading && (
+                                <button type="submit" disabled={earlyDeleteLoading || earlyDeleteReason.trim().length < 10 || earlyDeleteConfirmation !== 'HAPUS DATA'} className="rounded-xl bg-rose-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50">
+                                    {earlyDeleteLoading ? 'Memproses...' : 'Hapus Lead Kosong'}
+                                </button>
+                            )}
+                        </div>
+                    </form>
+                </div>
+            )}
             </main>
         </div>
   );
