@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { toViewerAcademicDocumentDto } from '@/lib/admin-academic-preview.mjs';
+import { isCalonMahasiswaBiodataComplete, isCompleteCalonMahasiswa } from '@/lib/pendaftar-completeness.js';
 import { normalizeApplicantDocumentType } from '@/lib/applicant-document-validation.js';
 import {
   getSupabaseAdmin,
@@ -39,7 +40,7 @@ function forbidden(message) {
   );
 }
 
-function toAdminPendaftarDto(item, { canReadVerification, canReadFinance, academicDocs, signedBukti }) {
+function toAdminPendaftarDto(item, { canReadVerification, canReadFinance, academicDocs, signedBukti, biodataComplete, hasFinancialRecord }) {
   const result = {
     id: item.id,
     no_wa: item.no_wa,
@@ -47,7 +48,10 @@ function toAdminPendaftarDto(item, { canReadVerification, canReadFinance, academ
     nama_lengkap: item.nama_lengkap ?? null,
     pilihan_kampus: item.pilihan_kampus ?? null,
     pilihan_jurusan: item.pilihan_jurusan ?? null,
-    updated_at: item.updated_at ?? null
+    updated_at: item.updated_at ?? null,
+    biodata_complete: biodataComplete === true,
+    has_financial_record: hasFinancialRecord === true,
+    is_complete_calon_mahasiswa: isCompleteCalonMahasiswa({ biodata_complete: biodataComplete === true, has_financial_record: hasFinancialRecord === true }, hasFinancialRecord === true)
   };
 
   if (canReadVerification) {
@@ -62,7 +66,6 @@ function toAdminPendaftarDto(item, { canReadVerification, canReadFinance, academ
       parent_consent_granted: item.parent_consent_granted === true,
       parent_consent_at: item.parent_consent_at ?? null,
       parent_consent_version: item.parent_consent_version ?? null,
-      ijazah_original_confirmed: item.ijazah_original_confirmed === true,
       jenis_kelamin: item.jenis_kelamin ?? null,
       no_paspor: item.no_paspor ?? null,
       alamat_lengkap: item.alamat_lengkap ?? null,
@@ -105,11 +108,34 @@ export async function GET(req) {
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from('pendaftar')
-      .select('id, no_wa, nama_leads, nama_lengkap, pilihan_kampus, pilihan_jurusan, updated_at, tempat_lahir, tanggal_lahir, nama_orang_tua_wali, no_wa_orang_tua_wali, email, passport_status, is_minor, parent_consent_granted, parent_consent_at, parent_consent_version, ijazah_original_confirmed, jenis_kelamin, no_paspor, alamat_lengkap, asal_sekolah, tahun_lulus, status_pendaftaran, catatan_admin, status_pembayaran, nominal_tagihan, bukti_bayar_url, dokumen_pendaftar (*)')
+      .select('id, no_wa, nama_leads, nama_lengkap, pilihan_kampus, pilihan_jurusan, updated_at, tempat_lahir, tanggal_lahir, nama_orang_tua_wali, no_wa_orang_tua_wali, email, passport_status, is_minor, parent_consent_granted, parent_consent_at, parent_consent_version, jenis_kelamin, no_paspor, alamat_lengkap, asal_sekolah, tahun_lulus, status_pendaftaran, catatan_admin, status_pembayaran, nominal_tagihan, bukti_bayar_url, dokumen_pendaftar (*)')
       .is('archived_at', null)
       .order('updated_at', { ascending: false });
 
     if (error) throw error;
+
+    const applicantIds = (data || []).map((item) => item.id).filter(Boolean);
+    const financialIds = new Set();
+    if (applicantIds.length > 0) {
+      // These direct applicant relations cover the 10 finance hard-stop families.
+      // Financial email outbox/dispatch history is linked through kdj_financial_documents.
+      const financialTables = [
+        'kdj_registration_payments',
+        'kdj_registration_payment_events',
+        'kdj_financial_documents',
+        'kdj_departure_orders',
+        'kdj_departure_installments',
+        'kdj_departure_payment_events',
+        'refund_requests'
+      ];
+      const financialResults = await Promise.all(financialTables.map((table) => (
+        supabase.from(table).select('pendaftar_id').in('pendaftar_id', applicantIds)
+      )));
+      for (const result of financialResults) {
+        if (result.error) throw result.error;
+        for (const row of result.data || []) if (row.pendaftar_id) financialIds.add(row.pendaftar_id);
+      }
+    }
 
     const enriched = await Promise.all((data || []).map(async (item) => {
       const academicRows = canReadVerification
@@ -128,11 +154,17 @@ export async function GET(req) {
         ? await createSignedStorageUrl(supabase, item.bukti_bayar_url)
         : null;
 
+      const biodataComplete = isCalonMahasiswaBiodataComplete(item);
+      const hasFinancialRecord = financialIds.has(item.id)
+        || (item.status_pembayaran && !['Belum Bayar', ''].includes(String(item.status_pembayaran).trim()))
+        || Boolean(item.bukti_bayar_url);
       return toAdminPendaftarDto(item, {
         canReadVerification,
         canReadFinance,
         academicDocs,
-        signedBukti
+        signedBukti,
+        biodataComplete,
+        hasFinancialRecord
       });
     }));
 
