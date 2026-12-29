@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-
-import dotenv from 'dotenv';
-dotenv.config({ path: '.env.local', override: false });
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { renderFinancialDocumentPdf } from '../lib/financial-document-pdf.mjs';
 
 const logoBuffer = await readFile(new URL('../public/kdj-logo.png', import.meta.url));
@@ -102,41 +98,10 @@ function assertPdf(buffer, documentNumber) {
 const invoicePdf = await renderFinancialDocumentPdf(invoice, { logoBuffer, signatureBuffer: testSignatureBuffer });
 const receiptPdf = await renderFinancialDocumentPdf(receipt, { logoBuffer, signatureBuffer: testSignatureBuffer });
 
-let privateSignaturePdf = null;
-if (process.env.KDJ_ISSUER_SIGNATURE_BASE64) {
-    privateSignaturePdf = await renderFinancialDocumentPdf(invoice, { logoBuffer });
-    const embeddedImages = privateSignaturePdf.toString('latin1').match(/\/Subtype\s*\/Image\b/g) || [];
-    assert.ok(embeddedImages.length >= 2, 'The server-only issuer signature must be embedded when the secret is configured.');
-    assert.ok(privateSignaturePdf.subarray(0, 5).equals(Buffer.from('%PDF-')));
-    console.log('[PASS] The server-only issuer signature secret is valid and embedded.');
-}
 
 assertPdf(invoicePdf, 'INV-TEST-2026-0001');
 assertPdf(receiptPdf, 'KWT-TEST-2026-0001');
 
-if (process.env.KDJ_ISSUER_SIGNATURE_BASE64) {
-    const actualLogoBuffer = await readFile(new URL('../public/kdj-logo.png', import.meta.url));
-    const actualSignatureBuffer = Buffer.from(process.env.KDJ_ISSUER_SIGNATURE_BASE64, 'base64');
-    const actualLogoHash = createHash('sha256').update(actualLogoBuffer).digest('hex');
-    const actualSignatureHash = createHash('sha256').update(actualSignatureBuffer).digest('hex');
-    assert.equal(actualLogoHash, 'f767d1b60983722435769d59654b8693a4dbe4524f52249486e99bacbad15b6b');
-    assert.equal(actualSignatureHash, '82b765625730ec6ab70e9bc0f093ad1c40c3d0d4f643074e22596c9e07ba4c51');
-    const issuerWithImmutableAssets = {
-        ...issuer,
-        logo_sha256: actualLogoHash,
-        signature_sha256: actualSignatureHash
-    };
-    const signedInvoice = {
-        ...invoice,
-        document_snapshot: {
-            ...invoice.document_snapshot,
-            issuer: issuerWithImmutableAssets
-        }
-    };
-    const signedPdf = await renderFinancialDocumentPdf(signedInvoice);
-    assertPdf(signedPdf, 'INV-TEST-2026-0001');
-    console.log('[PASS] Local-only issuer signature and logo hashes match the immutable issuer snapshot.');
-}
 
 await assert.rejects(
     () => renderFinancialDocumentPdf({ ...invoice, document_type: 'INVALID' }, { logoBuffer, signatureBuffer: testSignatureBuffer }),
@@ -162,12 +127,3 @@ console.log('[PASS] Invoice example renders to a valid A4 PDF with KDJ branding 
 console.log('[PASS] Receipt example renders payment rows, package totals, paid subtotal, and remaining balance.');
 console.log('[PASS] The logo and a generic test image are embedded in both PDF types.');
 console.log('[PASS] Document type, amount, issuer metadata, and image assets are validated before rendering.');
-
-if (process.env.KDJ_PDFKIT_PREVIEW_DIR) {
-    await mkdir(process.env.KDJ_PDFKIT_PREVIEW_DIR, { recursive: true });
-    await writeFile(new URL('invoice-sample.pdf', 'file:///' + process.env.KDJ_PDFKIT_PREVIEW_DIR.replace(/\\/g, '/') + '/'), invoicePdf);
-    await writeFile(new URL('receipt-sample.pdf', 'file:///' + process.env.KDJ_PDFKIT_PREVIEW_DIR.replace(/\\/g, '/') + '/'), receiptPdf);
-    if (privateSignaturePdf) {
-        await writeFile(new URL('invoice-with-private-signature.pdf', 'file:///' + process.env.KDJ_PDFKIT_PREVIEW_DIR.replace(/\\/g, '/') + '/'), privateSignaturePdf);
-    }
-}

@@ -29,7 +29,9 @@ function safeErrorCode(error) {
   const details = [error?.safeCode, error?.code, error?.message, error?.path].filter(Boolean).join(' ');
 
   if (details.includes('KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED')) return 'KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED';
-  if (/KDJ_ISSUER_SIGNATURE_BASE64|KDJ_ISSUER_SIGNATURE_HASH_MISMATCH|Signature asset must be/i.test(details)) return 'SIGNATURE_INVALID';
+  if (details.includes('KDJ_ISSUER_SIGNATURE_LEGACY_NOT_CONFIGURED')) return 'SIGNATURE_LEGACY_NOT_CONFIGURED';
+  if (/KDJ_ISSUER_SIGNATURE_HASH_MISMATCH/i.test(details)) return 'SIGNATURE_HASH_MISMATCH';
+  if (/KDJ_ISSUER_SIGNATURE_(?:BASE64_INVALID|FORMAT_INVALID)|KDJ_ISSUER_SIGNATURE_BASE64|Signature asset must be/i.test(details)) return 'SIGNATURE_FORMAT_INVALID';
   if (error?.code === 'ENOENT' && (details.includes('Helvetica.afm') || details.includes('/data/') || details.includes('standard-fonts'))) return 'PDF_FONT_ASSET_MISSING';
   if (error?.code === 'ENOENT' && details.toLowerCase().includes('kdj-logo.png')) return 'PDF_LOGO_ASSET_MISSING';
   if (/Financial PDF upload failed:|FINANCIAL_DOCUMENT_PDF_UPLOAD_FAILED/i.test(details)) return 'STORAGE_UPLOAD_FAILED';
