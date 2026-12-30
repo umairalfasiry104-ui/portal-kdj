@@ -1,0 +1,15 @@
+/app/admin/**/*.js text eol=lf
+/app/admin/**/*.jsx text eol=lf
+/app/api/admin/**/*.js text eol=lf
+/app/api/auth/request-email-otp/route.js text eol=lf
+/app/api/departure-payments/route.js text eol=lf
+/app/api/financial-documents/**/*.js text eol=lf
+/app/api/health/route.js text eol=lf
+/app/api/internal/financial-documents/**/*.js text eol=lf
+/app/components/FinancialDocumentsList.jsx text eol=lf
+/app/layout.js text eol=lf
+/docs/operations/*.md text eol=lf
+/lib/admin-booking-attestation.mjs text eol=lf
+/lib/admin-password.mjs text eol=lf
+/lib/lead-qualification-summary.mjs text eol=lf
+/lib/security.js text eol=lf
