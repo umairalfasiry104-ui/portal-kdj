@@ -44,7 +44,7 @@ function safeSnapshot(raw) {
         departure_batches: raw?.departure_batches ?? null,
         refund_requests: raw?.refund_requests ?? null,
         jadwal_konsultasi: raw?.jadwal_konsultasi ?? null,
-        financial_documents: pick('financial_documents', ['total', 'rendered', 'unrendered']),
+        financial_documents: pick('financial_documents', ['total', 'rendered', 'unrendered', 'issued_paid', 'superseded', 'by_status']),
         smtp_target_ready: typeof raw?.smtp_target_ready === 'boolean' ? raw.smtp_target_ready : null,
         monthly_knowledge_published: raw?.monthly_knowledge_published ?? null
     };
@@ -103,7 +103,7 @@ export function assessSnapshot(snapshot) {
         'Ada target dokumen ter-render dengan email terhubung; kirim hanya ke mailbox uji.'));
     const docs = snapshot?.financial_documents;
     rows.push(makeRow('Dokumen finansial rendered', docs?.unrendered == null ? 'SKIPPED' : (docs.unrendered === 0 ? 'PASS' : 'WARN'),
-        docs ? String(docs.rendered) + ' rendered; ' + String(docs.unrendered) + ' unrendered' : 'Tidak tersedia',
+        docs ? String(docs.rendered) + ' rendered; ' + String(docs.unrendered) + ' ISSUED/PAID unrendered; ' + String(docs.issued_paid ?? 'n/a') + ' ISSUED/PAID; ' + String(docs.superseded ?? 'n/a') + ' SUPERSEDED' : 'Tidak tersedia',
         'Dokumen yang diuji ter-render dengan PDF valid.'));
     const consult = snapshot?.jadwal_konsultasi;
     rows.push(makeRow('Konsultasi', consult == null ? 'SKIPPED' : (consult > 0 ? 'PASS' : 'WARN'),
