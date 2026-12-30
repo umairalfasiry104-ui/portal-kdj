@@ -1,8 +1,8 @@
-# KDJ PRD v1.0 â€” Feature Traceability & Release Gap Register
+# KDJ PRD v1.0 — Feature Traceability & Release Gap Register
 
 - Baseline: `KDJ_PRD_v1.0_Final_2026-12-18.docx` (18 Dec 2026)
 - Register version: 0.3 (engineering evidence snapshot)
-- Status: **Draft â€” not formal acceptance, not production release approval**
+- Status: **Draft — not formal acceptance, not production release approval**
 - Portal integration base: `3d0a242a76d326759f1550184473fe4211697c4f`; lead-retention changes are developed separately on `feat/lead-retention-deletion-20261219` (not merged or deployed).
 - Bot candidate in Draft PR #15: `47e7dfe348d0f5fa16d105f527870c892883abe1` (GitHub CI #19 SUCCESS; not deployed to VPS)
 
@@ -12,11 +12,11 @@ PRD v1.0 declares these atomic requirement ranges: `BOT-001..057`, `PORT-001..10
 
 Status definitions:
 
-- **PASS (local)** â€” source and a relevant automated test pass in an isolated local environment; not proof of Production operation.
-- **PARTIAL** â€” source or contract exists, but E2E, integration, role, evidence, or Production proof remains missing.
-- **GAP** â€” required implementation/evidence not found in reviewed main/source/database.
-- **BLOCKED** â€” implementation must stay disabled pending external approval, credential, legal data, provider, or owner decision.
-- **NOT REVIEWED** â€” no sufficient evidence in this audit; do not infer pass/fail.
+- **PASS (local)** — source and a relevant automated test pass in an isolated local environment; not proof of Production operation.
+- **PARTIAL** — source or contract exists, but E2E, integration, role, evidence, or Production proof remains missing.
+- **GAP** — required implementation/evidence not found in reviewed main/source/database.
+- **BLOCKED** — implementation must stay disabled pending external approval, credential, legal data, provider, or owner decision.
+- **NOT REVIEWED** — no sufficient evidence in this audit; do not infer pass/fail.
 
 ## 2. Critical functional traceability
 
@@ -24,7 +24,7 @@ Status definitions:
 |---|---|---|---|---|
 | PORT-F01..02 | Applicant OTP, session ownership | Portal auth/session contract tests and API protections exist; recent local test suite passed | PARTIAL | E2E against real applicant accounts, rate-limit durability and abuse tests |
 | PORT-F09..10 | Secure upload/private storage | ownership checks, MIME/size validations, private bucket and signed URL patterns in Portal source | PARTIAL | end-to-end upload/download, expiry, cross-user negative tests on isolated staging |
-| PORT-F11 | Passport follow-up | Bot prompt/KB candidate updated to Admin upload â†’ Portal â†’ Verifikator review | PARTIAL | Portal Admin upload route/role and end-to-end verification must be proven; updated prompts are pending Owner approval |
+| PORT-F11 | Passport follow-up | Bot prompt/KB candidate updated to Admin upload → Portal → Verifikator review | PARTIAL | Portal Admin upload route/role and end-to-end verification must be proven; updated prompts are pending Owner approval |
 | PORT-F13 | Registration invoice Rp2.000.000 before discount | PRD amount aligned in Bot candidate; Portal finance document renderer exists in Draft PR | PARTIAL | approved price/bank/issuer master; verify current invoice amounts, discounts and customer workflow |
 | PORT-F16..19 | Referral/promo choice, package and WISE/Markaz master | existing package master is incomplete; referral/promo not proven as immutable transaction master | GAP | Super Admin configurable referral, non-stackable promo, WISE/Markaz fee master, campus/major mapping and effective dates |
 | PORT-F20 | Package invoice eligibility | eligibility gate/contracts exist in source | PARTIAL | E2E proof that verified required docs AND net registration fee settled are both required |
@@ -69,11 +69,11 @@ Status definitions:
 
 | PRD scenario | Candidate evidence | Status |
 |---|---|---|
-| AC-15 Invoice/receipt | isolated renderer + migration/outbox contract tests; Portal CI PASS | PARTIAL â€” no Production render/delivery evidence |
+| AC-15 Invoice/receipt | isolated renderer + migration/outbox contract tests; Portal CI PASS | PARTIAL — no Production render/delivery evidence |
 | AC-16 Refund | no complete flow found | GAP |
 | AC-17 FU consent/sequence | separate FU consent and stop tests; prompt delay worker; channel off | PARTIAL/BLOCKED |
 | AC-18 FU manual send/timing/holiday | queue/worker tests exist, but explicit Admin send + holiday + official channel not accepted | BLOCKED |
-| AC-19 RBAC negative tests | role boundary contract tests pass locally | PARTIAL â€” actual account UAT outstanding |
+| AC-19 RBAC negative tests | role boundary contract tests pass locally | PARTIAL — actual account UAT outstanding |
 | AC-20 Master-data snapshots | financial document snapshot tests only | PARTIAL |
 | AC-21 Retention/legal hold/deletion | 12-month preview/approval/execute flow, Super Admin-only legal hold, opt-out suppression, audit redaction, finance/HUMAN/schedule/outbox blockers and Storage cleanup implemented; PGlite scenarios pass. Backup lifecycle policy/code added with 7-day daily and 30-day weekly encrypted artifacts; a local Production export crypto round-trip passed. GitHub secret/first off-site run/restore drill still outstanding. No Production migration or actual deletion. | PARTIAL | Configure GitHub Actions secret and verify off-site artifact; run separate-project restore drill; Production migration/deploy; first preview is review-only and no data purge is included in release |
 | AC-22 Incident/recovery | P1 WhatsApp incident recorded in Supabase; recurrence migration applied; Bot still degraded and reporter not deployed | PARTIAL |
@@ -108,7 +108,7 @@ Status definitions:
 
 ## 6. Current disposition
 
-Partially deployed â€” not accepted as a complete PRD v1.0 release. Portal candidate commit 1d5ea6d863963957d1560cf59375cd436ce59e9a is deployed to Vercel Production as deployment dpl_G5mHGpFFQKewxpTUpjW7UfWNFwxh, alias pendaftaran.kuliahdijordan.com. Post-deploy smoke: homepage HTTP 200; /api/health HTTP 200; unauthenticated /api/admin/session and /api/admin/accounts both HTTP 401.
+Partially deployed — not accepted as a complete PRD v1.0 release. Portal candidate commit 1d5ea6d863963957d1560cf59375cd436ce59e9a is deployed to Vercel Production as deployment dpl_G5mHGpFFQKewxpTUpjW7UfWNFwxh, alias pendaftaran.kuliahdijordan.com. Post-deploy smoke: homepage HTTP 200; /api/health HTTP 200; unauthenticated /api/admin/session and /api/admin/accounts both HTTP 401.
 
 Supabase Production includes the issuer signature v2, incident recurrence, consent prompt v3, financial Outbox superseded guard, PRD v1.0 H-45 policy and Finance H-45 permission-ceiling migrations. Delivery gates remain OFF; 16 Outbox rows remain pending and 4 invalid rows are blocked. A P1 WhatsApp transport incident is recorded.
 

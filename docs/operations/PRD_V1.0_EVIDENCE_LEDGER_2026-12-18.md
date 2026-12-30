@@ -1,4 +1,4 @@
-# KDJ PRD v1.0 Ã¢â‚¬â€ Evidence Ledger (18 December 2026)
+# KDJ PRD v1.0 — Evidence Ledger (18 December 2026)
 
 - PRD baseline: `KDJ_PRD_v1.0_Final_2026-12-18.docx`
 - Environment baseline: Portal Production is Vercel; Bot Production is VPS; Supabase Production project `faoxkegwhpcuubtiserj`.
