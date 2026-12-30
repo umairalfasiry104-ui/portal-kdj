@@ -115,13 +115,21 @@ assert.match(adminPage, /AdminReferralCodesPanel/);
 assert.match(adminPage, /activeTab === 'referral-codes' && adminUser\.role === 'Super Admin'/);
 
 assert.match(pdfModule, /drawDeductionRow/);
+assert.match(pdfModule, /resolveDocumentDeduction/);
 assert.match(pdfModule, /package_base_amount_idr/);
 assert.match(pdfModule, /package_discount_amount_idr/);
+assert.match(pdfModule, /package_referral_code_snapshot/);
+assert.match(pdfModule, /package_net_amount_idr/);
+assert.match(pdfModule, /base_amount_idr/);
+assert.match(pdfModule, /discount_amount_idr/);
 assert.match(pdfModule, /referral_code_snapshot/);
-assert.match(financialDocumentsRoute, /document_snapshot/);
-assert.match(financialDocumentsRoute, /discount_summary/);
-assert.match(customerDocuments, /discount_summary/);
-assert.match(adminDocuments, /discount_summary/);
+assert.match(pdfModule, /referral_registration_discount_snapshot_idr/);
+assert.doesNotMatch(pdfModule, /referral_platinum_extra_discount_snapshot_idr/, 'Potential Platinum discount must not be rendered as a registration-fee deduction.');
+assert.match(pdfModule, /net_amount_idr/);
+assert.match(pdfModule, /Potongan Referral/);
+assert.match(pdfModule, /Potongan Platinum/);
+assert.match(financialDocumentsRoute, /document_type, document_number, amount_idr/);
+assert.doesNotMatch(financialDocumentsRoute, /document_snapshot|discount_summary/, 'Document listing endpoint intentionally omits immutable financial snapshots.');
 
 // Monthly knowledge discount remains descriptive metadata and is never composed into checkout pricing.
 assert.doesNotMatch(migration, /kdj_monthly_knowledge/);
