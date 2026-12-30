@@ -131,6 +131,7 @@ export default function AdminDashboard() {
     const [studentProgressInfo, setStudentProgressInfo] = useState(undefined);
     const [studentProgressLoading, setStudentProgressLoading] = useState(false);
     const [studentProgressReason, setStudentProgressReason] = useState('');
+    const [uploadingProgressDocument, setUploadingProgressDocument] = useState('');
     const [uploadingAdminPassport, setUploadingAdminPassport] = useState(false);
 
     // State Verifikasi Cicilan Paket Keberangkatan
@@ -609,6 +610,33 @@ useEffect(() => {
       throw new Error(result?.message || 'Gagal memuat ulang progres mahasiswa.');
     }
     setStudentProgressInfo(result);
+  };
+
+  const handleUploadStudentProgressDocument = async (documentType, file) => {
+    if (!selectedUser || !file) return;
+    setUploadingProgressDocument(documentType);
+    try {
+      const body = new FormData();
+      body.append('pendaftar_id', selectedUser.id);
+      body.append('document_type', documentType);
+      body.append('file', file);
+
+      const response = await fetch('/api/student-progress', {
+        method: 'POST',
+        body
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) {
+        throw new Error(result?.message || 'Gagal mengunggah dokumen progres.');
+      }
+
+      await reloadStudentProgress(selectedUser.id);
+      alert(documentType + ' berhasil diunggah. Versi sebelumnya tetap tersimpan dalam histori.');
+    } catch (error) {
+      alert(error?.message || 'Gagal mengunggah dokumen progres.');
+    } finally {
+      setUploadingProgressDocument('');
+    }
   };
 
   const handleUploadAdminPassport = async (event) => {

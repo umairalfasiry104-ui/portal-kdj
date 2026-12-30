@@ -12,6 +12,8 @@ const ReactDOMServer = require('react-dom/server');
 const root = process.cwd();
 const componentPath = 'app/components/DeparturePaymentSection.jsx';
 const componentSource = fs.readFileSync(componentPath, 'utf8').replace(/\r\n?/g, '\n');
+const adminPagePath = 'app/admin/page.js';
+const adminPageSource = fs.readFileSync(adminPagePath, 'utf8').replace(/\r\n?/g, '\n');
 
 function walk(directory) {
     if (!fs.existsSync(directory)) return [];
@@ -19,7 +21,7 @@ function walk(directory) {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
         const fullPath = path.join(directory, entry.name);
         if (entry.isDirectory()) files.push(...walk(fullPath));
-        else if (/\.(?:js|jsx)$/.test(entry.name)) files.push(fullPath);
+        else if (/\.(?:js|jsx|mjs)$/.test(entry.name)) files.push(fullPath);
     }
     return files;
 }
@@ -35,6 +37,13 @@ const refundLoadingHookIndex = stateHookIndex('refundLoading');
 const pageLoadingHookIndex = stateHookIndex('loading');
 assert.match(componentSource, /const\s*\[\s*refunds\s*,\s*setRefunds\s*\]\s*=\s*useState\(\s*\[\s*\]\s*\)/);
 assert.match(componentSource, /Array\.isArray\(result\.refunds\)\s*\?\s*result\.refunds\s*:\s*\[\s*\]/);
+assert.match(adminPageSource, /const\s*\[\s*uploadingProgressDocument\s*,\s*setUploadingProgressDocument\s*\]\s*=\s*useState\(\s*''\s*\)/);
+assert.match(adminPageSource, /const\s+handleUploadStudentProgressDocument\s*=\s*async\s*\(documentType,\s*file\)/);
+assert.match(adminPageSource, /body\.append\('pendaftar_id',\s*selectedUser\.id\)/);
+assert.match(adminPageSource, /body\.append\('document_type',\s*documentType\)/);
+assert.match(adminPageSource, /fetch\('\/api\/student-progress',\s*\{\s*method:\s*'POST',\s*body\s*\}\)/);
+assert.match(adminPageSource, /await\s+reloadStudentProgress\(selectedUser\.id\)/);
+console.log('PASS Admin progress PDF upload handler contract');
 
 const transpiled = ts.transpileModule(componentSource, {
     fileName: componentPath,
@@ -102,7 +111,7 @@ assert.ok(sourceFiles.length > 0, 'No application source files found for no-unde
 const eslint = new ESLint({
     overrideConfigFile: true,
     overrideConfig: [{
-        files: ['**/*.{js,jsx}'],
+        files: ['**/*.{js,jsx,mjs}'],
         languageOptions: {
             ecmaVersion: 'latest',
             sourceType: 'module',
@@ -130,6 +139,7 @@ const diagnostics = lintResults.flatMap((result) => result.messages
 
 const cleanPathFiles = new Set([
     'app/page.js',
+    'app/admin/page.js',
     'app/components/DeparturePaymentSection.jsx',
     'app/admin/components/AdminRefundManagementPanel.jsx',
     'app/admin/components/AdminDailyReportPanel.jsx'
@@ -139,20 +149,5 @@ assert.deepEqual(cleanPathDiagnostics, [], 'no-undef found in Approved / refund 
 const refundDiagnostics = diagnostics.filter((item) => item.name === 'refunds');
 assert.deepEqual(refundDiagnostics, [], 'Undefined refunds reference remains');
 
-const knownAdminDebt = new Map([
-    ['app/admin/page.js|uploadingProgressDocument', 2],
-    ['app/admin/page.js|handleUploadStudentProgressDocument', 1]
-]);
-const observedAdminDebt = new Map();
-const unexpected = [];
-for (const item of diagnostics) {
-    const key = item.file + '|' + item.name;
-    if (knownAdminDebt.has(key)) {
-        const seen = observedAdminDebt.get(key) || 0;
-        if (seen < knownAdminDebt.get(key)) observedAdminDebt.set(key, seen + 1);
-        else unexpected.push(item);
-    } else unexpected.push(item);
-}
-assert.deepEqual(unexpected, [], 'Unexpected no-undef diagnostics: ' + JSON.stringify(unexpected));
-const adminDebtCount = [...observedAdminDebt.values()].reduce((sum, value) => sum + value, 0);
-console.log('PASS isolated no-undef scan: ' + sourceFiles.length + ' JS/JSX files; zero diagnostics in Approved/refund paths; zero undefined refunds; ' + adminDebtCount + ' known unrelated Admin progress-document diagnostics held out of scope');
+assert.deepEqual(diagnostics, [], 'Expected zero no-undef diagnostics across app/components/lib; found: ' + JSON.stringify(diagnostics));
+console.log('PASS isolated no-undef scan: ' + sourceFiles.length + ' JS/JSX/MJS files; zero undefined identifiers across app, components, and lib');
