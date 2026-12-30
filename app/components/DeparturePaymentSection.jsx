@@ -27,6 +27,10 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
     const [successMsg, setSuccessMsg] = useState('');
+    const [h45Status, setH45Status] = useState(null);
+    const [refunds, setRefunds] = useState([]);
+    const [refundLoading, setRefundLoading] = useState(true);
+    const [refundStatusUnavailable, setRefundStatusUnavailable] = useState(false);
 
     // Form Cicilan
     const [selectedPkgId, setSelectedPkgId] = useState('');
