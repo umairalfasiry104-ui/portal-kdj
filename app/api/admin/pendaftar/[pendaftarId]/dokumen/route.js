@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   getSupabaseAdmin,
   requireAdminSession,
+  hasAdminPermission,
   STORAGE_BUCKET,
   createSignedStorageUrl
 } from '@/lib/security';
@@ -21,7 +22,7 @@ export async function POST(request, { params }) {
     const auth = await requireAdminSession(request);
     if (!auth.authorized) return auth.response;
 
-    if (!ALLOWED_ADMIN_UPLOAD_ROLES.has(auth.admin?.role)) {
+    if (!ALLOWED_ADMIN_UPLOAD_ROLES.has(auth.admin?.role) || !hasAdminPermission(auth.admin, 'dokumen.academic.review')) {
       return NextResponse.json(
         { success: false, code: 'FORBIDDEN_ROLE_PERMISSION', message: 'Hanya Super Admin dan Admin Verifikator yang dapat mengunggah dokumen paspor.' },
         { status: 403 }

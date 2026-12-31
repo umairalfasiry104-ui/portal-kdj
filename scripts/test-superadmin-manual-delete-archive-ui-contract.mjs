@@ -15,6 +15,7 @@ const paymentReviewApi = read('app', 'api', 'admin', 'pendaftar', 'payment-revie
 const portal = read('app', 'page.js');
 const applicantApi = read('app', 'api', 'pendaftar', 'route.js');
 const uploadApi = read('app', 'api', 'upload-dokumen', 'route.js');
+const adminPassportUploadApi = read('app', 'api', 'admin', 'pendaftar', '[pendaftarId]', 'dokumen', 'route.js');
 const testSource = read('scripts', 'test-superadmin-manual-delete-archive-ui-contract.mjs');
 assert.match(listApi, /\.is\('archived_at', null\)/);
 assert.match(listApi, /has_financial_record/);
@@ -53,7 +54,9 @@ for (const label of ['Data Diri', 'Kampus & Jurusan', 'Pembayaran', 'Berkas', 'P
 }
 assert.ok(adminPage.includes("setActiveApplicantDetailTab('data-diri')"), 'Applicant selection must reset the active detail tab.');
 assert.ok(adminPage.includes("selectedUser.passport_status === 'BELUM_ADA'"), 'Admin passport upload card must require exact BELUM_ADA status.');
-assert.ok(adminPage.includes("['Super Admin', 'Admin Verifikator'].includes(adminUser?.role)"));
+assert.ok(adminPage.includes("adminHasPermission('dokumen.academic.review')"));
+assert.match(adminPassportUploadApi, /ALLOWED_ADMIN_UPLOAD_ROLES\.has\(auth\.admin\?\.role\)/);
+assert.match(adminPassportUploadApi, /hasAdminPermission\(auth\.admin, 'dokumen\.academic\.review'\)/);
 assert.ok(!adminPage.includes('Alasan verifikasi atau penolakan (wajib'), 'Payment verification card must not have the hanging reason textarea.');
 assert.ok(adminPage.includes('Pembayaran disetujui Admin'), 'Approval must send the required default audit reason.');
 assert.ok(adminPage.includes('showPaymentRejectModal'), 'Payment rejection reason must be collected in a dialog.');

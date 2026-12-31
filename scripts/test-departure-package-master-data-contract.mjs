@@ -47,8 +47,9 @@ assert.match(migration, /v_after_config IS DISTINCT FROM v_before_config/);
 assert.match(migration, /v_after_security IS DISTINCT FROM v_before_security/);
 
 assert.match(packageRoute, /const SUPER_ADMIN = 'Super Admin'/);
-assert.match(packageRoute, /const FINANCE = 'Admin Keuangan'/);
-assert.match(packageRoute, /mutate \? role === SUPER_ADMIN : \[SUPER_ADMIN, FINANCE\]\.includes\(role\)/);
+assert.match(packageRoute, /const allowed = role === SUPER_ADMIN/);
+assert.doesNotMatch(packageRoute, /FINANCE|departure[.]payment[.]read/);
+assert.match(packageRoute, /mutate[\s\S]*?role === SUPER_ADMIN/);
 assert.match(packageRoute, /export async function POST/);
 assert.match(packageRoute, /export async function PATCH/);
 assert.doesNotMatch(packageRoute, /export async function DELETE/);

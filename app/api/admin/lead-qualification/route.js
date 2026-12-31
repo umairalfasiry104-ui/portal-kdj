@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
+import { getSupabaseAdmin, requireAdminSession, hasAdminPermission } from '@/lib/security';
 
 const ALLOWED_ROLES = ['Super Admin', 'Admin Konsultan', 'Admin Viewer'];
 const CATEGORIES = ['PROSPEK', 'DINGIN', 'BIMBANG'];
@@ -11,17 +11,17 @@ function maskPhone(value) {
   return digits.length < 8 ? '***' : `${digits.slice(0, 4)}${'*'.repeat(Math.max(2, digits.length - 7))}${digits.slice(-3)}`;
 }
 
-async function authorize(req) {
+async function authorize(req, requiredPermission) {
   const auth = await requireAdminSession(req);
   if (!auth.authorized) return { ok: false, response: auth.response };
-  if (!ALLOWED_ROLES.includes(auth.admin.role)) {
+  if (!ALLOWED_ROLES.includes(auth.admin.role) || !hasAdminPermission(auth.admin, requiredPermission)) {
     return { ok: false, response: NextResponse.json({ success: false, message: 'Akses klasifikasi lead ditolak.' }, { status: 403 }) };
   }
   return { ok: true, admin: auth.admin };
 }
 
 export async function GET(req) {
-  const auth = await authorize(req);
+  const auth = await authorize(req, 'lead.qualification.read');
   if (!auth.ok) return auth.response;
   try {
     const supabase = getSupabaseAdmin();
@@ -67,7 +67,7 @@ export async function GET(req) {
 }
 
 export async function POST(req) {
-  const auth = await authorize(req);
+  const auth = await authorize(req, 'lead.qualification.manage');
   if (!auth.ok) return auth.response;
   const body = await req.json().catch(() => null);
   const qualificationId = String(body?.qualification_id || '');

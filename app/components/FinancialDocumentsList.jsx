@@ -122,7 +122,11 @@ export default function FinancialDocumentsList({
                 </p>
             ) : (
                 <div className={compact ? 'min-w-0 space-y-2' : 'min-w-0 space-y-2.5'}>
-                    {documents.map((document) => (
+                    {documents.map((document) => {
+                        const isSuperseded = document.status === 'SUPERSEDED';
+                        const isVoid = document.status === 'VOID';
+                        const downloadBlocked = isSuperseded || isVoid;
+                        return (
                         <article
                             key={document.id}
                             className="flex min-w-0 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3"
@@ -162,15 +166,26 @@ export default function FinancialDocumentsList({
                                         Invoice pengganti; arsip sebelumnya tetap tersimpan.
                                     </p>
                                 )}
+                                {isVoid && <p className="mt-1 text-[10px] font-bold text-rose-700">ARSIP — VOID / TIDAK BERLAKU</p>}
+                                {document.refund_archive?.refund_request_id && <p className="mt-1 text-[10px] text-slate-500">Arsip invoice terkait pengembalian dana yang telah diproses. Bukti privat dikelola Admin.</p>}
+                                {document.replacement_document_id && document.replacement_document_number && <p className="mt-1 text-[10px] text-slate-500">Invoice pengganti: {document.replacement_document_number}</p>}
                             </div>
-                            <a
-                                href={'/api/financial-documents/' + document.id + '/download'}
-                                className="inline-flex w-full max-w-full items-center justify-center rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#042444]"
-                            >
-                                Unduh PDF
-                            </a>
+                            {downloadBlocked ? (
+                                <div className="flex w-full flex-col gap-1 rounded-lg bg-slate-100 px-3 py-2 text-center text-[11px] font-bold text-slate-500">
+                                    <span>PDF tidak tersedia — Tidak Berlaku</span>
+                                    {document.replacement_document_number && <span className="font-medium">Pengganti: {document.replacement_document_number}</span>}
+                                </div>
+                            ) : (
+                                <a
+                                    href={'/api/financial-documents/' + document.id + '/download'}
+                                    className="inline-flex w-full max-w-full items-center justify-center rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#042444]"
+                                >
+                                    Unduh PDF
+                                </a>
+                            )}
                         </article>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
         </section>

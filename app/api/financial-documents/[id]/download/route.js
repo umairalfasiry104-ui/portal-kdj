@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, getUserSession, requireAdminSession } from '@/lib/security';
+import { getSupabaseAdmin, getUserSession, requireAdminSession, hasAdminPermission } from '@/lib/security';
 import { ensureFinancialDocumentPdf } from '@/lib/financial-document-storage.mjs';
 import { createHash } from 'node:crypto';
 
@@ -18,8 +18,8 @@ export async function GET(req, context) {
         let ownerId = null;
 
         if (adminAuth.authorized) {
-            if (adminAuth.admin?.role !== 'Super Admin') {
-                return NextResponse.json({ success: false, message: 'Akses dokumen keuangan hanya tersedia untuk Super Admin.' }, { status: 403 });
+            if (!['Super Admin', 'Admin Keuangan'].includes(adminAuth.admin?.role) || !hasAdminPermission(adminAuth.admin, 'dokumen.financial.read')) {
+                return NextResponse.json({ success: false, message: 'Akses dokumen keuangan ditolak.' }, { status: 403 });
             }
         } else {
             const session = await getUserSession(req);
@@ -39,6 +39,28 @@ export async function GET(req, context) {
         if (error) throw error;
         if (!document) {
             return NextResponse.json({ success: false, message: 'Dokumen tidak ditemukan.' }, { status: 404 });
+        }
+
+        if (document.status === 'VOID' || document.status === 'SUPERSEDED') {
+            let replacementInvoice = null;
+            if (document.status === 'SUPERSEDED') {
+                const { data, error: replacementError } = await supabase
+                    .from('kdj_financial_documents')
+                    .select('id, document_number')
+                    .eq('pendaftar_id', document.pendaftar_id)
+                    .eq('supersedes_document_id', document.id)
+                    .order('issued_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                if (replacementError) throw replacementError;
+                replacementInvoice = data || null;
+            }
+            return NextResponse.json({
+                success: false,
+                code: 'FINANCIAL_DOCUMENT_ARCHIVED',
+                message: 'Dokumen VOID atau SUPERSEDED tidak dapat diunduh.',
+                replacement_invoice: replacementInvoice
+            }, { status: 409 });
         }
 
         const rendered = await ensureFinancialDocumentPdf(supabase, document);
@@ -68,7 +90,22 @@ export async function GET(req, context) {
             }
         });
     } catch (error) {
-        console.error('[-] Financial document download failed:', error?.message || error);
-        return NextResponse.json({ success: false, message: 'Dokumen belum dapat diunduh.' }, { status: 500 });
+        const details = String(error?.message || '');
+        const signatureNotConfigured = details.includes('KDJ_ISSUER_SIGNATURE_NOT_CONFIGURED')
+            || details.includes('KDJ_ISSUER_SIGNATURE_LEGACY_NOT_CONFIGURED');
+        const assetVersionMismatch = details.includes('KDJ_ISSUER_SIGNATURE_HASH_MISMATCH')
+            || details.includes('KDJ_LOGO_ASSET_HASH_MISMATCH');
+        // Missing issuer signature is service unavailable (status: 503); asset mismatch is conflict.
+        const errorCode = signatureNotConfigured
+            ? 'ISSUER_SIGNATURE_NOT_CONFIGURED'
+            : assetVersionMismatch ? 'ISSUER_ASSET_VERSION_MISMATCH' : 'FINANCIAL_DOCUMENT_DOWNLOAD_FAILED';
+        console.error('[-] Financial document download failed:', error?.code, errorCode);
+        return NextResponse.json({
+            success: false,
+            code: errorCode,
+            message: signatureNotConfigured
+                ? 'Tanda tangan penerbit belum dikonfigurasi.'
+                : assetVersionMismatch ? 'Versi aset dokumen tidak sesuai; unduhan ditolak.' : 'Dokumen belum dapat diunduh.'
+        }, { status: signatureNotConfigured ? 503 : assetVersionMismatch ? 409 : 500 });
     }
 }

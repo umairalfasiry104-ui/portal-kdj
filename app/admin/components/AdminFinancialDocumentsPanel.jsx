@@ -51,10 +51,12 @@ export default function AdminFinancialDocumentsPanel({
     pendaftarId,
     documents = [],
     loading = false,
-    adminRole = ''
+    adminRole = '',
+    adminPermissions = []
 }) {
     const [refreshedItems, setRefreshedItems] = useState(null);
     const items = refreshedItems ?? documents;
+    const canResendDelivery = adminRole === 'Super Admin' || adminPermissions.includes('dokumen.financial.resend');
     const [busyOutboxId, setBusyOutboxId] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
@@ -474,7 +476,9 @@ export default function AdminFinancialDocumentsPanel({
                 </p>
             ) : (
                 <div className="space-y-3">
-                    {items.map((document) => (
+                    {items.map((document) => {
+                        const downloadBlocked = document.status === 'VOID' || document.status === 'SUPERSEDED' || Boolean(document.replacement_document_id);
+                        return (
                         <article key={document.id} className="rounded-xl border border-slate-200 p-3 sm:p-4 space-y-3">
                             <div className="flex flex-wrap items-start justify-between gap-2">
                                 <div className="min-w-0">
@@ -507,14 +511,26 @@ export default function AdminFinancialDocumentsPanel({
                                                 : 'DIBATALKAN'}
                                 </span>
                             </div>
+                            {document.status === 'VOID' && <p className="text-[10px] font-bold text-rose-700">ARSIP — VOID / TIDAK BERLAKU</p>}
+                            {document.status === 'SUPERSEDED' && <p className="text-[10px] font-bold text-slate-600">ARSIP — SUPERSEDED / TIDAK BERLAKU</p>}
+                            {document.refund_archive?.refund_request_id && (
+                                <p className="text-[10px] text-slate-600">Arsip — VOID / Tidak Berlaku · Refund request: <span className="font-mono">{document.refund_archive.refund_request_id}</span></p>
+                            )}
 
                             <div className="flex flex-wrap items-center gap-2">
-                                <a
-                                    href={'/api/financial-documents/' + document.id + '/download'}
-                                    className="rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#042444]"
-                                >
-                                    Unduh PDF
-                                </a>
+                                {downloadBlocked ? (
+                                    <div className="flex flex-col gap-1 rounded-lg bg-slate-100 px-3 py-2 text-[10px] font-bold text-slate-500">
+                                        <span>PDF tidak tersedia — Tidak Berlaku</span>
+                                        {document.replacement_document_number && <span className="font-medium">Pengganti: {document.replacement_document_number}</span>}
+                                    </div>
+                                ) : (
+                                    <a
+                                        href={'/api/financial-documents/' + document.id + '/download'}
+                                        className="rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#042444]"
+                                    >
+                                        Unduh PDF
+                                    </a>
+                                )}
                                 {document.supersedes_document_id && (
                                     <span className="text-[10px] text-slate-500">
                                         Invoice pengganti; arsip sebelumnya tetap dipertahankan
@@ -550,7 +566,7 @@ export default function AdminFinancialDocumentsPanel({
                                                 )}
                                             </div>
                                             <div className="flex flex-wrap gap-1.5">
-                                                {['FAILED', 'SENT'].includes(delivery.status) && (
+                                                {canResendDelivery && ['FAILED', 'SENT'].includes(delivery.status) && (
                                                     <button
                                                         type="button"
                                                         disabled={busyOutboxId === delivery.id}
@@ -560,7 +576,7 @@ export default function AdminFinancialDocumentsPanel({
                                                         {busyOutboxId === delivery.id ? 'Memproses...' : 'Kirim ulang'}
                                                     </button>
                                                 )}
-                                                {delivery.status === 'UNKNOWN' && (
+                                                {adminRole === 'Super Admin' && delivery.status === 'UNKNOWN' && (
                                                     <>
                                                         <button
                                                             type="button"
@@ -586,7 +602,8 @@ export default function AdminFinancialDocumentsPanel({
                                 </div>
                             )}
                         </article>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
         </section>

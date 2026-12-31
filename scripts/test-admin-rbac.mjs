@@ -92,3 +92,68 @@ console.log('[PASS] Generic payment-state overrides remain Super Admin-only; Fin
 console.log('[PASS] Konsultan has booking control but cannot resolve UNKNOWN Outbox.');
 console.log('[PASS] Manual Admin booking uses the HMAC-attested transactional database wrapper.');
 console.log('[PASS] Portal UI and API enforce the same permission boundaries.');
+
+
+const viewerBlock = mapSource.match(/'Admin Viewer': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
+assert.match(security, /export const ADMIN_ROLES = Object\.freeze\(\[/);
+for (const role of ['Super Admin', 'Admin Verifikator', 'Admin Keuangan', 'Admin Konsultan', 'Admin Viewer']) {
+  assert.ok(security.includes("'" + role + "'"), 'Canonical admin role missing: ' + role);
+}
+assert.ok(viewerBlock, 'Permission Admin Viewer tidak ditemukan.');
+assert.match(consultantBlock, /lead\.qualification\.read/);
+assert.match(consultantBlock, /lead\.qualification\.manage/);
+assert.match(consultantBlock, /reports\.daily\.read/);
+assert.match(viewerBlock, /lead\.qualification\.read/);
+assert.match(viewerBlock, /reports\.daily\.read/);
+assert.doesNotMatch(viewerBlock, /lead\.qualification\.manage|booking\.(manage|create|outbox)|handover\.|\.write|\.review|\.resend|\.retry|\.approve/);
+assert.match(financeBlock, /dokumen\.financial\.read/);
+assert.match(financeBlock, /dokumen\.financial\.resend/);
+assert.doesNotMatch(financeBlock, /pendaftar\.verification\.write|dokumen\.academic\.review|booking\./i);
+
+const leadQualificationRoute = read('app/api/admin/lead-qualification/route.js');
+assert.match(leadQualificationRoute, /authorize\(req, 'lead\.qualification\.read'\)/);
+assert.match(leadQualificationRoute, /authorize\(req, 'lead\.qualification\.manage'\)/);
+assert.match(leadQualificationRoute, /hasAdminPermission\(auth\.admin, requiredPermission\)/);
+const dailyReportRoute = read('app/api/admin/reports/daily/route.js');
+assert.match(dailyReportRoute, /hasAdminPermission\(auth\.admin, 'reports\.daily\.read'\)/);
+assert.match(dailyReportRoute, /auth\.admin\?\.role !== 'Super Admin'/);
+const financialListRoute = read('app/api/financial-documents/route.js');
+const financialDownloadRoute = read('app/api/financial-documents/[id]/download/route.js');
+const departureFollowupsRoute = read('app/api/admin/departure-followups/route.js');
+const departurePackageRoute = read('app/api/admin/departure-packages/route.js');
+assert.match(departureFollowupsRoute, /hasAdminPermission\(auth\.admin, 'departure\.payment\.read'\)/);
+assert.match(departurePackageRoute, /const allowed = role === SUPER_ADMIN/);
+assert.doesNotMatch(departurePackageRoute, /Admin Keuangan|departure[.]payment[.]read/);
+assert.match(adminPage, /canReadDeparturePayments = canViewDeparturePayments\(adminUser\?\.role\) && adminHasPermission\('departure\.payment\.read'\)/);
+const financialDeliveryRoute = read('app/api/admin/financial-documents/[id]/delivery/route.js');
+assert.match(financialListRoute, /\['Super Admin', 'Admin Keuangan'\]\.includes\(adminAuth\.admin\?\.role\)/);
+assert.match(financialListRoute, /hasAdminPermission\(adminAuth\.admin, 'dokumen\.financial\.read'\)/);
+assert.match(financialDownloadRoute, /hasAdminPermission\(adminAuth\.admin, 'dokumen\.financial\.read'\)/);
+assert.match(financialDeliveryRoute, /hasAdminPermission\(auth\.admin, 'dokumen\.financial\.resend'\)/);
+assert.match(financialDeliveryRoute, /if \(auth\.admin\?\.role !== 'Super Admin'\)/, 'UNKNOWN financial reconciliation must remain Super Admin-only.');
+const passportAdminUploadRoute = read('app/api/admin/pendaftar/[pendaftarId]/dokumen/route.js');
+assert.match(passportAdminUploadRoute, /hasAdminPermission\(auth\.admin, 'dokumen\.academic\.review'\)/);
+
+assert.match(adminPage, /getDefaultTabForAdmin\(admin\)/);
+assert.match(adminPage, /canReadApplicants = canAccessPendaftarTab/);
+assert.match(adminPage, /canReadJadwal = canAccessJadwalTab[\s\S]*?adminHasPermission\('booking\.read'\)/);
+assert.match(adminPage, /canReadLeadQualification = canAccessLeadQualificationTab[\s\S]*?adminHasPermission\('lead\.qualification\.read'\)/);
+assert.match(adminPage, /canReadHandover = canAccessHandoverTab[\s\S]*?adminHasPermission\('handover\.read'\)/);
+assert.match(adminPage, /canReadDailyReport = \['Super Admin', 'Admin Konsultan', 'Admin Viewer'\][\s\S]*?adminHasPermission\('reports\.daily\.read'\)/);
+assert.match(adminPage, /adminHasPermission\('booking\.create'\)/);
+assert.match(adminPage, /adminHasPermission\('booking\.manage'\)/);
+assert.match(adminPage, /adminHasPermission\('departure\.payment\.review'\) && \([\s\S]*?Ubah Paket Manual/);
+assert.match(adminPage, /alertEvent\.status === 'FAILED' && adminHasPermission\('booking\.outbox\.retry_failed'\)/);
+assert.match(adminPage, /alertEvent\.status === 'UNKNOWN' && adminHasPermission\('booking\.outbox\.resolve_unknown'\)/);
+assert.match(adminPage, /adminHasPermission\('pendaftar\.verification\.write'\)/);
+assert.match(adminPage, /adminUser\?\.role === 'Super Admin' && \(/, 'Emergency status override and progress transitions remain Super Admin-only.');
+assert.match(adminPage, /adminHasPermission\('departure\.documents\.read'\)/);
+assert.match(adminPage, /adminHasPermission\('departure\.documents\.manage'\)/);
+const handoverPanel = read('app/admin/components/AdminHandoverPanel.jsx');
+assert.match(handoverPanel, /Array\.isArray\(adminUser\?\.permissions\)[\s\S]*?adminUser\.permissions\.includes\('handover\.manage'\)/);
+assert.match(handoverPanel, /if \(!canManage\) return;/);
+const refundPanel = read('app/admin/components/AdminRefundManagementPanel.jsx');
+assert.match(refundPanel, /canManageRefund = false/);
+assert.match(refundPanel, /canManage && \['REQUESTED', 'APPROVED'\]\.includes\(refund\.status\)/);
+
+console.log('[PASS] Five-role effective permission matrix, Finance financial-doc read/resend, SA-only UNKNOWN reconcile, Consultant/Viewer lead/report reads, Viewer read-only, and permission-aware UI guards.');

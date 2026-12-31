@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
+import { getSupabaseAdmin, requireAdminSession, hasAdminPermission } from '@/lib/security';
 
 const VIEW_ROLES = ['Super Admin', 'Admin Keuangan'];
 
@@ -14,7 +14,7 @@ export async function GET(req) {
     const auth = await requireAdminSession(req);
     if (!auth.authorized) return auth.response;
 
-    if (!VIEW_ROLES.includes(auth.admin?.role)) {
+    if (!VIEW_ROLES.includes(auth.admin?.role) || !hasAdminPermission(auth.admin, 'departure.payment.read')) {
         return NextResponse.json(
             { success: false, code: 'FORBIDDEN_ROLE_PERMISSION', message: 'Akses monitoring pembayaran tidak diizinkan.' },
             { status: 403 }

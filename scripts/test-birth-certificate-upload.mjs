@@ -39,7 +39,9 @@ assert.match(adminPassportRoute, /ALLOWED_ADMIN_UPLOAD_ROLES = new Set\(\['Super
 assert.match(adminPassportRoute, /\.insert\(/, 'Admin upload must create a version in existing dokumen_pendaftar.');
 assert.match(adminPassportRoute, /uploaded_by_admin_id/);
 assert.match(adminRoute, /toViewerAcademicDocumentDto/);
-assert.match(adminPage, /\['Super Admin', 'Admin Verifikator'\]\.includes\(adminUser\?\.role\)/);
+assert.match(adminPage, /adminHasPermission\('dokumen\.academic\.review'\)/);
+assert.match(adminPassportRoute, /ALLOWED_ADMIN_UPLOAD_ROLES\.has\(auth\.admin\?\.role\)/);
+assert.match(adminPassportRoute, /hasAdminPermission\(auth\.admin, 'dokumen\.academic\.review'\)/);
 assert.match(adminPage, /handleUploadAdminPassport/);
 
 console.log('[PASS] Five required applicant documents, including the Ijazah scan; conditional Passport; no attestation requirement.');

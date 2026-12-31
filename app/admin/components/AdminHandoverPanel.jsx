@@ -17,6 +17,7 @@ function formatDate(value) {
 }
 
 export default function AdminHandoverPanel({ adminUser }) {
+  const canManage = adminUser?.role === 'Super Admin' || (Array.isArray(adminUser?.permissions) && adminUser.permissions.includes('handover.manage'));
   const [handovers, setHandovers] = useState([]);
   const [botChats, setBotChats] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -78,6 +79,7 @@ export default function AdminHandoverPanel({ adminUser }) {
   };
 
   const submitTransition = async (item, action) => {
+    if (!canManage) return;
     const cleanReason = reason.trim();
     if (cleanReason.length < 3) {
       setError('Alasan perubahan wajib minimal 3 karakter.');
@@ -112,6 +114,7 @@ export default function AdminHandoverPanel({ adminUser }) {
   };
 
   const markUnknown = async (item) => {
+    if (!canManage) return;
     const note = reconciliationNote.trim();
     if (note.length < 5) {
       setError('Catatan penandaan UNKNOWN wajib minimal 5 karakter.');
@@ -139,6 +142,7 @@ export default function AdminHandoverPanel({ adminUser }) {
   };
 
   const reconcile = async (item) => {
+    if (!canManage) return;
     const note = reconciliationNote.trim();
     if (note.length < 5) {
       setError('Catatan rekonsiliasi wajib minimal 5 karakter.');
@@ -166,6 +170,7 @@ export default function AdminHandoverPanel({ adminUser }) {
   };
 
   const saveInternalNote = async () => {
+    if (!canManage) return;
     const note = internalNote.trim();
     if (!selected || !note) return;
     setSavingId(selected.id);
@@ -187,8 +192,6 @@ export default function AdminHandoverPanel({ adminUser }) {
       setSavingId(null);
     }
   };
-
-  const canManage = ['Super Admin', 'Admin Konsultan'].includes(adminUser?.role);
 
   return (
     <section className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
@@ -316,7 +319,7 @@ export default function AdminHandoverPanel({ adminUser }) {
                   </div>
                 </div>
 
-                {['UNKNOWN', 'SEND_STARTED'].includes(item.escalation_delivery_status) && (
+                {canManage && ['UNKNOWN', 'SEND_STARTED'].includes(item.escalation_delivery_status) && (
                   <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3">
                     <p className="text-xs font-bold text-rose-800">Preflight eskalasi ambigu — jangan kirim ulang otomatis.</p>
                     <textarea value={reconciliationNote} onChange={(event) => setReconciliationNote(event.target.value)} rows={2}
@@ -366,7 +369,7 @@ export default function AdminHandoverPanel({ adminUser }) {
             <div><h3 className="font-bold text-[#06315b]">Histori Percakapan — {selected.applicant_name}</h3><p className="text-xs text-slate-500">{selected.phone_local}</p></div>
             <button type="button" onClick={() => { setSelected(null); setMessages([]); }} className="rounded border border-slate-300 px-3 py-1.5 text-xs font-bold">Tutup</button>
           </div>
-          {!['OPEN', 'PAUSED'].includes(selected.status) && selected.escalation_needs_reconciliation && (
+          {canManage && !['OPEN', 'PAUSED'].includes(selected.status) && selected.escalation_needs_reconciliation && (
             <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3">
               <p className="text-xs font-bold text-rose-800">Eskalasi episode ini masih perlu rekonsiliasi manual.</p>
               <textarea value={reconciliationNote} onChange={(event) => setReconciliationNote(event.target.value)} rows={2} className="mt-2 w-full rounded border border-rose-200 bg-white p-2 text-sm" maxLength={1000} placeholder="Catatan pemeriksaan manual (min. 5 karakter)…" />
@@ -390,6 +393,7 @@ export default function AdminHandoverPanel({ adminUser }) {
                 </div>
               ))}
           </div>
+          {canManage && (
           <div className="mt-3 space-y-2">
             <label className="block text-xs font-bold text-slate-600">Catatan internal Admin</label>
             <textarea value={internalNote} onChange={(event) => setInternalNote(event.target.value)} rows={3} maxLength={3000}
@@ -401,6 +405,7 @@ export default function AdminHandoverPanel({ adminUser }) {
                 className="rounded-lg bg-[#06315b] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Simpan Catatan</button>
             </div>
           </div>
+          )}
         </div>
       )}
     </section>
