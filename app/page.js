@@ -39,14 +39,14 @@ function KDJLogoSquare({ size = 'md' }) {
     );
 }
 
-function isMinorByBirthDate(dateOfBirth) {
-    if (typeof dateOfBirth !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return false;
+function isMinorByBirthDate(dateOfBirth, nowMs) {
+    if (typeof dateOfBirth !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) || !Number.isFinite(nowMs)) return false;
     const parts = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Jakarta',
         year: 'numeric',
         month: '2-digit',
         day: '2-digit'
-    }).formatToParts(new Date());
+    }).formatToParts(new Date(nowMs));
     const today = Object.fromEntries(parts.map((part) => [part.type, part.value]));
     const [birthYear, birthMonth, birthDay] = dateOfBirth.split('-').map(Number);
     let age = Number(today.year) - birthYear;
@@ -115,7 +115,7 @@ export default function PortalKDJ() {
     const [user, setUser] = useState(null);
 
     const [wizardStep, setWizardStep] = useState(1);
-    const [countdownNow, setCountdownNow] = useState(() => Date.now());
+    const [countdownNow, setCountdownNow] = useState(null);
     const [uploadedDocs, setUploadedDocs] = useState({});
     const [buktiBayarUrl, setBuktiBayarUrl] = useState('');
     const [isUnlockedManually, setIsUnlockedManually] = useState(false);
@@ -310,11 +310,13 @@ export default function PortalKDJ() {
 }, []);
 
     useEffect(() => {
-        if (!user?.registration_payment?.deadline_at) return undefined;
-
-        const timer = window.setInterval(() => setCountdownNow(Date.now()), 1000);
-        return () => window.clearInterval(timer);
-    }, [user?.registration_payment?.deadline_at]);
+        const initialTimer = window.setTimeout(() => setCountdownNow(Date.now()), 0);
+        const interval = window.setInterval(() => setCountdownNow(Date.now()), 1000);
+        return () => {
+            window.clearTimeout(initialTimer);
+            window.clearInterval(interval);
+        };
+    }, []);
 
     const calculateProgress = () => {
         const fields = [
@@ -555,7 +557,7 @@ export default function PortalKDJ() {
             alert('Pembayaran pendaftaran harus dikonfirmasi lunas sebelum berkas akademik dikirim untuk verifikasi.');
             return;
         }
-        const isMinorApplicant = isMinorByBirthDate(formData.tanggal_lahir);
+        const isMinorApplicant = isMinorByBirthDate(formData.tanggal_lahir, countdownNow);
 
         if (isInitialSubmit && referralCode.trim()) {
             const normalizedCode = referralCode.trim().toUpperCase();
@@ -645,7 +647,6 @@ export default function PortalKDJ() {
             };
 
             setUser(updatedUser);
-            if (result.payment?.deadline_at) setCountdownNow(Date.now());
             localStorage.setItem('kdj_user', JSON.stringify(updatedUser));
 
             if (isInitialPaymentSubmit) {
@@ -771,13 +772,13 @@ export default function PortalKDJ() {
                         : 'PENDING_PAYMENT');
         const deadlineMs = Date.parse(user?.registration_payment?.deadline_at || '');
         const deadlineExpired = Number.isFinite(deadlineMs)
-            && countdownNow > 0
+            && countdownNow !== null
             && deadlineMs <= countdownNow;
         const paymentStatus = deadlineExpired
             && ['PENDING_PAYMENT', 'REOPENED', 'REVISION_REQUIRED'].includes(persistedPaymentStatus)
                 ? 'EXPIRED'
                 : persistedPaymentStatus;
-        const paymentRemainingMs = Number.isFinite(deadlineMs) && countdownNow > 0
+        const paymentRemainingMs = Number.isFinite(deadlineMs) && countdownNow !== null
             ? Math.max(0, deadlineMs - countdownNow)
             : null;
         const paymentCountdown = paymentRemainingMs === null
@@ -1094,7 +1095,7 @@ export default function PortalKDJ() {
                                         />
                                         <p className="mt-1 text-[10px] text-slate-500">Nomor WhatsApp aktif yang dapat dihubungi.</p>
                                     </div>
-                                    {isMinorByBirthDate(formData.tanggal_lahir) && (
+                                    {isMinorByBirthDate(formData.tanggal_lahir, countdownNow) && (
                                         <div className="md:col-span-2 rounded-xl border border-amber-300 bg-amber-50 p-4">
                                             <p className="text-xs font-extrabold text-amber-950">Persetujuan Orang Tua/Wali — Wajib karena usia di bawah 18 tahun</p>
                                             <label className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-amber-950">

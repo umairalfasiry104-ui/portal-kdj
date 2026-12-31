@@ -81,8 +81,14 @@ assert.match(financialDocumentsList, /Perbarui/, 'The shared document list must 
 assert.match(financialDocumentsList, /Unduh PDF/, 'The shared document list must retain PDF downloads.');
 assert.match(uploadRoute, /initial_submission_at, deadline_at/, 'The student payment payload must include the original payment deadline.');
 assert.match(page, /registration_payment: data\.registration_payment \|\| null/, 'The portal must map the payment row including deadline_at into student state.');
-assert.match(page, /useState\(\(\) => Date\.now\(\)\)/, 'The countdown clock must start from the current time on page load.');
-assert.match(page, /if \(result\.payment\?\.deadline_at\) setCountdownNow\(Date\.now\(\)\)/, 'A newly created payment must refresh the countdown clock immediately.');
+assert.match(page, /const \[countdownNow, setCountdownNow\] = useState\(null\)/, 'The clock must use a deterministic null initial state during prerender and hydration.');
+assert.match(page, /setTimeout\(\(\) => setCountdownNow\(Date\.now\(\)\), 0\)/, 'The initial clock read must be deferred to the effect.');
+assert.match(page, /setInterval\(\(\) => setCountdownNow\(Date\.now\(\)\), 1000\)/, 'The clock must update every second from the effect.');
+assert.match(page, /clearTimeout\(initialTimer\)[\s\S]*clearInterval\(interval\)/, 'Both clock timers must be cleaned up.');
+assert.match(page, /function isMinorByBirthDate\(dateOfBirth, nowMs\)/, 'The birth-date helper must receive the effect-populated clock.');
+assert.match(page, /formatToParts\(new Date\(nowMs\)\)/, 'The age helper must not read the current date during render.');
+assert.doesNotMatch(page, /new Date\(\)/, 'No zero-argument Date constructor may run during prerender or render.');
+assert.match(page, /isMinorByBirthDate\(formData\.tanggal_lahir, countdownNow\)/, 'Minor-consent rendering must use the deterministic clock state.');
 assert.match(h3, /paymentDeadlineLabel && \['PENDING_PAYMENT', 'REVISION_REQUIRED', 'REOPENED'\]\.includes\(paymentStatus\)/, 'All active payment states must render the live 24-hour countdown.');
 assert.match(h3, /paymentCountdown/, 'The live countdown must show hours, minutes, and seconds.');
 assert.match(page, /timeZone: 'Asia\/Jakarta'/, 'The payment deadline must be formatted in WIB.');

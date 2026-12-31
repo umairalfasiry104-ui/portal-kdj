@@ -60,7 +60,7 @@ assert.equal(formatGuardianPhoneForInput('+967771234567'), '+967771234567');
 assert.equal(formatGuardianPhoneForInput(null), '');
 assert.equal((page.match(/no_wa_orang_tua_wali: formatGuardianPhoneForInput\(/g) || []).length, 4, 'All four DB/session hydration paths must format Indonesia numbers for local display.');
 assert.ok(page.includes('Kotak ini tidak dicentang otomatis'));
-assert.ok(page.includes('isMinorByBirthDate(formData.tanggal_lahir)'));
+assert.ok(page.includes('isMinorByBirthDate(formData.tanggal_lahir, countdownNow)'), 'Minor-age checks must use the deferred prerender-safe clock.');
 assert.ok(page.includes('formData.email'));
 for (const key of ['email', 'passport_status', 'parent_consent_granted']) {
   assert.ok(page.includes('parsed.' + key), key + ' local session hydration');
