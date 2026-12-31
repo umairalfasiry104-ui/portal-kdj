@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createHash, randomUUID } from 'node:crypto';
 import { toViewerAcademicDocumentDto } from '@/lib/admin-academic-preview.mjs';
+import { getCanonicalPendaftarDisplayStatus, getMissingRejectedApplicantDocumentTypes } from '@/lib/pendaftar-completeness.js';
 import {
   validateApplicantDocumentMetadata,
   hasApplicantDocumentMagicBytes,
@@ -451,6 +452,8 @@ export async function GET(req) {
 
     let studentProgress = null;
     let studentProgressDocuments = [];
+    let departureOrder = null;
+    let departureBatch = null;
     if (userSession && pendaftar.status_pendaftaran === 'Approved') {
       const { data: progressRow, error: progressError } = await supabase
         .from('kdj_student_progress')
@@ -460,12 +463,19 @@ export async function GET(req) {
       if (progressError) throw progressError;
       studentProgress = progressRow;
 
-      const { data: departureOrder, error: departureOrderError } = await supabase
+      const { data: departureOrderRow, error: departureOrderError } = await supabase
         .from('kdj_departure_orders')
-        .select('payment_status, total_amount_idr, paid_amount_idr, remaining_amount_idr')
+        .select('payment_status, total_amount_idr, paid_amount_idr, remaining_amount_idr, order_lifecycle_status, departure_batch_id')
         .eq('pendaftar_id', pendaftar.id)
         .maybeSingle();
       if (departureOrderError) throw departureOrderError;
+      departureOrder = departureOrderRow || null;
+      if (departureOrder?.departure_batch_id) {
+        const { data: batchRow, error: batchError } = await supabase
+          .from('kdj_departure_batches').select('id, status').eq('id', departureOrder.departure_batch_id).maybeSingle();
+        if (batchError) throw batchError;
+        departureBatch = batchRow || null;
+      }
       const packageTotalAmount = Number(departureOrder?.total_amount_idr);
       const packagePaidAmount = Number(departureOrder?.paid_amount_idr);
       const packageRemainingAmount = Number(departureOrder?.remaining_amount_idr);
@@ -501,8 +511,24 @@ export async function GET(req) {
       }));
     }
 
+    const canonicalStatus = userSession ? getCanonicalPendaftarDisplayStatus(pendaftar, {
+      documents: docs || [],
+      registrationPayment,
+      departureOrder,
+      departureBatch,
+      studentProgress,
+      departureDocuments: studentProgressDocuments
+    }) : null;
+    const missingRejectedDocuments = userSession && pendaftar.status_pendaftaran === 'Rejected'
+      ? getMissingRejectedApplicantDocumentTypes(docs || [], pendaftar.passport_status)
+      : [];
     const projectedPendaftar = userSession
-      ? { ...pendaftar, bukti_bayar_url: signedBuktiUrl }
+      ? {
+          ...pendaftar,
+          bukti_bayar_url: signedBuktiUrl,
+          canonical_status: canonicalStatus,
+          missing_rejected_documents: missingRejectedDocuments
+        }
       : {
           id: pendaftar.id,
           no_wa: pendaftar.no_wa,

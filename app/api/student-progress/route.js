@@ -152,6 +152,9 @@ export async function GET(req) {
         const { data: documents, error: documentsError } = await documentsQuery;
         if (documentsError) throw documentsError;
 
+        const requiredDepartureTypes = ['LOA', 'SUKETMAH', 'VISA', 'TICKET'];
+        const publishedDepartureTypes = new Set((documents || []).filter((document) => document.is_current === true && document.document_status === 'PUBLISHED').map((document) => document.document_type));
+        const allRequiredDocumentsPublished = requiredDepartureTypes.every((type) => publishedDepartureTypes.has(type));
         const safeDocuments = (documents || []).map((document) => {
             const downloadLocked = !admin && !isPackagePaid;
             const proxyUrl = '/api/student-progress/' + document.id + '/download';
@@ -181,6 +184,8 @@ export async function GET(req) {
         return NextResponse.json({
             success: true,
             progress,
+            is_package_paid: isPackagePaid,
+            all_required_documents_published: allRequiredDocumentsPublished,
             documents: safeDocuments,
             departure_payment: {
                 is_paid: isPackagePaid,
@@ -232,7 +237,7 @@ export async function POST(req) {
                 ) {
                     return NextResponse.json({ success: false, message: 'Data transisi progres tidak valid.' }, { status: 400 });
                 }
-                if (body.progress_status === 'DEPARTED') {
+                if (['WAITING_DEPARTURE', 'DEPARTED'].includes(body.progress_status)) {
                     const { data: departureOrder, error: departureOrderError } = await supabase
                         .from('kdj_departure_orders')
                         .select('payment_status, total_amount_idr, paid_amount_idr, remaining_amount_idr')
@@ -254,7 +259,7 @@ export async function POST(req) {
                         return NextResponse.json({
                             success: false,
                             code: 'DEPARTURE_PACKAGE_NOT_FULLY_PAID',
-                            message: 'Transisi ke DEPARTED ditolak. Pembayaran paket harus LUNAS 100% dan status pembayaran harus PAID sebelum keberangkatan.' + remainingLabel
+                            message: 'Transisi ke ' + body.progress_status + ' ditolak. Pembayaran paket harus LUNAS 100% dan status pembayaran harus PAID sebelum keberangkatan.' + remainingLabel
                         }, { status: 409 });
                     }
 
@@ -282,7 +287,7 @@ export async function POST(req) {
                             success: false,
                             code: 'DEPARTURE_DOCUMENTS_NOT_PUBLISHED',
                             missing_documents: missingDepartureDocuments.map((item) => item.type),
-                            message: 'Transisi ke DEPARTED ditolak. Dokumen wajib berikut belum lengkap atau belum dipublikasikan Admin: '
+                            message: 'Transisi ke ' + body.progress_status + ' ditolak. Dokumen wajib berikut belum lengkap atau belum dipublikasikan Admin: '
                                 + missingDepartureDocuments.map((item) => item.label).join(', ') + '.'
                         }, { status: 409 });
                     }

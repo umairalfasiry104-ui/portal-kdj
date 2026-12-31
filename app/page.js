@@ -923,6 +923,13 @@ export default function PortalKDJ() {
                         )}
 
 
+                        {user?.canonical_status?.label && (
+                            <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                                <p className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Tahap Pendaftaran Terpadu ? {user.canonical_status.stage}/13</p>
+                                <p className="mt-1 text-sm font-bold text-[#06315b]">{user.canonical_status.label}</p>
+                            </div>
+                        )}
+
                         {/* WIZARD NAVIGATION (6 HALAMAN PENDAFTARAN) */}
                         <div className="mb-10 overflow-x-auto pb-2 sm:overflow-visible">
                             <div className="mx-auto grid min-w-[672px] max-w-2xl grid-cols-6 sm:min-w-0">
@@ -1477,6 +1484,16 @@ export default function PortalKDJ() {
                                     <h2 className="text-base font-bold text-[#06315b]">4. Isi Berkas Pendaftaran</h2>
                                     <p className="text-xs text-slate-500">Lengkapi dokumen akademik wajib dalam format PDF/JPEG/PNG (maksimal 5 MB). Seluruh unggah dan submit dikunci sampai pembayaran pendaftaran berstatus PAID.</p>
                                 </div>
+                                {user?.status_pendaftaran === 'Rejected' && (user.missing_rejected_documents || []).length > 0 && (
+                                    <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-xs text-rose-900">
+                                        <p className="font-extrabold">Berkas berikut masih harus diganti sebelum revisi dapat dikirim:</p>
+                                        <ul className="mt-2 list-disc space-y-1 pl-5">
+                                            {user.missing_rejected_documents.map((type) => (
+                                                <li key={type}>{({ paspor: 'Paspor', ijazah: 'Ijazah', transkrip: 'Transkrip', akta_kelahiran: 'Akta Kelahiran' })[type] || type}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
 
                                 {!hasPaidRegistration && (
                                     <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">

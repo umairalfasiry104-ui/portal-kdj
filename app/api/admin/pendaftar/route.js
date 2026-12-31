@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { toViewerAcademicDocumentDto } from '@/lib/admin-academic-preview.mjs';
-import { isCalonMahasiswaBiodataComplete, isCompleteCalonMahasiswa } from '@/lib/pendaftar-completeness.js';
+import { isCalonMahasiswaBiodataComplete, isCompleteCalonMahasiswa, getCanonicalPendaftarDisplayStatus } from '@/lib/pendaftar-completeness.js';
 import { normalizeApplicantDocumentType } from '@/lib/applicant-document-validation.js';
 import {
   getSupabaseAdmin,
@@ -31,7 +31,8 @@ const ALLOWED_STATUS_PEMBAYARAN = [
   'Ditolak'
 ];
 const ACADEMIC_DOC_TYPES = new Set(['pasfoto', 'paspor', 'ijazah', 'transkrip', 'akta_kelahiran']);
-const ALLOWED_DOC_STATUSES = new Set(['pending', 'approved', 'rejected']);
+const REVIEW_DOC_TYPES = new Set(['paspor', 'ijazah', 'transkrip', 'akta_kelahiran']);
+const ALLOWED_DOC_STATUSES = new Set(['approved', 'rejected']);
 
 function forbidden(message) {
   return NextResponse.json(
@@ -116,6 +117,11 @@ export async function GET(req) {
 
     const applicantIds = (data || []).map((item) => item.id).filter(Boolean);
     const financialIds = new Set();
+    const registrationPaymentById = new Map();
+    const departureOrderById = new Map();
+    const departureBatchById = new Map();
+    const studentProgressById = new Map();
+    const departureDocumentsById = new Map();
     if (applicantIds.length > 0) {
       // These direct applicant relations cover the 10 finance hard-stop families.
       // Financial email outbox/dispatch history is linked through kdj_financial_documents.
@@ -134,6 +140,31 @@ export async function GET(req) {
       for (const result of financialResults) {
         if (result.error) throw result.error;
         for (const row of result.data || []) if (row.pendaftar_id) financialIds.add(row.pendaftar_id);
+      }
+
+      const [paymentsResult, ordersResult, progressResult, departureDocsResult] = await Promise.all([
+        supabase.from('kdj_registration_payments').select('pendaftar_id, status').in('pendaftar_id', applicantIds),
+        supabase.from('kdj_departure_orders').select('pendaftar_id, payment_status, total_amount_idr, paid_amount_idr, remaining_amount_idr, order_lifecycle_status, departure_batch_id').in('pendaftar_id', applicantIds).order('created_at', { ascending: false }),
+        supabase.from('kdj_student_progress').select('pendaftar_id, progress_status').in('pendaftar_id', applicantIds),
+        supabase.from('kdj_student_progress_documents').select('pendaftar_id, document_type, document_status, is_current').in('pendaftar_id', applicantIds).in('document_type', ['LOA', 'SUKETMAH', 'VISA', 'TICKET']).eq('is_current', true)
+      ]);
+      for (const result of [paymentsResult, ordersResult, progressResult, departureDocsResult]) {
+        if (result.error) throw result.error;
+      }
+      for (const row of paymentsResult.data || []) registrationPaymentById.set(row.pendaftar_id, row);
+      for (const row of ordersResult.data || []) if (!departureOrderById.has(row.pendaftar_id)) departureOrderById.set(row.pendaftar_id, row);
+      for (const row of progressResult.data || []) studentProgressById.set(row.pendaftar_id, row);
+      for (const row of departureDocsResult.data || []) {
+        const rows = departureDocumentsById.get(row.pendaftar_id) || [];
+        rows.push(row);
+        departureDocumentsById.set(row.pendaftar_id, rows);
+      }
+      const batchIds = [...new Set((ordersResult.data || []).map((row) => row.departure_batch_id).filter(Boolean))];
+      if (batchIds.length > 0) {
+        const { data: batches, error: batchesError } = await supabase
+          .from('kdj_departure_batches').select('id, status').in('id', batchIds);
+        if (batchesError) throw batchesError;
+        for (const row of batches || []) departureBatchById.set(row.id, row);
       }
     }
 
@@ -158,7 +189,7 @@ export async function GET(req) {
       const hasFinancialRecord = financialIds.has(item.id)
         || (item.status_pembayaran && !['Belum Bayar', ''].includes(String(item.status_pembayaran).trim()))
         || Boolean(item.bukti_bayar_url);
-      return toAdminPendaftarDto(item, {
+      const dto = toAdminPendaftarDto(item, {
         canReadVerification,
         canReadFinance,
         academicDocs,
@@ -166,6 +197,21 @@ export async function GET(req) {
         biodataComplete,
         hasFinancialRecord
       });
+      if (canReadVerification) {
+        const departureOrder = departureOrderById.get(item.id) || null;
+        dto.canonical_status = getCanonicalPendaftarDisplayStatus(item, {
+          documents: (item.dokumen_pendaftar || []).map((doc) => ({
+            ...doc,
+            jenis_dokumen: normalizeApplicantDocumentType(doc.jenis_dokumen)
+          })),
+          registrationPayment: registrationPaymentById.get(item.id) || null,
+          departureOrder,
+          departureBatch: departureOrder?.departure_batch_id ? departureBatchById.get(departureOrder.departure_batch_id) || null : null,
+          studentProgress: studentProgressById.get(item.id) || null,
+          departureDocuments: departureDocumentsById.get(item.id) || []
+        });
+      }
+      return dto;
     }));
 
     return NextResponse.json({ success: true, data: enriched });
@@ -197,7 +243,7 @@ export async function POST(req) {
       );
     }
 
-    const { pendaftar_id, status_pendaftaran, status_pembayaran, catatan_admin } = body;
+    const { pendaftar_id, status_pendaftaran, status_pembayaran, catatan_admin, emergency_override, override_reason } = body;
     const docUpdates = body.doc_updates === undefined || body.doc_updates === null
       ? []
       : body.doc_updates;
@@ -216,10 +262,24 @@ export async function POST(req) {
       );
     }
 
-    const hasRegistrationChange = status_pendaftaran !== undefined && status_pendaftaran !== null;
+    const hasEmergencyOverride = emergency_override === true;
+    if (status_pendaftaran !== undefined && status_pendaftaran !== null && !hasEmergencyOverride) {
+      return forbidden('Status pendaftaran otomatis hanya dapat diubah melalui Simpan review berkas.');
+    }
+    if (hasEmergencyOverride && role !== 'Super Admin') {
+      return forbidden('Override status darurat hanya tersedia untuk Super Admin.');
+    }
+    if (hasEmergencyOverride && (typeof override_reason !== 'string' || override_reason.trim().length < 3 || override_reason.length > 1000)) {
+      return NextResponse.json({ success: false, message: 'Alasan override status darurat wajib diisi minimal 3 karakter.' }, { status: 400 });
+    }
+    if (hasEmergencyOverride && (typeof status_pendaftaran !== 'string' || !ALLOWED_STATUS_PENDAFTARAN.includes(status_pendaftaran))) {
+      return NextResponse.json({ success: false, message: 'Status override tidak valid.' }, { status: 400 });
+    }
+    const hasRegistrationChange = hasEmergencyOverride && status_pendaftaran !== undefined && status_pendaftaran !== null;
     const hasPaymentChange = status_pembayaran !== undefined && status_pembayaran !== null;
-    const hasNoteChange = catatan_admin !== undefined && catatan_admin !== null;
+    const hasNoteChange = (catatan_admin !== undefined && catatan_admin !== null) || hasEmergencyOverride;
     const hasDocumentChanges = docUpdates.length > 0;
+    const hasReviewSubmission = Object.prototype.hasOwnProperty.call(body, 'doc_updates');
 
     if (!hasRegistrationChange && !hasPaymentChange && !hasNoteChange && !hasDocumentChanges) {
       return NextResponse.json(
@@ -257,8 +317,8 @@ export async function POST(req) {
       );
     }
 
-    let cleanAdminNote;
-    if (hasNoteChange) {
+    let cleanAdminNote = existing.catatan_admin || '';
+    if (catatan_admin !== undefined && catatan_admin !== null) {
       if (typeof catatan_admin !== 'string' || catatan_admin.length > 2000) {
         return NextResponse.json(
           { success: false, message: 'Catatan berkas harus berupa teks maksimal 2.000 karakter.' },
@@ -266,6 +326,12 @@ export async function POST(req) {
         );
       }
       cleanAdminNote = catatan_admin.trim();
+    }
+    if (hasEmergencyOverride) {
+      cleanAdminNote = [cleanAdminNote, 'Override Status Darurat: ' + override_reason.trim()].filter(Boolean).join('\n');
+    }
+    if (cleanAdminNote.length > 2000) {
+      return NextResponse.json({ success: false, message: 'Gabungan catatan dan alasan override maksimal 2.000 karakter.' }, { status: 400 });
     }
 
     const docIds = [];
@@ -314,10 +380,6 @@ export async function POST(req) {
 
     if (paymentLedgerError) throw paymentLedgerError;
 
-    const finalStatusRegistration = hasRegistrationChange
-      ? status_pendaftaran
-      : (existing.status_pendaftaran || 'Submitted');
-
     if (hasPaymentChange && paymentLedger) {
       return NextResponse.json(
         {
@@ -329,82 +391,88 @@ export async function POST(req) {
       );
     }
 
-    if (
-      hasRegistrationChange &&
-      ['Submitted', 'Revisi Diajukan', 'Approved'].includes(status_pendaftaran)
-    ) {
-      const paymentIsPaid = paymentLedger
-        ? paymentLedger.status === 'PAID'
-        : existing.status_pembayaran === 'Lunas';
-
-      if (!paymentIsPaid) {
-        return NextResponse.json(
-          {
-            success: false,
-            code: 'PAYMENT_NOT_PAID',
-            message: 'Status Submitted/Revisi/Approved hanya dapat ditetapkan setelah pembayaran dikonfirmasi Lunas.'
-          },
-          { status: 409 }
-        );
-      }
+    const paymentIsPaid = paymentLedger
+      ? paymentLedger.status === 'PAID'
+      : existing.status_pembayaran === 'Lunas';
+    if ((hasReviewSubmission || (hasRegistrationChange && ['Submitted', 'Revisi Diajukan', 'Approved'].includes(status_pendaftaran))) && !paymentIsPaid) {
+      return NextResponse.json({
+        success: false,
+        code: 'PAYMENT_NOT_PAID',
+        message: 'Review berkas hanya dapat disimpan setelah pembayaran pendaftaran dikonfirmasi lunas.'
+      }, { status: 409 });
     }
 
     let applicantDocs = [];
-    if (docIds.length > 0 || (finalStatusRegistration === 'Approved' && (hasRegistrationChange || hasDocumentChanges))) {
+    if (hasReviewSubmission || (hasRegistrationChange && status_pendaftaran === 'Approved')) {
       const { data: ownedDocs, error: docLookupError } = await supabase
         .from('dokumen_pendaftar')
-        .select('id, jenis_dokumen, status_dokumen')
-        .eq('pendaftar_id', pendaftar_id);
-
+        .select('id, jenis_dokumen, status_dokumen, created_at')
+        .eq('pendaftar_id', pendaftar_id)
+        .order('created_at', { ascending: true });
       if (docLookupError) throw docLookupError;
       applicantDocs = ownedDocs || [];
 
-      const ownedAcademicIds = new Set(applicantDocs
-        .filter((doc) => ACADEMIC_DOC_TYPES.has(normalizeApplicantDocumentType(doc.jenis_dokumen)))
-        .map((doc) => doc.id));
-      if (ownedAcademicIds.size < docIds.length || docIds.some((id) => !ownedAcademicIds.has(id))) {
-        return NextResponse.json(
-          { success: false, message: 'Dokumen tidak ditemukan, bukan milik pendaftar ini, atau bukan dokumen akademik.' },
-          { status: 400 }
-        );
+      const latestByType = new Map();
+      const allowedReviewTypes = existing.passport_status === 'SUDAH_ADA'
+        ? REVIEW_DOC_TYPES
+        : new Set(['ijazah', 'transkrip', 'akta_kelahiran']);
+      for (const doc of applicantDocs) {
+        const type = normalizeApplicantDocumentType(doc.jenis_dokumen);
+        if (allowedReviewTypes.has(type)) latestByType.set(type, doc);
+      }
+      const latestReviewIds = new Set([...latestByType.values()].map((doc) => doc.id));
+      if (docIds.some((id) => !latestReviewIds.has(id))) {
+        return NextResponse.json({
+          success: false,
+          message: 'Hanya versi terbaru dokumen wajib yang dapat direview.'
+        }, { status: 400 });
       }
     }
 
-    if (finalStatusRegistration === 'Approved' && (hasRegistrationChange || hasDocumentChanges)) {
-      // Payment eligibility was checked above. Keep the existing legacy-LUNAS
-      // compatibility path when no new payment-ledger row exists.
+    let finalStatusRegistration = hasRegistrationChange
+      ? status_pendaftaran
+      : (existing.status_pendaftaran || 'Submitted');
+    let reviewIncomplete = false;
+    let reviewPendingCount = 0;
+    const requiredDocumentTypes = existing.passport_status === 'SUDAH_ADA'
+      ? ['paspor', 'ijazah', 'transkrip', 'akta_kelahiran']
+      : ['ijazah', 'transkrip', 'akta_kelahiran'];
+    if (hasReviewSubmission || (hasRegistrationChange && status_pendaftaran === 'Approved')) {
       if (!['SUDAH_ADA', 'BELUM_ADA'].includes(existing.passport_status)) {
-        return NextResponse.json(
-          {
-            success: false,
-            code: 'PASSPORT_STATUS_UNRESOLVED',
-            message: 'Status paspor belum valid. Lengkapi status paspor sebelum menyetujui pendaftaran.'
-          },
-          { status: 409 }
-        );
+        return NextResponse.json({
+          success: false,
+          code: 'PASSPORT_STATUS_UNRESOLVED',
+          message: 'Status paspor belum valid. Lengkapi status paspor sebelum menyetujui pendaftaran.'
+        }, { status: 409 });
       }
-
-      const requiredDocumentTypes = ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'];
-      if (existing.passport_status === 'SUDAH_ADA') requiredDocumentTypes.push('paspor');
+      const latestByType = new Map();
+      for (const doc of applicantDocs) {
+        const type = normalizeApplicantDocumentType(doc.jenis_dokumen);
+        if (REVIEW_DOC_TYPES.has(type)) latestByType.set(type, doc);
+      }
       const nextDocumentStatuses = new Map(docUpdates.map((update) => [update.id, update.status_dokumen]));
-      const normalizedApplicantDocs = applicantDocs.map((doc) => ({
-        type: normalizeApplicantDocumentType(doc.jenis_dokumen),
-        status: nextDocumentStatuses.get(doc.id) ?? doc.status_dokumen
-      }));
-      const documentsApproved = requiredDocumentTypes.every((type) => {
-        const matchingDocs = normalizedApplicantDocs.filter((doc) => doc.type === type);
-        return matchingDocs.length > 0 && matchingDocs.every((doc) => doc.status === 'approved');
+      const statuses = requiredDocumentTypes.map((type) => {
+        const document = latestByType.get(type);
+        return document ? (nextDocumentStatuses.get(document.id) ?? String(document.status_dokumen || '').toLowerCase()) : null;
       });
-
-      if (!documentsApproved) {
-        return NextResponse.json(
-          {
-            success: false,
-            code: 'REQUIRED_DOCUMENTS_NOT_APPROVED',
-            message: 'Status Approved memerlukan Pasfoto, Ijazah, Transkrip, dan Akta Kelahiran berstatus approved. Paspor juga wajib approved jika status paspor SUDAH_ADA.'
-          },
-          { status: 409 }
-        );
+      const anyRejected = statuses.some((status) => status === 'rejected');
+      const allApproved = statuses.length === requiredDocumentTypes.length
+        && statuses.every((status) => status === 'approved');
+      if (!hasRegistrationChange && hasReviewSubmission) {
+        if (anyRejected) finalStatusRegistration = 'Rejected';
+        else if (allApproved) finalStatusRegistration = 'Approved';
+        // Incomplete reviews deliberately retain Submitted / Revisi Diajukan.
+      }
+      if (finalStatusRegistration === 'Approved' && !allApproved) {
+        return NextResponse.json({
+          success: false,
+          code: 'REQUIRED_DOCUMENTS_NOT_APPROVED',
+          message: 'Status Approved memerlukan seluruh dokumen wajib terbaru berstatus Approved (3 dokumen tanpa paspor, 4 dokumen jika paspor tersedia).'
+        }, { status: 409 });
+      }
+      if (!hasRegistrationChange && hasReviewSubmission && !anyRejected && !allApproved) {
+        reviewIncomplete = true;
+        reviewPendingCount = statuses.filter((status) => status !== 'approved').length;
       }
     }
     const finalStatusPayment = hasPaymentChange
@@ -449,6 +517,11 @@ export async function POST(req) {
         ...(canReadFinance ? { status_pembayaran: finalStatusPayment } : {}),
         catatan_admin: finalAdminNote
       },
+      review_incomplete: reviewIncomplete,
+      review_pending_count: reviewPendingCount,
+      message: reviewIncomplete
+        ? 'Keputusan review tersimpan. Status pendaftaran tetap ' + finalStatusRegistration + ' karena masih ada ' + reviewPendingCount + ' dokumen wajib yang belum Approved.'
+        : hasDocumentChanges ? 'Review berkas berhasil disimpan.' : 'Perubahan data pendaftar berhasil disimpan.',
       notification_enqueued: updatedRecord?.notification_enqueued === true,
       notification_id: updatedRecord?.notification_id || null
     });
