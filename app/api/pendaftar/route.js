@@ -393,7 +393,7 @@ if (hasPayloadPhone) {
 
         if (hasParentPhone && rawParentPhone && !cleanParentPhone) {
             return NextResponse.json(
-                { success: false, message: 'Nomor WhatsApp orang tua/wali tidak valid. Gunakan nomor internasional E.164, misalnya +628..., +962..., atau +967....' },
+                { success: false, message: 'Nomor WhatsApp orang tua/wali tidak valid. Masukkan nomor lokal yang valid, contoh 081234567890, atau nomor internasional yang valid.' },
                 { status: 422 }
             );
         }
