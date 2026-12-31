@@ -54,6 +54,14 @@ function isMinorByBirthDate(dateOfBirth) {
     return age < 18;
 }
 
+function formatGuardianPhoneForInput(rawPhone) {
+    if (rawPhone === null || rawPhone === undefined) return '';
+    const value = String(rawPhone).trim();
+    const compact = value.replace(/[()\s.-]/g, '');
+    const indonesiaMobile = compact.match(/^\+?62(8[0-9]{8,12})$/);
+    return indonesiaMobile ? '0' + indonesiaMobile[1] : value;
+}
+
 // Top Bar & Navbar Resmi
 function OfficialHeader({ rightAction }) {
     return (
@@ -222,7 +230,7 @@ export default function PortalKDJ() {
                         email: prev.email || data.pendaftar.email || '',
                         passport_status: data.pendaftar.passport_status || prev.passport_status || 'BELUM_ADA',
                         nama_orang_tua_wali: prev.nama_orang_tua_wali || data.pendaftar.nama_orang_tua_wali || '',
-                        no_wa_orang_tua_wali: prev.no_wa_orang_tua_wali || data.pendaftar.no_wa_orang_tua_wali || '',
+                        no_wa_orang_tua_wali: formatGuardianPhoneForInput(prev.no_wa_orang_tua_wali || data.pendaftar.no_wa_orang_tua_wali || ''),
                         parent_consent_granted: data.pendaftar.parent_consent_granted === true,
                         tempat_lahir: prev.tempat_lahir || data.pendaftar.tempat_lahir || '',
                         tanggal_lahir: prev.tanggal_lahir || data.pendaftar.tanggal_lahir || '',
@@ -283,7 +291,7 @@ export default function PortalKDJ() {
             email: parsed.email || '',
             passport_status: parsed.passport_status || 'BELUM_ADA',
             nama_orang_tua_wali: parsed.nama_orang_tua_wali || '',
-            no_wa_orang_tua_wali: parsed.no_wa_orang_tua_wali || '',
+            no_wa_orang_tua_wali: formatGuardianPhoneForInput(parsed.no_wa_orang_tua_wali || ''),
             parent_consent_granted: parsed.parent_consent_granted === true,
             tempat_lahir: parsed.tempat_lahir || '',
             tanggal_lahir: parsed.tanggal_lahir || '',
@@ -406,7 +414,7 @@ export default function PortalKDJ() {
                     email: data.user.email || '',
                     passport_status: data.user.passport_status || 'BELUM_ADA',
                     nama_orang_tua_wali: data.user.nama_orang_tua_wali || '',
-                    no_wa_orang_tua_wali: data.user.no_wa_orang_tua_wali || '',
+                    no_wa_orang_tua_wali: formatGuardianPhoneForInput(data.user.no_wa_orang_tua_wali || ''),
                     parent_consent_granted: data.user.parent_consent_granted === true,
                     tempat_lahir: data.user.tempat_lahir || '',
                     tanggal_lahir: data.user.tanggal_lahir || '',
@@ -438,7 +446,7 @@ export default function PortalKDJ() {
             email: customer.email || emailAddress,
             passport_status: customer.passport_status || 'BELUM_ADA',
             nama_orang_tua_wali: customer.nama_orang_tua_wali || '',
-            no_wa_orang_tua_wali: customer.no_wa_orang_tua_wali || '',
+            no_wa_orang_tua_wali: formatGuardianPhoneForInput(customer.no_wa_orang_tua_wali || ''),
             parent_consent_granted: customer.parent_consent_granted === true,
             tempat_lahir: customer.tempat_lahir || '',
             tanggal_lahir: customer.tanggal_lahir || '',
@@ -1110,19 +1118,20 @@ export default function PortalKDJ() {
                                         />
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nomor WhatsApp Orang Tua/Wali <span className="text-red-500">*</span></label>
+                                        <label htmlFor="parent-whatsapp-phone" className="block text-xs font-semibold text-slate-700 mb-1.5">Nomor WhatsApp Orang Tua/Wali <span className="text-red-500">*</span></label>
                                         <input
+                                            id="parent-whatsapp-phone"
                                             type="tel"
                                             inputMode="tel"
-                                            autoComplete="tel"
+                                            autoComplete="tel-national"
                                             maxLength={20}
                                             disabled={isAcademicLocked}
                                             value={formData.no_wa_orang_tua_wali}
                                             onChange={(e) => setFormData({ ...formData, no_wa_orang_tua_wali: e.target.value })}
-                                            placeholder="+62..., +962..., +967..., atau kode negara lain"
+                                            placeholder="Contoh: 081234567890"
                                             className={inputClass}
                                         />
-                                        <p className="text-[10px] text-slate-500 mt-1">Gunakan format internasional, misalnya +6281234567890 atau +96279xxxxxxx.</p>
+                                        <p className="mt-1 text-[10px] text-slate-500">Nomor WhatsApp aktif yang dapat dihubungi.</p>
                                     </div>
                                     {isMinorByBirthDate(formData.tanggal_lahir) && (
                                         <div className="md:col-span-2 rounded-xl border border-amber-300 bg-amber-50 p-4">
