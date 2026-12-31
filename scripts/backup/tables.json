@@ -105,13 +105,6 @@
       "optional_until_retention_migration": false
     },
     {
-      "name": "kdj_departure_h45_exception_events",
-      "primary_key": [
-        "id"
-      ],
-      "optional_until_retention_migration": false
-    },
-    {
       "name": "kdj_departure_h45_exceptions",
       "primary_key": [
         "id"
