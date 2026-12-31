@@ -21,7 +21,7 @@ import AdminHandoverPanel from './components/AdminHandoverPanel';
 import AdminAcademicDocumentPreview from './components/AdminAcademicDocumentPreview';
 import { KDJLogoSquare } from './components/AdminBranding';
 import { isCompleteCalonMahasiswa } from '@/lib/pendaftar-completeness.mjs';
-import { getRequiredApplicantReviewDocumentTypes } from '@/lib/pendaftar-completeness.js';
+import { CANONICAL_PENDAFTAR_STATUSES, getRequiredApplicantReviewDocumentTypes } from '@/lib/pendaftar-completeness.js';
 
 import {
     canAccessPendaftarTab,
@@ -38,6 +38,14 @@ import {
     getJakartaDateTimeParts,
     normalizeScheduleMethodForForm
 } from './lib/admin-datetime';
+
+const CANONICAL_STAGE_BADGE_TONES = Object.freeze({
+    slate: 'bg-slate-100 text-slate-700',
+    indigo: 'bg-indigo-100 text-indigo-800',
+    emerald: 'bg-emerald-100 text-emerald-800',
+    rose: 'bg-rose-100 text-rose-800',
+    amber: 'bg-amber-100 text-amber-900'
+});
 
 const ADMIN_ICON_PATHS = {
  users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
@@ -1348,8 +1356,7 @@ const sidebarNavGroups = [
     const q = pendaftarSearch.trim().toLowerCase();
     const searchable = [item.nama_leads, item.nama_lengkap, item.no_wa, item.email, item.pilihan_kampus].filter(Boolean).join(' ').toLowerCase();
     const matchesSearch = !q || searchable.includes(q);
-    const normalized = String(item.status_pendaftaran || 'Submitted').toLowerCase();
-    const matchesStatus = pendaftarStatusFilter === 'all' || normalized === pendaftarStatusFilter.toLowerCase();
+    const matchesStatus = pendaftarStatusFilter === 'all' || item.canonical_status?.code === pendaftarStatusFilter;
     const complete = isCompleteCalonMahasiswa(item, item.has_financial_record);
     const matchesTab = activeTab === 'leads-incomplete' ? !complete : complete;
     return matchesSearch && matchesStatus && matchesTab;
@@ -1508,7 +1515,7 @@ const sidebarNavGroups = [
                     </div>
                 </div>
 
-                <nav aria-label="Navigasi dashboard Admin" className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4 [scrollbar-gutter:stable]">
+                <nav aria-label="Navigasi dashboard Admin" className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-4 pb-10 [scrollbar-gutter:stable]">
                     {sidebarNavGroups.map((group) => (
                         <div key={group.title}>
                             <p className="mb-2 px-3 text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
@@ -1633,18 +1640,20 @@ const sidebarNavGroups = [
                         ))}
                     </div>
                     {pendaftarActionFeedback?.type === 'success' && (
-                        <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
-                            {pendaftarActionFeedback.message}
+                        <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+                            <p className="min-w-0">{pendaftarActionFeedback.message}</p>
+                            <button type="button" onClick={() => setPendaftarActionFeedback(null)} aria-label="Tutup notifikasi" className="shrink-0 rounded-md px-2 py-0.5 text-base leading-none text-emerald-800 transition hover:bg-emerald-100">&times;</button>
                         </div>
                     )}
                     {earlyDeleteFeedback?.type === 'success' && (
-                        <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
-                            {earlyDeleteFeedback.message}
+                        <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+                            <p className="min-w-0">{earlyDeleteFeedback.message}</p>
+                            <button type="button" onClick={() => setEarlyDeleteFeedback(null)} aria-label="Tutup notifikasi" className="shrink-0 rounded-md px-2 py-0.5 text-base leading-none text-emerald-800 transition hover:bg-emerald-100">&times;</button>
                         </div>
                     )}
                     <div className="grid min-w-0 grid-cols-1 items-start gap-4 overflow-x-hidden lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)] xl:gap-5">
-                    <section className={(showPendaftarDetail ? 'hidden' : 'flex') + ' min-w-0 h-[calc(100dvh-190px)] flex-col overflow-hidden rounded-2xl border border-slate-200 border-t-4 border-t-[#06315b] bg-white shadow-sm lg:flex lg:h-[calc(100dvh-180px)]'}>
-                        <div className="shrink-0 border-b border-slate-100 bg-white p-4">
+                    <section className={(showPendaftarDetail ? 'hidden' : 'flex') + ' min-w-0 h-[calc(100dvh-280px)] min-h-[280px] flex-col overflow-hidden rounded-2xl border border-slate-200 border-t-4 border-t-[#06315b] bg-white shadow-sm lg:flex lg:h-[calc(100dvh-290px)] lg:min-h-[320px]'}>
+                        <div className="sticky top-0 z-10 shrink-0 border-b border-slate-200 bg-white p-4">
                             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                 <div>
                                     <h2 className="font-extrabold text-[#06315b]">{activeTab === 'leads-incomplete' ? 'Leads login & belum lengkap' : 'Daftar Calon Mahasiswa'}</h2>
@@ -1659,53 +1668,67 @@ const sidebarNavGroups = [
                                     <AdminIcon name="users" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                                     <input type="search" value={pendaftarSearch} onChange={(event) => setPendaftarSearch(event.target.value)} placeholder="Cari nama, WhatsApp, email, kampus..." className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-xs outline-none transition focus:border-amber-400 focus:bg-white focus:ring-2 focus:ring-amber-100" />
                                 </label>
-                                <select value={pendaftarStatusFilter} onChange={(event) => setPendaftarStatusFilter(event.target.value)} aria-label="Filter status pendaftaran" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none transition focus:border-amber-400">
+                                <select value={pendaftarStatusFilter} onChange={(event) => setPendaftarStatusFilter(event.target.value)} aria-label="Filter status pendaftaran" title="Filter tahap kanonis 1 sampai 13" disabled={!adminHasPermission('pendaftar.verification.read')} className="w-full min-w-0 truncate rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none transition focus:border-amber-400 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400">
                                     <option value="all">Semua status</option>
-                                    <option value="Leads Baru">Leads Baru</option>
-                                    <option value="Draft">Draft</option>
-                                    <option value="draft_berkas">draft_berkas</option>
-                                    <option value="Submitted">Submitted</option>
-                                    <option value="Approved">Approved</option>
-                                    <option value="Rejected">Rejected</option>
-                                    <option value="Revisi Diajukan">Revisi Diajukan</option>
+                                    <optgroup label="Pendaftaran & Bayar">
+                                        {CANONICAL_PENDAFTAR_STATUSES.filter((status) => status.stage >= 1 && status.stage <= 4).map((status) => (
+                                            <option key={status.code} value={status.code}>{status.stage}. {status.label}</option>
+                                        ))}
+                                    </optgroup>
+                                    <optgroup label="Verifikasi Berkas">
+                                        {CANONICAL_PENDAFTAR_STATUSES.filter((status) => status.stage >= 5 && status.stage <= 8).map((status) => (
+                                            <option key={status.code} value={status.code}>{status.stage}. {status.label}</option>
+                                        ))}
+                                    </optgroup>
+                                    <optgroup label="Paket & Keberangkatan">
+                                        {CANONICAL_PENDAFTAR_STATUSES.filter((status) => status.stage >= 9 && status.stage <= 13).map((status) => (
+                                            <option key={status.code} value={status.code}>{status.stage}. {status.label}</option>
+                                        ))}
+                                    </optgroup>
                                 </select>
+                                {!adminHasPermission('pendaftar.verification.read') && (
+                                    <p className="text-[10px] text-slate-400">Filter tahap kanonis memerlukan akses verifikasi berkas.</p>
+                                )}
                             </div>
                         </div>
-                        <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain">
+                        <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain pb-6 scroll-pb-6">
                             {filteredPendaftarList.length ? filteredPendaftarList.map((item) => {
-                                const st = (item.status_pendaftaran || '').toLowerCase();
+                                const canonicalStatus = item.canonical_status || null;
+                                const badgeTone = CANONICAL_STAGE_BADGE_TONES[canonicalStatus?.tone] || CANONICAL_STAGE_BADGE_TONES.slate;
                                 return (
                                     <button
                                         type="button"
                                         key={item.id}
                                         onClick={() => handleSelectUser(item)}
                                         aria-pressed={selectedUser?.id === item.id}
-                                        className={`flex w-full min-w-0 cursor-pointer items-start justify-between gap-3 border-l-4 p-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400 ${
-                                            selectedUser?.id === item.id ? 'border-l-[#06315b] bg-amber-50/70' : 'border-l-transparent'
-                                        }`}
+                                        className={"flex w-full min-w-0 flex-col items-stretch gap-2.5 border-l-4 px-4 py-3.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400 " + (selectedUser?.id === item.id ? "border-l-[#06315b] bg-amber-50/70 shadow-[inset_0_0_0_1px_rgba(245,158,11,0.18)]" : "border-l-transparent")}
                                     >
-                                        <div className="min-w-0 flex-1">
-                                            <div className="truncate text-sm font-extrabold text-[#06315b]">
-                                                {item.nama_leads || item.nama_lengkap || 'Nama belum diberikan'}
-                                            </div>
-                                            <div className="text-xs text-slate-600 mt-0.5">
-                                                WA: <span className="break-all font-mono">{item.no_wa}</span> {'\u2022'} Kampus: <span className="break-words font-bold text-[#06315b]">{item.pilihan_kampus || '-'}</span>
-                                            </div>
-                                            <div className="mt-1 flex flex-wrap gap-x-1 text-[11px] text-slate-400">
-                                                Berkas Portal: {getPortalDocumentProgress(item.dokumen_pendaftar, item.passport_status)} {'\u2022'} Bayar: <strong className="text-slate-600">{item.status_pembayaran || 'Belum Bayar'}</strong>
-                                            </div>
+                                        <span className="block w-full min-w-0 whitespace-normal break-words text-sm font-extrabold leading-snug text-[#06315b] [overflow-wrap:anywhere]">
+                                            {item.nama_leads || item.nama_lengkap || 'Nama belum diberikan'}
+                                        </span>
+                                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                            {canonicalStatus ? (
+                                                <span title={canonicalStatus.label} className={"inline-flex max-w-full items-center rounded-full px-2.5 py-1 text-[10px] font-extrabold leading-tight " + badgeTone}>
+                                                    {canonicalStatus.stage}/13 {canonicalStatus.shortLabel || canonicalStatus.label}
+                                                </span>
+                                            ) : (
+                                                <span title="Status tahap kanonis tidak tersedia untuk role ini" className="inline-flex max-w-full items-center rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">Status terbatas</span>
+                                            )}
                                             {activeTab === 'pendaftar' && !item.biodata_complete && item.has_financial_record && (
-                                                <span className="mt-2 inline-flex rounded-full bg-sky-50 px-2 py-1 text-[10px] font-extrabold text-sky-700">Pengecualian · Ada Transaksi</span>
+                                                <span className="inline-flex max-w-full rounded-full bg-sky-50 px-2 py-1 text-[10px] font-extrabold text-sky-700">Pengecualian · Ada Transaksi</span>
                                             )}
                                         </div>
-                                        <span className={`max-w-full self-start whitespace-normal break-words rounded-full px-3 py-1 text-[11px] font-extrabold uppercase sm:shrink-0 ${
-                                            st === 'approved' ? 'bg-emerald-100 text-emerald-800' :
-                                            st === 'rejected' ? 'bg-red-100 text-red-800' :
-                                            st === 'revisi diajukan' ? 'bg-purple-100 text-purple-800 animate-pulse' :
-                                            'bg-amber-100 text-amber-800'
-                                        }`}>
-                                            {item.status_pendaftaran?.replace('_', ' ') || 'Submitted'}
-                                        </span>
+                                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                                            <span className="min-w-0 max-w-full whitespace-nowrap">WA: <span className="font-mono">{item.no_wa}</span></span>
+                                            <span className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1">
+                                                <span className="shrink-0">Kampus:</span>
+                                                <span className="min-w-0 break-words font-bold text-[#06315b] [overflow-wrap:anywhere]">{item.pilihan_kampus || '-'}</span>
+                                            </span>
+                                        </div>
+                                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                                            <span className="whitespace-nowrap">Berkas Portal: {getPortalDocumentProgress(item.dokumen_pendaftar, item.passport_status)}</span>
+                                            <span className="whitespace-nowrap">Bayar: <strong className="text-slate-600">{item.status_pembayaran || 'Belum Bayar'}</strong></span>
+                                        </div>
                                     </button>
                                 );
                             }) : (
