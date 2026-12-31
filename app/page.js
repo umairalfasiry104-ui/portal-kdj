@@ -39,14 +39,14 @@ function KDJLogoSquare({ size = 'md' }) {
     );
 }
 
-function isMinorByBirthDate(dateOfBirth) {
-    if (typeof dateOfBirth !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return false;
+function isMinorByBirthDate(dateOfBirth, nowMs) {
+    if (typeof dateOfBirth !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) || !Number.isFinite(nowMs)) return false;
     const parts = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Jakarta',
         year: 'numeric',
         month: '2-digit',
         day: '2-digit'
-    }).formatToParts(new Date());
+    }).formatToParts(new Date(nowMs));
     const today = Object.fromEntries(parts.map((part) => [part.type, part.value]));
     const [birthYear, birthMonth, birthDay] = dateOfBirth.split('-').map(Number);
     let age = Number(today.year) - birthYear;
@@ -115,7 +115,7 @@ export default function PortalKDJ() {
     const [user, setUser] = useState(null);
 
     const [wizardStep, setWizardStep] = useState(1);
-    const [countdownNow, setCountdownNow] = useState(0);
+    const [countdownNow, setCountdownNow] = useState(null);
     const [uploadedDocs, setUploadedDocs] = useState({});
     const [buktiBayarUrl, setBuktiBayarUrl] = useState('');
     const [isUnlockedManually, setIsUnlockedManually] = useState(false);
@@ -310,11 +310,13 @@ export default function PortalKDJ() {
 }, []);
 
     useEffect(() => {
-        if (!user?.registration_payment?.deadline_at) return undefined;
-
-        const timer = window.setInterval(() => setCountdownNow(Date.now()), 1000);
-        return () => window.clearInterval(timer);
-    }, [user?.registration_payment?.deadline_at]);
+        const initialTimer = window.setTimeout(() => setCountdownNow(Date.now()), 0);
+        const interval = window.setInterval(() => setCountdownNow(Date.now()), 1000);
+        return () => {
+            window.clearTimeout(initialTimer);
+            window.clearInterval(interval);
+        };
+    }, []);
 
     const calculateProgress = () => {
         const fields = [
@@ -555,7 +557,7 @@ export default function PortalKDJ() {
             alert('Pembayaran pendaftaran harus dikonfirmasi lunas sebelum berkas akademik dikirim untuk verifikasi.');
             return;
         }
-        const isMinorApplicant = isMinorByBirthDate(formData.tanggal_lahir);
+        const isMinorApplicant = isMinorByBirthDate(formData.tanggal_lahir, countdownNow);
 
         if (isInitialSubmit && referralCode.trim()) {
             const normalizedCode = referralCode.trim().toUpperCase();
@@ -770,13 +772,13 @@ export default function PortalKDJ() {
                         : 'PENDING_PAYMENT');
         const deadlineMs = Date.parse(user?.registration_payment?.deadline_at || '');
         const deadlineExpired = Number.isFinite(deadlineMs)
-            && countdownNow > 0
+            && countdownNow !== null
             && deadlineMs <= countdownNow;
         const paymentStatus = deadlineExpired
             && ['PENDING_PAYMENT', 'REOPENED', 'REVISION_REQUIRED'].includes(persistedPaymentStatus)
                 ? 'EXPIRED'
                 : persistedPaymentStatus;
-        const paymentRemainingMs = Number.isFinite(deadlineMs) && countdownNow > 0
+        const paymentRemainingMs = Number.isFinite(deadlineMs) && countdownNow !== null
             ? Math.max(0, deadlineMs - countdownNow)
             : null;
         const paymentCountdown = paymentRemainingMs === null
@@ -786,6 +788,9 @@ export default function PortalKDJ() {
                 Math.floor((paymentRemainingMs % 3600000) / 60000),
                 Math.floor((paymentRemainingMs % 60000) / 1000)
             ].map((value) => String(value).padStart(2, '0')).join(':');
+        const paymentDeadlineLabel = Number.isFinite(deadlineMs)
+            ? new Date(deadlineMs).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB'
+            : null;
         const paymentStatusLabel = ({
             PENDING_PAYMENT: 'Menunggu Pembayaran',
             PROOF_SUBMITTED: 'Menunggu Verifikasi Admin',
@@ -1090,7 +1095,7 @@ export default function PortalKDJ() {
                                         />
                                         <p className="mt-1 text-[10px] text-slate-500">Nomor WhatsApp aktif yang dapat dihubungi.</p>
                                     </div>
-                                    {isMinorByBirthDate(formData.tanggal_lahir) && (
+                                    {isMinorByBirthDate(formData.tanggal_lahir, countdownNow) && (
                                         <div className="md:col-span-2 rounded-xl border border-amber-300 bg-amber-50 p-4">
                                             <p className="text-xs font-extrabold text-amber-950">Persetujuan Orang Tua/Wali — Wajib karena usia di bawah 18 tahun</p>
                                             <label className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-amber-950">
@@ -1302,6 +1307,7 @@ export default function PortalKDJ() {
                                 <div className="border-l-4 border-[#06315b] pl-3">
                                     <h2 className="text-base font-bold text-[#06315b]">3. Pembayaran Pendaftaran</h2>
                                     <p className="text-xs text-slate-500">Selesaikan pembayaran tagihan pendaftaran dan unggah bukti transfer Anda di bawah ini.</p>
+                                    <a href="#financial-documents-sidebar" className="mt-2 inline-flex text-xs font-bold text-[#06315b] underline underline-offset-2">Lihat invoice &amp; kwitansi di panel Profil</a>
                                 </div>
 
                                 {/* Ringkasan Tagihan */}
@@ -1348,23 +1354,31 @@ export default function PortalKDJ() {
                                     </div>
                                 </div>
 
-                                {user?.registration_payment?.deadline_at && ['PENDING_PAYMENT', 'REOPENED'].includes(paymentStatus) && (
+                                {paymentDeadlineLabel && ['PENDING_PAYMENT', 'REVISION_REQUIRED', 'REOPENED'].includes(paymentStatus) && (
                                     <div className={`p-4 border rounded-xl ${paymentRemainingMs === 0 ? 'border-red-300 bg-red-50' : 'border-amber-300 bg-amber-50'}`}>
                                         <div className="text-xs font-bold text-[#06315b]">Batas Pembayaran 24 Jam</div>
-                                        <div className="text-2xl font-extrabold font-mono mt-1 text-[#06315b]">
+                                        <div className="text-2xl font-extrabold font-mono mt-1 text-[#06315b]" aria-label="Sisa waktu pembayaran dalam jam, menit, dan detik">
                                             {paymentCountdown || 'Menghitung...'}
                                         </div>
                                         <p className="text-[11px] text-slate-600 mt-1">
                                             {paymentRemainingMs === 0
                                                 ? 'Waktu pembayaran telah habis. Hubungi Admin jika ingin meminta pembukaan kembali tagihan.'
-                                                : `Batas akhir: ${new Date(user.registration_payment.deadline_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB`}
+                                                : 'Sisa waktu untuk menyelesaikan pembayaran:'}
+                                        </p>
+                                        <p className="text-[11px] font-semibold text-slate-700 mt-1">
+                                            Batas akhir: {paymentDeadlineLabel}
                                         </p>
                                     </div>
                                 )}
 
                                 {paymentStatus === 'PROOF_SUBMITTED' && (
-                                    <div className="p-4 border border-amber-200 bg-amber-50 rounded-xl text-xs text-amber-900">
-                                        Bukti pembayaran telah diterima dan sedang menunggu pemeriksaan Admin. Jika dikirim sebelum batas waktu, bukti tetap dapat diperiksa meskipun proses verifikasi melewati 24 jam.
+                                    <div className="p-4 border border-amber-200 bg-amber-50 rounded-xl text-xs text-amber-900 space-y-2">
+                                        <p>Bukti pembayaran telah diterima dan sedang menunggu pemeriksaan Admin. Timer pembayaran dijeda selama menunggu pemeriksaan Admin; bukti yang dikirim sebelum batas waktu tetap dapat diperiksa meskipun verifikasi melewati 24 jam.</p>
+                                        {paymentDeadlineLabel ? (
+                                            <p className="font-semibold">Batas waktu pembayaran asli: {paymentDeadlineLabel}</p>
+                                        ) : (
+                                            <p>Batas waktu pembayaran asli tidak tersedia pada data tagihan ini. Silakan hubungi Admin untuk konfirmasi.</p>
+                                        )}
                                     </div>
                                 )}
 
@@ -1441,12 +1455,6 @@ export default function PortalKDJ() {
                                         </label>
                                     )}
                                 </div>
-
-                                <FinancialDocumentsList
-                                    title="Invoice & Kwitansi Pendaftaran"
-                                    description="Invoice tagihan pendaftaran dan kuitansi setelah pembayaran diverifikasi Admin."
-                                    compact
-                                />
 
                                 <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
                                     <button
@@ -1724,7 +1732,7 @@ export default function PortalKDJ() {
                             </div>
                         </div>
                         {user?.id && (
-                            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-md">
+                            <section id="financial-documents-sidebar" className="min-w-0 scroll-mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-md">
                                 <FinancialDocumentsList title="Invoice & Kwitansi Pembayaran" description="Invoice tagihan dan kwitansi setelah pembayaran diverifikasi Admin KDJ." compact />
                             </section>
                         )}

@@ -17,6 +17,7 @@ const prd = read('docs', 'operations', 'PRD_V1.0_REGISTRATION_FLOW_6_PAGE_2026-1
 const changeControl = read('docs', 'change-control', 'CR-CIR_KDJ_REGISTRATION_FLOW_6_PAGE_v1.0_2026-12-31.md');
 const traceability = read('docs', 'operations', 'PRD_V1.0_TRACEABILITY_GAP_REGISTER.md');
 const departureSection = read('app', 'components', 'DeparturePaymentSection.jsx');
+const financialDocumentsList = read('app', 'components', 'FinancialDocumentsList.jsx');
 
 // Six pages are always represented in the navigation and page render branches.
 assert.match(page, /WIZARD NAVIGATION \(6 HALAMAN PENDAFTARAN\)/);
@@ -71,8 +72,29 @@ assert.match(h3, /7169735128/);
 assert.match(h3, /Yayasan Generasi Cerdas Akhlakul Karimah/);
 assert.match(h3, /Tarif dasar pendaftaran/);
 assert.match(h3, /Potongan referral tersimpan/);
-assert.match(h3, /Invoice & Kwitansi Pendaftaran/, 'H3 must retain the registration invoice and receipt list.');
+assert.doesNotMatch(h3, /FinancialDocumentsList|Invoice & Kwitansi Pendaftaran/, 'H3 must not render a duplicate invoice and receipt card.');
+assert.match(h3, /href="#financial-documents-sidebar"/, 'H3 must provide a mobile shortcut to the shared document card.');
+assert.match(page, /id="financial-documents-sidebar"/, 'The shared document card must be reachable by the H3 mobile shortcut.');
 assert.match(page, /title="Invoice & Kwitansi Pembayaran"/, 'The profile sidebar must retain the shared payment document list.');
+assert.match(financialDocumentsList, /fetch\(['"]\/api\/financial-documents['"]/, 'The sidebar must load the complete financial document list without a category filter.');
+assert.match(financialDocumentsList, /Perbarui/, 'The shared document list must retain its refresh action.');
+assert.match(financialDocumentsList, /Unduh PDF/, 'The shared document list must retain PDF downloads.');
+assert.match(uploadRoute, /initial_submission_at, deadline_at/, 'The student payment payload must include the original payment deadline.');
+assert.match(page, /registration_payment: data\.registration_payment \|\| null/, 'The portal must map the payment row including deadline_at into student state.');
+assert.match(page, /const \[countdownNow, setCountdownNow\] = useState\(null\)/, 'The clock must use a deterministic null initial state during prerender and hydration.');
+assert.match(page, /setTimeout\(\(\) => setCountdownNow\(Date\.now\(\)\), 0\)/, 'The initial clock read must be deferred to the effect.');
+assert.match(page, /setInterval\(\(\) => setCountdownNow\(Date\.now\(\)\), 1000\)/, 'The clock must update every second from the effect.');
+assert.match(page, /clearTimeout\(initialTimer\)[\s\S]*clearInterval\(interval\)/, 'Both clock timers must be cleaned up.');
+assert.match(page, /function isMinorByBirthDate\(dateOfBirth, nowMs\)/, 'The birth-date helper must receive the effect-populated clock.');
+assert.match(page, /formatToParts\(new Date\(nowMs\)\)/, 'The age helper must not read the current date during render.');
+assert.doesNotMatch(page, /new Date\(\)/, 'No zero-argument Date constructor may run during prerender or render.');
+assert.match(page, /isMinorByBirthDate\(formData\.tanggal_lahir, countdownNow\)/, 'Minor-consent rendering must use the deterministic clock state.');
+assert.match(h3, /paymentDeadlineLabel && \['PENDING_PAYMENT', 'REVISION_REQUIRED', 'REOPENED'\]\.includes\(paymentStatus\)/, 'All active payment states must render the live 24-hour countdown.');
+assert.match(h3, /paymentCountdown/, 'The live countdown must show hours, minutes, and seconds.');
+assert.match(page, /timeZone: 'Asia\/Jakarta'/, 'The payment deadline must be formatted in WIB.');
+assert.match(h3, /paymentStatus === 'PROOF_SUBMITTED'[\s\S]*?Timer pembayaran dijeda[\s\S]*?Batas waktu pembayaran asli/, 'Submitted proof must show its original deadline and explain that the timer is paused.');
+assert.match(h3, /paymentStatus === 'EXPIRED'/, 'Expired payments must retain their explicit status without a countdown.');
+assert.match(h3, /hasPaidRegistration &&/, 'Paid payments must retain their explicit paid status without a countdown.');
 assert.match(uploadRoute, /base_amount_idr, discount_amount_idr, referral_code_snapshot/);
 assert.match(h4, /Halaman 4 tetap tersedia, tetapi terkunci/);
 
