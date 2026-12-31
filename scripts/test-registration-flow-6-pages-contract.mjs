@@ -13,7 +13,9 @@ const progressRoute = read('app', 'api', 'student-progress', 'route.js');
 const downloadRoute = read('app', 'api', 'student-progress', '[documentId]', 'download', 'route.js');
 const referralMigration = read('supabase', 'migrations', '20261228120000_kdj_referral_codes_engine_v1.sql');
 const packageGateMigration = read('supabase', 'migrations', '20261228100000_kdj_registration_package_gate_v1.sql');
-const prd = read('docs', 'change-control', 'CR-CIR_KDJ_REGISTRATION_FLOW_6_PAGE_v1.0_2026-12-31.md');
+const prd = read('docs', 'operations', 'PRD_V1.0_REGISTRATION_FLOW_6_PAGE_2026-12-31.md');
+const changeControl = read('docs', 'change-control', 'CR-CIR_KDJ_REGISTRATION_FLOW_6_PAGE_v1.0_2026-12-31.md');
+const traceability = read('docs', 'operations', 'PRD_V1.0_TRACEABILITY_GAP_REGISTER.md');
 const departureSection = read('app', 'components', 'DeparturePaymentSection.jsx');
 
 // Six pages are always represented in the navigation and page render branches.
@@ -80,6 +82,7 @@ const uploadGateIndex = uploadRoute.indexOf("if (paymentRecord?.status !== 'PAID
 const uploadStorageIndex = uploadRoute.indexOf(".upload(safeObjectPath", uploadGateIndex);
 assert.ok(uploadGateIndex >= 0 && uploadStorageIndex > uploadGateIndex, 'Academic payment gate must run before Storage upload.');
 assert.match(uploadRoute, /REGISTRATION_PAYMENT_REQUIRED/);
+assert.match(uploadRoute, /code: 'REGISTRATION_PAYMENT_REQUIRED'[\s\S]*?message: 'Berkas akademik hanya dapat diunggah setelah pembayaran pendaftaran dikonfirmasi lunas\.'[\s\S]*?\{ status: 403 \}/);
 
 // H5 shows explicit unmet requirements; the package-selection RPC also checks PAID, document approval and Umum.
 assert.match(h5, /canAccessDeparturePackage/);
@@ -88,7 +91,10 @@ assert.match(h5, /Jurusan Umum memerlukan konsultasi/);
 assert.match(h5, /<DeparturePaymentSection/);
 assert.match(departureRoute, /kdj_select_departure_package/);
 assert.match(departureRoute, /REGISTRATION_PAYMENT_NOT_PAID/);
+assert.match(departureRoute, /code: 'REGISTRATION_PAYMENT_NOT_PAID',[\s\S]*?message: `Paket belum dapat dipilih karena biaya pendaftaran/);
 assert.match(departureRoute, /REQUIRED_DOCUMENTS_NOT_APPROVED/);
+assert.match(departureRoute, /code: 'REQUIRED_DOCUMENTS_NOT_APPROVED',[\s\S]*?message: 'Paket belum dapat dipilih\. Pastikan/);
+assert.match(departureRoute, /\{ status: 409 \}/);
 assert.match(departureRoute, /BLOCKED_UMUM_CONSULTATION/);
 assert.match(packageGateMigration, /status = 'PAID'/);
 assert.match(packageGateMigration, /status_dokumen = 'approved'/);
@@ -106,7 +112,10 @@ assert.match(departureSection, /paidPackageAmount >= totalPackageAmount/);
 assert.match(departureSection, /remainingPackageAmount <= 0/);
 assert.match(downloadRoute, /errorResponse\(403,/);
 assert.match(progressRoute, /DEPARTURE_PACKAGE_NOT_FULLY_PAID/);
+assert.match(progressRoute, /code: 'DEPARTURE_PACKAGE_NOT_FULLY_PAID',[\s\S]*?message: 'Transisi ke DEPARTED ditolak\. Pembayaran paket harus LUNAS 100%/);
 assert.match(progressRoute, /DEPARTURE_DOCUMENTS_NOT_PUBLISHED/);
+assert.match(progressRoute, /code: 'DEPARTURE_DOCUMENTS_NOT_PUBLISHED',[\s\S]*?message: 'Transisi ke DEPARTED ditolak\. Dokumen wajib berikut belum lengkap atau belum dipublikasikan Admin:/);
+assert.match(progressRoute, /\{ status: 409 \}/);
 assert.match(progressRoute, /payment_status === 'PAID'/);
 for (const type of ['LOA', 'SUKETMAH', 'VISA', 'TICKET']) assert.ok(progressRoute.includes("type: '" + type + "'"), 'DEPARTED gate missing ' + type);
 const departedGateIndex = progressRoute.indexOf("if (body.progress_status === 'DEPARTED')");
@@ -125,6 +134,13 @@ assert.match(prd, /Rp2\.000\.000/);
 assert.match(prd, /Halaman 4/);
 assert.match(prd, /Halaman 5/);
 assert.match(prd, /DEPARTED/);
+assert.match(prd, /GENERAL_PROMO/);
+assert.match(prd, /Rp500\.000/);
+assert.match(prd, /Rp2\.000\.000/);
+assert.match(changeControl, /Dokumen PRD kanonis untuk ruang lingkup alur pendaftaran/);
+assert.match(traceability, /Registration-flow six-page alignment/);
+assert.match(traceability, /1 active and currently usable code/);
+assert.match(traceability, /Rp500\.000/);
 
 console.log('[PASS] Six-page navigation and H1/H2 invoice-timer boundary.');
 console.log('[PASS] H3 payment/referral snapshot, statuses, 24-hour deadline and BSI account.');
@@ -132,3 +148,4 @@ console.log('[PASS] H4 pre-PAID lock plus matching server-side upload gate.');
 console.log('[PASS] H5 visible checklist and server-side package-selection gate.');
 console.log('[PASS] H6 published-document download gate and DEPARTED hard-block.');
 console.log('[PASS] Existing draft/payment/Approved/DEPARTED applicant landing compatibility.');
+console.log('[PASS] Canonical in-repository PRD and dated change-control reference are aligned to the Production-read-only referral evidence.');

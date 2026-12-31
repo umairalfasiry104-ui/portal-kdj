@@ -76,3 +76,7 @@ Tes regresi mencakup: simpan Halaman 1 tidak membuat invoice; konfirmasi Halaman
 ## 7. Release boundary
 
 Draft PR ini ditujukan untuk review kode, tes, dan Preview saja. Tidak ada merge, perubahan Production schema/data, pengiriman OTP/SMTP nyata, atau deploy manual. Setiap migrasi di masa depan harus melalui gate dan persetujuan tersendiri; addendum ini tidak mengesahkan perubahan database Production.
+
+## Dokumen PRD kanonis untuk ruang lingkup alur pendaftaran
+
+Mulai revisi 2026-12-31, spesifikasi yang berwenang untuk implementasi alur pendaftaran Portal Mahasiswa enam halaman dipelihara di [`docs/operations/PRD_V1.0_REGISTRATION_FLOW_6_PAGE_2026-12-31.md`](../operations/PRD_V1.0_REGISTRATION_FLOW_6_PAGE_2026-12-31.md). Dokumen change-control ini dipertahankan sebagai rekaman keputusan dan bukti perubahan; sejarah serta referensi baseline eksternal tidak dihapus.

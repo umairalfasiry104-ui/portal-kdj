@@ -1867,10 +1867,11 @@ export default function PortalKDJ() {
                             {emailAuthStep === 1 && (
                                 <form onSubmit={handleRequestEmailOtp} className="space-y-4">
                                     <div>
-                                        <label className="block text-xs font-bold text-[#06315b] mb-1">
+                                        <label htmlFor="login-email-address" className="block text-xs font-bold text-[#06315b] mb-1">
                                             Email Aktif
                                         </label>
                                         <input
+                                            id="login-email-address"
                                             type="email"
                                             required
                                             maxLength={254}
@@ -1897,10 +1898,11 @@ export default function PortalKDJ() {
                                         <p className="text-xs text-center text-slate-600 mb-2">
                                             Kode verifikasi dikirim ke <strong>{emailAddress}</strong>
                                         </p>
-                                        <label className="block text-xs font-bold text-[#06315b] mb-1 text-center">
+                                        <label htmlFor="login-email-otp" className="block text-xs font-bold text-[#06315b] mb-1 text-center">
                                             Masukkan 6 Digit Kode OTP
                                         </label>
                                         <input
+                                            id="login-email-otp"
                                             type="text"
                                             required
                                             inputMode="numeric"
@@ -1948,10 +1950,11 @@ export default function PortalKDJ() {
                                         <p className="mt-1">Email {emailAddress} siap digunakan untuk akun Portal KDJ Anda. Lengkapi nomor WhatsApp aktif untuk melanjutkan ke formulir pendaftaran.</p>
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-bold text-[#06315b] mb-1">
+                                        <label htmlFor="email-onboarding-whatsapp" className="block text-xs font-bold text-[#06315b] mb-1">
                                             Nomor WhatsApp Aktif
                                         </label>
                                         <input
+                                            id="email-onboarding-whatsapp"
                                             type="tel"
                                             inputMode="tel"
                                             autoComplete="tel"
@@ -1980,10 +1983,11 @@ export default function PortalKDJ() {
                         authStep === 1 ? (
                             <form onSubmit={handleRequestOtp} className="space-y-4">
                                 <div>
-                                    <label className="block text-xs font-bold text-[#06315b] mb-1">
+                                    <label htmlFor="login-whatsapp-phone" className="block text-xs font-bold text-[#06315b] mb-1">
                                         Nomor WhatsApp (Format 08xx)
                                     </label>
                                     <input
+                                        id="login-whatsapp-phone"
                                         type="text"
                                         required
                                         placeholder="Contoh: 0851xxxxxxxx"
@@ -2003,10 +2007,11 @@ export default function PortalKDJ() {
                         ) : (
                             <form onSubmit={handleVerifyOtp} className="space-y-4">
                                 <div>
-                                    <label className="block text-xs font-bold text-[#06315b] mb-1 text-center">
+                                    <label htmlFor="login-whatsapp-otp" className="block text-xs font-bold text-[#06315b] mb-1 text-center">
                                         Masukkan 6 Digit Kode OTP
                                     </label>
                                     <input
+                                        id="login-whatsapp-otp"
                                         type="text"
                                         required
                                         maxLength={6}

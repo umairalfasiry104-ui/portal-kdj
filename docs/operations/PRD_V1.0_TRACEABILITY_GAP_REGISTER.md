@@ -115,3 +115,22 @@ Supabase Production includes the issuer signature v2, incident recurrence, conse
 GitHub PR #14 (Portal) and PR #15 (Bot) remain Draft/unmerged. Bot commit 47e7dfe348d0f5fa16d105f527870c892883abe1 passes GitHub CI #19, but has not been deployed to VPS because SSH port 22 times out from the authorized machine. Bot service is not verified as recovered and WhatsApp remains DOWN.
 
 The Portal Production deploy does not imply the entire PRD is accepted. Refund, privacy/retention/deletion, master data, active Finance account, official WhatsApp, approved AI provider, atomic RTM, staging E2E, backup/RPO/RTO and remaining formal release gates remain open. Keep FU and financial WhatsApp Outbox OFF until those conditions are satisfied.
+
+
+## 7. Registration-flow six-page alignment (31 December 2026)
+
+This dated evidence overlay supersedes the 18 December 2026 baseline **only for the applicant registration-flow scope** covered by the canonical [six-page registration PRD](PRD_V1.0_REGISTRATION_FLOW_6_PAGE_2026-12-31.md). It does not close unrelated atomic PRD requirements or replace historical evidence above.
+
+| Requirement scope | Current evidence at 2026-12-31 | Status / remaining limit |
+|---|---|---|
+| Applicant authentication | Email OTP is the primary UI path through `/api/auth/request-email-otp` and `/api/auth/verify-email-otp`; WhatsApp OTP remains an available UI/API alternative through the historical `request-otp` / `verify-otp` routes. Existing WA backend is retained. Login labels and inputs are explicitly associated. | PASS (source + contract); real mailbox/WA OTP is intentionally not sent in this review. |
+| H1/H2 registration and invoice | H1 saves draft only; H2 confirmation calls the existing invoice RPC, with server-side referral validation, immutable amount snapshot and idempotent replay. | PASS (source + contract); no live financial transaction performed. |
+| Registration fee/referral | Production was queried read-only. At audit time: 1 active and currently usable code, type `GENERAL_PROMO`; its registration discount is Rp500.000. The Rp2.000.000 Platinum extra discount is stored separately and is not the general registration discount. Client-provided discount amounts are not trusted. | PASS (schema/source + metadata-only audit); values describe the audit timestamp and may change as code validity/quota changes. No private code value is recorded here. |
+| H3 payment page | Displays the Rp2.000.000 base tariff, applicable referral snapshot, BSI destination, all required registration payment statuses, proof upload and server deadline. | PASS (source + contract); no payment/proof is submitted during this review. |
+| H4 academic files | Page remains visible but locks controls before registration PAID; upload API rejects before Storage write. | PASS (source + contract); no real applicant file uploaded. |
+| H5 departure package | Page remains visible with missing requirements; server package-selection API requires registration PAID, required documents approved and applicable Umum consultation. | PASS (source + contract); no order/payment is created. |
+| H6 departure docs/status | Applicant downloads require 100% package settlement. Server preflight blocks DEPARTED unless paid/remaining amounts reconcile and LOA, Suketmah, Visa and Ticket are published; existing lifecycle RPC preserves audit. | PASS (source + contract); no real DEPARTED transition is attempted. |
+| Existing applicant compatibility | Wizard mapping covers draft_berkas, registration payment states, PAID, Approved and existing DEPARTED progress without repricing existing snapshots. | PASS (contract); cohort-wide browser UAT remains a separate acceptance activity. |
+| Database change decision | Required registration/payment snapshot fields, package payment ledger, published-document metadata and RPCs already exist. This scope adds only an application preflight and UI/contract/documentation changes; no migration is included. | PASS (schema inspection + code); Production DDL/DML was not performed. |
+
+Automated validation and release evidence are recorded on the linked Draft PR. Contract/static tests do not claim real OTP, payment, storage upload or full browser E2E execution.
