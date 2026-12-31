@@ -119,9 +119,6 @@ export default function PortalKDJ() {
     const [uploadedDocs, setUploadedDocs] = useState({});
     const [buktiBayarUrl, setBuktiBayarUrl] = useState('');
     const [isUnlockedManually, setIsUnlockedManually] = useState(false);
-    const [followupConsent, setFollowupConsent] = useState(false);
-    const [savingFollowupConsent, setSavingFollowupConsent] = useState(false);
-    const [followupConsentMessage, setFollowupConsentMessage] = useState('');
     const [referralCode, setReferralCode] = useState('');
     const [referralValidation, setReferralValidation] = useState(null);
     const [checkingReferralCode, setCheckingReferralCode] = useState(false);
@@ -185,8 +182,6 @@ export default function PortalKDJ() {
       if (res.status === 401 || res.status === 403) {
         localStorage.removeItem('kdj_user');
         setUser(null);
-        setFollowupConsent(false);
-        setFollowupConsentMessage('');
         setAuthStep(1);
         return;
       }
@@ -320,42 +315,6 @@ export default function PortalKDJ() {
         const timer = window.setInterval(() => setCountdownNow(Date.now()), 1000);
         return () => window.clearInterval(timer);
     }, [user?.registration_payment?.deadline_at]);
-
-    useEffect(() => {
-        if (!user?.no_wa) return;
-
-        let active = true;
-        fetch('/api/followups/consent', { cache: 'no-store' })
-            .then((response) => response.json().catch(() => null))
-            .then((result) => {
-                if (active && result?.success) setFollowupConsent(result.consented === true);
-            })
-            .catch(() => {});
-
-        return () => { active = false; };
-    }, [user?.no_wa]);
-
-    const handleFollowupConsentChange = async (nextValue) => {
-        setSavingFollowupConsent(true);
-        setFollowupConsentMessage('');
-        try {
-            const response = await fetch('/api/followups/consent', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ consented: nextValue })
-            });
-            const result = await response.json().catch(() => null);
-            if (!response.ok || !result?.success) {
-                throw new Error(result?.message || 'Persetujuan belum dapat disimpan.');
-            }
-            setFollowupConsent(nextValue);
-            setFollowupConsentMessage(result.message || 'Pengaturan persetujuan tersimpan.');
-        } catch (error) {
-            setFollowupConsentMessage(error.message || 'Persetujuan belum dapat disimpan.');
-        } finally {
-            setSavingFollowupConsent(false);
-        }
-    };
 
     const calculateProgress = () => {
         const fields = [
@@ -785,8 +744,6 @@ export default function PortalKDJ() {
         } catch {}
         localStorage.removeItem('kdj_user');
         setUser(null);
-        setFollowupConsent(false);
-        setFollowupConsentMessage('');
         setOtp('');
         setAuthStep(1);
     };
@@ -1279,24 +1236,6 @@ export default function PortalKDJ() {
                                     </div>
                                 </div>
 
-                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
-                                    <label className="flex items-start gap-3 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={followupConsent}
-                                            disabled={savingFollowupConsent}
-                                            onChange={(event) => void handleFollowupConsentChange(event.target.checked)}
-                                            className="mt-0.5 h-4 w-4 accent-[#06315b]"
-                                        />
-                                        <span className="text-xs leading-relaxed text-slate-700">
-                                            Saya setuju menerima maksimal 3 pesan tindak lanjut WhatsApp dari Kuliah di Jordan (KDJ) terkait pertanyaan saya sebelumnya, pada sekitar H+1, H+3, dan H+7 setelah percakapan. Saya dapat menghentikannya kapan saja dengan membalas STOP.
-                                            <span className="block text-[10px] text-slate-500 mt-1">Opsional. Tidak dicentang secara default dan tidak memengaruhi proses pendaftaran.</span>
-                                        </span>
-                                    </label>
-                                    {savingFollowupConsent && <p className="text-[10px] text-slate-500">Menyimpan persetujuan...</p>}
-                                    {followupConsentMessage && <p role="status" className="text-[10px] text-slate-600">{followupConsentMessage}</p>}
-                                </div>
-
                                 {isInitialSubmit && (
                                     <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3" aria-label="Kode Promo atau Referral">
                                         <div>
@@ -1339,12 +1278,6 @@ export default function PortalKDJ() {
                                         )}
                                     </section>
                                 )}
-
-                                <FinancialDocumentsList
-                                    title="Invoice & Kwitansi Pendaftaran"
-                                    description="Invoice tagihan pendaftaran dan kuitansi setelah pembayaran diverifikasi Admin."
-                                    compact
-                                />
 
                                 <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
                                     <button type="button" onClick={() => setWizardStep(1)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
