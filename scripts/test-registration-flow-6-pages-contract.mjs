@@ -47,6 +47,7 @@ assert.match(h2, /handleCheckReferralCode/);
 assert.match(h2, /Konfirmasi Selesai & Buat Tagihan/);
 assert.match(h2, /handleSaveStep\('initial_payment'\)/);
 assert.match(h2, /snapshot tagihan/);
+assert.doesNotMatch(h2, /FinancialDocumentsList/, 'H2 must not duplicate the shared financial document list already shown in the profile sidebar.');
 
 // The H2 confirmation calls the DB RPC; the DB calculates the live discount and snapshots it idempotently.
 assert.match(applicantRoute, /kdj_start_registration_payment/);
@@ -70,6 +71,8 @@ assert.match(h3, /7169735128/);
 assert.match(h3, /Yayasan Generasi Cerdas Akhlakul Karimah/);
 assert.match(h3, /Tarif dasar pendaftaran/);
 assert.match(h3, /Potongan referral tersimpan/);
+assert.match(h3, /Invoice & Kwitansi Pendaftaran/, 'H3 must retain the registration invoice and receipt list.');
+assert.match(page, /title="Invoice & Kwitansi Pembayaran"/, 'The profile sidebar must retain the shared payment document list.');
 assert.match(uploadRoute, /base_amount_idr, discount_amount_idr, referral_code_snapshot/);
 assert.match(h4, /Halaman 4 tetap tersedia, tetapi terkunci/);
 

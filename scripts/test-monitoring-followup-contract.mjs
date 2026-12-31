@@ -53,8 +53,9 @@ assert.match(adminPage, /AdminSystemPanel/);
 assert.match(adminPage, /AdminFollowupsPanel/);
 assert.match(followupPanel, /Stop FU/);
 assert.match(monitoringPanel, /Incident Operasional/);
-assert.match(publicPage, /Saya setuju menerima maksimal 3 pesan tindak lanjut WhatsApp/);
-assert.match(publicPage, /Tidak dicentang secara default/);
+assert.doesNotMatch(publicPage, /Saya setuju menerima maksimal 3 pesan tindak lanjut WhatsApp|Tidak dicentang secara default|handleFollowupConsentChange|followupConsent|followup_consent/, 'Step 2 does not render or submit the optional follow-up consent control.');
+assert.match(consentApi, /typeof body\.consented !== 'boolean'/, 'Consent API still requires an explicit boolean choice.');
+assert.match(consentApi, /p_consented: body\.consented/, 'Consent API persists only the explicit consent value.');
 
 console.log('PASS [PORTAL]: monitoring/FU schema, role gates, lifecycle cancellation, consent, and UI integration contracts.');
 
