@@ -120,10 +120,10 @@ assert.doesNotMatch(progressRoute, /createSignedStorageUrl/);
 
 assert.ok(applicantPage.indexOf('wizardStep === 3') < applicantPage.indexOf('wizardStep === 4'));
 assert.match(applicantPage, /handleSaveStep\('initial_payment'\)/);
-assert.match(applicantPage, /Simpan Data & Lanjut Pembayaran/);
-assert.match(applicantPage, /Submit Berkas untuk Verifikasi/);
+assert.match(applicantPage, /Konfirmasi Selesai & Buat Tagihan/);
+assert.match(applicantPage, /Kirim Berkas untuk Verifikasi/);
 assert.match(applicantPage, /!isAcademicLocked && hasPaidRegistration/);
-assert.match(applicantPage, /wizardStep === 4[\s\S]*?Pembayaran Biaya Pendaftaran/);
+assert.match(applicantPage, /wizardStep === 3[\s\S]*?Pembayaran Pendaftaran/);
 assert.match(applicantPage, /is_initial_submit: isInitialSubmit/);
 assert.match(applicantPage, /registration_payment\?\.amount_idr \?\? user\.nominal_tagihan \?\? 2000000/);
 assert.match(applicantPage, /handleSaveStep\(null\)/);
@@ -186,3 +186,6 @@ console.log('PASS: registration-fee proof review/reopen use explicit Super Admin
 console.log('PASS: post-approval documents are owner-bound and Admin-only for upload.');
 console.log('PASS: the 3-page form submission precedes the separate payment page.');
 console.log('PASS: Daily Report v2 uses immutable snapshots, separate delivery ledger, and UNKNOWN-safe retry semantics.');
+
+await import('./test-registration-flow-6-pages-contract.mjs');
+await import('./test-student-progress-document-publish-contract.mjs');

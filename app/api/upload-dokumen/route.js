@@ -404,7 +404,7 @@ export async function GET(req) {
     if (userSession) {
       const { data: paymentRow, error: paymentReadError } = await supabase
         .from('kdj_registration_payments')
-        .select('id, invoice_ref, amount_idr, currency, status, initial_submission_at, deadline_at, paid_at')
+        .select('id, invoice_ref, amount_idr, currency, status, initial_submission_at, deadline_at, paid_at, base_amount_idr, discount_amount_idr, referral_code_snapshot, referral_code_type_snapshot, referral_registration_discount_snapshot_idr, referral_platinum_extra_discount_snapshot_idr')
         .eq('pendaftar_id', pendaftar.id)
         .maybeSingle();
       if (paymentReadError) throw paymentReadError;
@@ -462,11 +462,17 @@ export async function GET(req) {
 
       const { data: departureOrder, error: departureOrderError } = await supabase
         .from('kdj_departure_orders')
-        .select('payment_status')
+        .select('payment_status, total_amount_idr, paid_amount_idr, remaining_amount_idr')
         .eq('pendaftar_id', pendaftar.id)
         .maybeSingle();
       if (departureOrderError) throw departureOrderError;
-      const departurePackagePaid = departureOrder?.payment_status === 'PAID';
+      const packageTotalAmount = Number(departureOrder?.total_amount_idr);
+      const packagePaidAmount = Number(departureOrder?.paid_amount_idr);
+      const packageRemainingAmount = Number(departureOrder?.remaining_amount_idr);
+      const departurePackagePaid = departureOrder?.payment_status === 'PAID'
+        && Number.isSafeInteger(packageTotalAmount) && packageTotalAmount > 0
+        && Number.isSafeInteger(packagePaidAmount) && packagePaidAmount >= packageTotalAmount
+        && Number.isSafeInteger(packageRemainingAmount) && packageRemainingAmount <= 0;
 
       const { data: progressRows, error: progressDocsError } = await supabase
         .from('kdj_student_progress_documents')

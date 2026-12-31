@@ -182,7 +182,18 @@ assert.match(waVerify, /setUserSessionCookie\(response, user\)/);
 // Email/WhatsApp tabs and onboarding Step 3 coexist with the existing registration wizard.
 assert.match(page, /authChannel === 'email'/);
 assert.match(page, /setAuthChannel\('whatsapp'\)/);
-assert.match(page, /NEXT_PUBLIC_DEFAULT_AUTH_CHANNEL === 'whatsapp' \? 'whatsapp' : 'email'/);
+assert.match(page, /const \[authChannel, setAuthChannel\] = useState\(\s*'email'\s*\)/);
+assert.match(page, /Email OTP adalah alur masuk utama/);
+assert.match(page, /<label htmlFor="login-email-address"/);
+assert.match(page, /id="login-email-address"/);
+assert.match(page, /<label htmlFor="login-email-otp"/);
+assert.match(page, /id="login-email-otp"/);
+assert.match(page, /<label htmlFor="login-whatsapp-phone"/);
+assert.match(page, /id="login-whatsapp-phone"/);
+assert.match(page, /<label htmlFor="login-whatsapp-otp"/);
+assert.match(page, /id="login-whatsapp-otp"/);
+assert.match(page, /<label htmlFor="email-onboarding-whatsapp"/);
+assert.match(page, /id="email-onboarding-whatsapp"/);
 assert.match(page, /Kirim Kode OTP via Email/);
 assert.match(page, /Verifikasi Kode OTP/);
 assert.match(page, /emailAuthStep === 3/);
@@ -199,5 +210,5 @@ console.log('[PASS] Onboarding tokens validate signature, purpose, expiry, tampe
 console.log('[PASS] Three Email OTP routes use the default Node.js runtime with cacheComponents, durable rate limits and safe logging.');
 console.log('[PASS] New-account onboarding checks WhatsApp ownership before insert and maps unique conflicts to 409.');
 console.log('[PASS] Existing WA OTP routes and kdj_user_session contract remain unchanged.');
-console.log('[PASS] Login UI includes Email/WhatsApp tabs, email Steps 1-3 and preserves the registration wizard.');
+console.log('[PASS] Login UI includes Email/WhatsApp tabs, accessible label/input associations, email Steps 1-3 and preserves the registration wizard.');
 console.log('\n=== EMAIL OTP CONTRACT TESTS PASSED ===');

@@ -56,7 +56,7 @@ assert.match(handler, /const isInitialPaymentSubmit = nextStep === 'initial_paym
 assert.match(handler, /isInitialPaymentSubmit \|\| isFinalSubmit/);
 assert.match(handler, /if \(isFinalSubmit && !hasPaidRegistration\)/);
 assert.match(handler, /if \(response\.status === 403\)[\s\S]*?await fetchUploadedDocs\(user\.no_wa\)/);
-assert.match(handler, /if \(isInitialPaymentSubmit\)[\s\S]*?setWizardStep\(4\)/);
+assert.match(handler, /if \(isInitialPaymentSubmit\)[\s\S]*?setWizardStep\(3\)/);
 assert.match(handler, /else if \(isFinalSubmit\)[\s\S]*?await fetchUploadedDocs\(user\.no_wa\)[\s\S]*?setWizardStep\(4\)/);
 
 // Academic lock covers submitted/verification/revision/approved/final_submit without requiring a proof URL.
@@ -67,8 +67,8 @@ const lockFormula = page.slice(lockStart, lockEnd);
 assert.match(lockFormula, /\['submitted', 'menunggu verifikasi', 'revisi diajukan', 'final_submit'\]\.includes\(normStatus\)/);
 assert.match(lockFormula, /const isAcademicLocked = \(isApproved \|\| isWaitingVerification\) && !isUnlockedManually/);
 assert.doesNotMatch(lockFormula, /buktiBayarUrl/);
-assert.match(page, /handleSaveStep\('initial_payment'\)[\s\S]*?Simpan Data & Lanjut Pembayaran/);
-assert.match(page, /Submit Berkas untuk Verifikasi/);
+assert.match(page, /handleSaveStep\('initial_payment'\)[\s\S]*?Konfirmasi Selesai & Buat Tagihan/);
+assert.match(page, /Kirim Berkas untuk Verifikasi/);
 
 // Payment proof availability is independent of academic lock and requires an eligible, unexpired ledger state.
 assert.match(page, /const canUploadPaymentProof = Boolean\(user\?\.registration_payment\?\.id\)[\s\S]*?\['PENDING_PAYMENT', 'REVISION_REQUIRED', 'REOPENED'\]\.includes\(paymentStatus\)/);
@@ -79,26 +79,28 @@ const proofUi = page.slice(proofUiStart, proofUiEnd);
 assert.doesNotMatch(proofUi, /isAcademicLocked/);
 assert.match(proofUi, /disabled=\{uploadingDoc === 'bukti_bayar'\}/);
 
-// Referral entry is on Step 3, bound to the existing validation handler/state and optional when blank.
-const step3Start = page.indexOf('wizardStep === 3');
+// Referral is collected on H2 before invoice creation; H3 is payment and H4 is academic upload.
+const step2Start = page.indexOf('wizardStep === 2');
+const step3Start = page.indexOf('wizardStep === 3', step2Start);
 const step4Start = page.indexOf('wizardStep === 4', step3Start);
-assert.ok(step3Start >= 0 && step4Start > step3Start);
+const step5Start = page.indexOf('wizardStep === 5', step4Start);
+assert.ok(step2Start >= 0 && step3Start > step2Start && step4Start > step3Start && step5Start > step4Start);
+const step2 = page.slice(step2Start, step3Start);
 const step3 = page.slice(step3Start, step4Start);
-assert.match(step3, /isInitialSubmit && \([\s\S]*?Kode Promo \/ Referral \(Opsional\)/);
-assert.match(step3, /Upload berkas belum dibuka/);
-assert.match(step3, /!isAcademicLocked && hasPaidRegistration/);
-assert.match(step3, /Upload tersedia setelah pembayaran pendaftaran lunas/);
-assert.match(step3, /value=\{referralCode\}/);
-assert.match(step3, /setReferralCode\(event\.target\.value\.toUpperCase\(\)\)/);
-assert.match(step3, /onClick=\{handleCheckReferralCode\}/);
-assert.match(step3, /Terapkan \/ Cek Kode/);
-assert.match(step3, /setReferralValidation\(null\)/);
-assert.match(step3, /Hapus/);
-assert.match(step3, /Estimasi biaya pendaftaran/);
-assert.match(step3, /Potongan tambahan paket Platinum/);
+const step4 = page.slice(step4Start, step5Start);
+assert.match(step2, /isInitialSubmit && \([\s\S]*?Kode Promo \/ Referral \(Opsional\)/);
+assert.match(step2, /id="registration-referral-code"/);
+assert.match(step2, /onClick=\{handleCheckReferralCode\}/);
+assert.match(step2, /Konfirmasi Selesai & Buat Tagihan/);
+assert.match(step3, /Pembayaran Pendaftaran/);
+assert.match(step3, /Batas Pembayaran 24 Jam/);
+assert.match(step3, /7169735128/);
+assert.match(step3, /PROOF_SUBMITTED/);
+assert.match(step4, /Halaman 4 tetap tersedia, tetapi terkunci/);
+assert.match(step4, /!isAcademicLocked && hasPaidRegistration/);
+assert.match(step4, /Upload tersedia setelah pembayaran pendaftaran lunas/);
 assert.match(handler, /referralValidation\?\.valid !== true/);
 assert.match(page, /fetch\('\/api\/referral-codes\/validate'/);
-
 // PR #28 no-attestation contract must remain intact.
 assert.doesNotMatch(page, /SKL tidak diterima|IJAZAH ASLI/i);
 assert.doesNotMatch(page, /ijazah_original_confirmed|Anda wajib menyatakan bahwa dokumen yang diunggah adalah Ijazah asli/i);

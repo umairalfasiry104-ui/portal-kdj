@@ -78,11 +78,18 @@ export async function GET(request, context) {
 
             const { data: departureOrder, error: paymentError } = await supabase
                 .from('kdj_departure_orders')
-                .select('payment_status')
+                .select('payment_status, total_amount_idr, paid_amount_idr, remaining_amount_idr')
                 .eq('pendaftar_id', applicantSession.sub)
                 .maybeSingle();
             if (paymentError) throw paymentError;
-            if (departureOrder?.payment_status !== 'PAID') {
+            const totalAmount = Number(departureOrder?.total_amount_idr);
+            const paidAmount = Number(departureOrder?.paid_amount_idr);
+            const remainingAmount = Number(departureOrder?.remaining_amount_idr);
+            const isFullyPaid = departureOrder?.payment_status === 'PAID'
+                && Number.isSafeInteger(totalAmount) && totalAmount > 0
+                && Number.isSafeInteger(paidAmount) && paidAmount >= totalAmount
+                && Number.isSafeInteger(remainingAmount) && remainingAmount <= 0;
+            if (!isFullyPaid) {
                 return errorResponse(403, 'Dokumen dapat diunduh setelah pembayaran paket keberangkatan lunas 100%.');
             }
         }
