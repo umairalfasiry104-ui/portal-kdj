@@ -1551,11 +1551,7 @@ export default function PortalKDJ() {
                                     })}
                                 </div>
 
-                                <FinancialDocumentsList
-                                    title="Invoice & Kwitansi Pendaftaran"
-                                    description="Invoice tagihan pendaftaran dan kuitansi setelah pembayaran diverifikasi Admin."
-                                    compact
-                                />
+
 
 
 

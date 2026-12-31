@@ -70,9 +70,11 @@ export default function FinancialDocumentsList({
         };
         load();
         window.addEventListener('focus', load);
+        window.addEventListener('kdj:financial-documents-updated', load);
         return () => {
             active = false;
             window.removeEventListener('focus', load);
+            window.removeEventListener('kdj:financial-documents-updated', load);
         };
     }, [fetchDocuments]);
 
