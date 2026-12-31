@@ -81,6 +81,8 @@ assert.match(uploadRoute, /normalizeApplicantDocumentType\(d\.jenis_dokumen\)/);
 assert.match(adminApplicantRoute, /normalizeApplicantDocumentType\(doc\.jenis_dokumen\)/);
 assert.match(applicantRoute, /kdj_start_registration_payment/);
 assert.match(applicantRoute, /const isRevisionServer = currentStatusNorm === 'rejected'/);
+assert.match(applicantRoute, /getMissingRejectedApplicantDocumentTypes\(docs \|\| \[\], cleanPassportStatus\)/);
+assert.match(applicantRoute, /pasfoto: 'Pas Foto'/);
 assert.match(applicantRoute, /REJECTED_DOCUMENTS_NOT_REPLACED[\s\S]*?missing_rejected_documents: missingRejectedTypes[\s\S]*?return NextResponse\.json/);
 assert.match(applicantRoute, /statusBaru = isRevisionServer \? 'Revisi Diajukan' : 'Submitted'/);
 assert.ok(applicantRoute.indexOf("code: 'REJECTED_DOCUMENTS_NOT_REPLACED'") < applicantRoute.indexOf("statusBaru = isRevisionServer ? 'Revisi Diajukan' : 'Submitted'"), 'All rejected documents must be replaced before the revision submission status is persisted.');

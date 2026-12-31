@@ -21,6 +21,7 @@ import AdminHandoverPanel from './components/AdminHandoverPanel';
 import AdminAcademicDocumentPreview from './components/AdminAcademicDocumentPreview';
 import { KDJLogoSquare } from './components/AdminBranding';
 import { isCompleteCalonMahasiswa } from '@/lib/pendaftar-completeness.mjs';
+import { getRequiredApplicantReviewDocumentTypes } from '@/lib/pendaftar-completeness.js';
 
 import {
     canAccessPendaftarTab,
@@ -63,14 +64,26 @@ function AdminIcon({name,className='h-4 w-4'}) {
 }
 
 function getLatestReviewDocuments(documents, passportStatus) {
-    const requiredTypes = passportStatus === 'SUDAH_ADA' ? ['paspor', 'ijazah', 'transkrip', 'akta_kelahiran'] : ['ijazah', 'transkrip', 'akta_kelahiran'];
+    const requiredTypes = getRequiredApplicantReviewDocumentTypes(passportStatus);
     const latestByType = new Map();
     const ordered = [...(Array.isArray(documents) ? documents : [])].sort((left, right) => (Date.parse(left.created_at || left.updated_at || '') || 0) - (Date.parse(right.created_at || right.updated_at || '') || 0));
     for (const document of ordered) {
-      const type = String(document?.jenis_dokumen || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+      let type = String(document?.jenis_dokumen || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+      if (type === 'passport' || type === 'pasport') type = 'paspor';
       if (requiredTypes.includes(type)) latestByType.set(type, document);
     }
-    return requiredTypes.map((type) => latestByType.get(type)).filter(Boolean);
+    return requiredTypes.map((type) => latestByType.get(type) || (type === 'pasfoto'
+      ? { id: null, jenis_dokumen: 'pasfoto', status_dokumen: null, file_path: null, preview_url: null, is_missing_upload: true }
+      : null)).filter(Boolean);
+  }
+
+  function getPortalDocumentProgress(documents, passportStatus) {
+    const requiredTypes = getRequiredApplicantReviewDocumentTypes(passportStatus);
+    const uploadedTypes = new Set((Array.isArray(documents) ? documents : []).map((document) => {
+      const type = String(document?.jenis_dokumen || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+      return type === 'passport' || type === 'pasport' ? 'paspor' : type;
+    }));
+    return `${requiredTypes.filter((type) => uploadedTypes.has(type)).length} / ${requiredTypes.length}`;
   }
 
 export default function AdminDashboard() {
@@ -1655,7 +1668,7 @@ useEffect(() => {
                                                 WA: <span className="break-all font-mono">{item.no_wa}</span> {'\u2022'} Kampus: <span className="break-words font-bold text-[#06315b]">{item.pilihan_kampus || '-'}</span>
                                             </div>
                                             <div className="mt-1 flex flex-wrap gap-x-1 text-[11px] text-slate-400">
-                                                Berkas Portal: {(item.dokumen_pendaftar || []).filter((doc) => ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'].includes(doc.jenis_dokumen)).length} / 4 {'\u2022'} Bayar: <strong className="text-slate-600">{item.status_pembayaran || 'Belum Bayar'}</strong>
+                                                Berkas Portal: {getPortalDocumentProgress(item.dokumen_pendaftar, item.passport_status)} {'\u2022'} Bayar: <strong className="text-slate-600">{item.status_pembayaran || 'Belum Bayar'}</strong>
                                             </div>
                                             {activeTab === 'pendaftar' && !item.biodata_complete && item.has_financial_record && (
                                                 <span className="mt-2 inline-flex rounded-full bg-sky-50 px-2 py-1 text-[10px] font-extrabold text-sky-700">Pengecualian · Ada Transaksi</span>
@@ -2248,10 +2261,11 @@ useEffect(() => {
                                 <p className="text-xs text-slate-400 italic">Belum ada dokumen wajib yang diunggah.</p>
                                 ) : (
                                 getLatestReviewDocuments(docUpdates, selectedUser?.passport_status).map((doc) => (
-                                    <div key={doc.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+                                    <div key={doc.id || doc.jenis_dokumen} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
                                     <div>
-                                        <div className="text-xs font-bold uppercase text-[#06315b]">{({ paspor: 'PASPOR', ijazah: 'IJAZAH', transkrip: 'TRANSKRIP', akta_kelahiran: 'AKTA KELAHIRAN' })[doc.jenis_dokumen] || doc.jenis_dokumen}</div>
+                                        <div className="text-xs font-bold uppercase text-[#06315b]">{({ pasfoto: 'PAS FOTO', paspor: 'PASPOR', ijazah: 'IJAZAH', transkrip: 'TRANSKRIP', akta_kelahiran: 'AKTA KELAHIRAN' })[doc.jenis_dokumen] || doc.jenis_dokumen}</div>
                                         {adminUser?.role === 'Admin Viewer' ? (
+                                        doc.preview_url ? (
                                         <button
                                             type="button"
                                             onClick={() => setAcademicPreviewDocument(doc)}
@@ -2260,18 +2274,26 @@ useEffect(() => {
                                             Preview Dokumen
                                         </button>
                                         ) : (
+                                            <span className="text-xs text-slate-400">Belum diunggah</span>
+                                        )
+                                        ) : (
+                                        doc.file_path ? (
                                         <Link href={doc.file_path} target="_blank" rel="noreferrer" className="text-xs text-amber-600 font-semibold underline">
                                             Buka Berkas
                                         </Link>
+                                        ) : (
+                                            <span className="text-xs text-slate-400">{doc.is_missing_upload ? 'Belum diunggah' : 'Berkas tidak tersedia'}</span>
+                                        )
                                         )}
                                     </div>
                                     {adminUser?.role !== 'Admin Viewer' && (
                                     <select
+                                        disabled={!doc.id}
                                         value={['approved', 'rejected'].includes(String(doc.status_dokumen || '').toLowerCase()) ? String(doc.status_dokumen).toLowerCase() : '__unreviewed'}
                                         onChange={(e) => handleDocStatusChange(doc.id, e.target.value)}
-                                        className="text-xs border border-slate-300 rounded-lg px-2 py-1 bg-white font-semibold"
+                                        className="text-xs border border-slate-300 rounded-lg px-2 py-1 bg-white font-semibold disabled:bg-slate-100 disabled:text-slate-400"
                                     >
-                                        <option value="__unreviewed" disabled>Belum dipilih</option>
+                                        <option value="__unreviewed" disabled>Belum diperiksa</option>
                                         <option value="approved">Approved</option>
                                         <option value="rejected">Rejected</option>
                                     </select>

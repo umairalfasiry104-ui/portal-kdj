@@ -13,6 +13,7 @@ const reportMigration = read('supabase', 'migrations', '20261112132807_kdj_daily
 const applicantRoute = read('app', 'api', 'pendaftar', 'route.js');
 const uploadRoute = read('app', 'api', 'upload-dokumen', 'route.js');
 const adminRoute = read('app', 'api', 'admin', 'pendaftar', 'route.js');
+const completeness = read('lib', 'pendaftar-completeness.js');
 const paymentReviewRoute = read('app', 'api', 'admin', 'pendaftar', 'payment-review', 'route.js');
 const paymentReopenRoute = read('app', 'api', 'admin', 'pendaftar', 'payment-review', 'reopen', 'route.js');
 const progressRoute = read('app', 'api', 'student-progress', 'route.js');
@@ -92,10 +93,15 @@ assert.match(paymentReopenRoute, /hasAdminPermission\(authCheck\.admin, 'pendaft
 assert.doesNotMatch(paymentReopenRoute, /new_deadline_at:/);
 assert.match(adminRoute, /REQUIRED_DOCUMENTS_NOT_APPROVED/);
 assert.match(adminRoute, /paymentLedger\s*\?\s*paymentLedger\.status === 'PAID'/);
-assert.match(adminRoute, /const anyRejected = statuses\.some\(\(status\) => status === 'rejected'\)/);
-assert.match(adminRoute, /const allApproved = statuses\.length === requiredDocumentTypes\.length[\s\S]*?statuses\.every\(\(status\) => status === 'approved'\)/);
-assert.match(adminRoute, /if \(anyRejected\) finalStatusRegistration = 'Rejected'[\s\S]*?else if \(allApproved\) finalStatusRegistration = 'Approved'/);
-assert.match(adminRoute, /passport_status === 'SUDAH_ADA'/);
+assert.match(adminRoute, /getRequiredApplicantReviewDocumentTypes\(existing\.passport_status\)/);
+assert.match(adminRoute, /getApplicantReviewDecision\(applicantDocs, existing\.passport_status, docUpdates\)/);
+assert.match(adminRoute, /const \{ anyRejected, allApproved, pendingTypes \} = reviewDecision/);
+assert.match(adminRoute, /getAutomaticApplicantReviewStatus\(finalStatusRegistration, reviewDecision\)/);
+assert.match(completeness, /export function getAutomaticApplicantReviewStatus/);
+assert.match(completeness, /if \(reviewDecision\?\.anyRejected\) return 'Rejected'/);
+assert.match(completeness, /if \(reviewDecision\?\.allApproved\) return 'Approved'/);
+assert.match(completeness, /pasfoto.*ijazah.*transkrip.*akta_kelahiran/);
+assert.match(completeness, /passportStatus === 'SUDAH_ADA'/);
 assert.match(adminRoute, /passport_status/);
 assert.match(adminRoute, /normalizeApplicantDocumentType/);
 assert.match(departurePaymentsRoute, /REGISTRATION_PAYMENT_NOT_PAID/);

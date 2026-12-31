@@ -1,6 +1,13 @@
 import { NextResponse } from 'next/server';
 import { toViewerAcademicDocumentDto } from '@/lib/admin-academic-preview.mjs';
-import { isCalonMahasiswaBiodataComplete, isCompleteCalonMahasiswa, getCanonicalPendaftarDisplayStatus } from '@/lib/pendaftar-completeness.js';
+import {
+  isCalonMahasiswaBiodataComplete,
+  isCompleteCalonMahasiswa,
+  getCanonicalPendaftarDisplayStatus,
+  getRequiredApplicantReviewDocumentTypes,
+  getApplicantReviewDecision,
+  getAutomaticApplicantReviewStatus
+} from '@/lib/pendaftar-completeness.js';
 import { normalizeApplicantDocumentType } from '@/lib/applicant-document-validation.js';
 import {
   getSupabaseAdmin,
@@ -31,7 +38,13 @@ const ALLOWED_STATUS_PEMBAYARAN = [
   'Ditolak'
 ];
 const ACADEMIC_DOC_TYPES = new Set(['pasfoto', 'paspor', 'ijazah', 'transkrip', 'akta_kelahiran']);
-const REVIEW_DOC_TYPES = new Set(['paspor', 'ijazah', 'transkrip', 'akta_kelahiran']);
+const REVIEW_DOCUMENT_LABELS = Object.freeze({
+  pasfoto: 'Pas Foto',
+  paspor: 'Paspor',
+  ijazah: 'Ijazah',
+  transkrip: 'Transkrip',
+  akta_kelahiran: 'Akta Kelahiran'
+});
 const ALLOWED_DOC_STATUSES = new Set(['approved', 'rejected']);
 
 function forbidden(message) {
@@ -357,6 +370,9 @@ export async function POST(req) {
       );
     }
 
+    const requiredDocumentTypes = getRequiredApplicantReviewDocumentTypes(existing.passport_status);
+    const allowedReviewTypes = new Set(requiredDocumentTypes);
+
     let cleanAdminNote = existing.catatan_admin || '';
     if (catatan_admin !== undefined && catatan_admin !== null) {
       if (typeof catatan_admin !== 'string' || catatan_admin.length > 2000) {
@@ -415,9 +431,6 @@ export async function POST(req) {
       applicantDocs = ownedDocs || [];
 
       const latestByType = new Map();
-      const allowedReviewTypes = existing.passport_status === 'SUDAH_ADA'
-        ? REVIEW_DOC_TYPES
-        : new Set(['ijazah', 'transkrip', 'akta_kelahiran']);
       for (const doc of applicantDocs) {
         const type = normalizeApplicantDocumentType(doc.jenis_dokumen);
         if (allowedReviewTypes.has(type)) latestByType.set(type, doc);
@@ -436,9 +449,7 @@ export async function POST(req) {
       : (existing.status_pendaftaran || 'Submitted');
     let reviewIncomplete = false;
     let reviewPendingCount = 0;
-    const requiredDocumentTypes = existing.passport_status === 'SUDAH_ADA'
-      ? ['paspor', 'ijazah', 'transkrip', 'akta_kelahiran']
-      : ['ijazah', 'transkrip', 'akta_kelahiran'];
+    let reviewPendingDocuments = [];
     if (hasReviewSubmission || (hasRegistrationChange && status_pendaftaran === 'Approved')) {
       if (!['SUDAH_ADA', 'BELUM_ADA'].includes(existing.passport_status)) {
         return NextResponse.json({
@@ -447,34 +458,23 @@ export async function POST(req) {
           message: 'Status paspor belum valid. Lengkapi status paspor sebelum menyetujui pendaftaran.'
         }, { status: 409 });
       }
-      const latestByType = new Map();
-      for (const doc of applicantDocs) {
-        const type = normalizeApplicantDocumentType(doc.jenis_dokumen);
-        if (REVIEW_DOC_TYPES.has(type)) latestByType.set(type, doc);
-      }
-      const nextDocumentStatuses = new Map(docUpdates.map((update) => [update.id, update.status_dokumen]));
-      const statuses = requiredDocumentTypes.map((type) => {
-        const document = latestByType.get(type);
-        return document ? (nextDocumentStatuses.get(document.id) ?? String(document.status_dokumen || '').toLowerCase()) : null;
-      });
-      const anyRejected = statuses.some((status) => status === 'rejected');
-      const allApproved = statuses.length === requiredDocumentTypes.length
-        && statuses.every((status) => status === 'approved');
+      const reviewDecision = getApplicantReviewDecision(applicantDocs, existing.passport_status, docUpdates);
+      const { anyRejected, allApproved, pendingTypes } = reviewDecision;
       if (!hasRegistrationChange && hasReviewSubmission) {
-        if (anyRejected) finalStatusRegistration = 'Rejected';
-        else if (allApproved) finalStatusRegistration = 'Approved';
+        finalStatusRegistration = getAutomaticApplicantReviewStatus(finalStatusRegistration, reviewDecision);
         // Incomplete reviews deliberately retain Submitted / Revisi Diajukan.
       }
       if (finalStatusRegistration === 'Approved' && !allApproved) {
         return NextResponse.json({
           success: false,
           code: 'REQUIRED_DOCUMENTS_NOT_APPROVED',
-          message: 'Status Approved memerlukan seluruh dokumen wajib terbaru berstatus Approved (3 dokumen tanpa paspor, 4 dokumen jika paspor tersedia).'
+          message: 'Status Approved memerlukan seluruh dokumen wajib terbaru berstatus Approved (4 dokumen tanpa paspor, 5 dokumen jika paspor tersedia). PAS FOTO wajib termasuk.'
         }, { status: 409 });
       }
       if (!hasRegistrationChange && hasReviewSubmission && !anyRejected && !allApproved) {
         reviewIncomplete = true;
-        reviewPendingCount = statuses.filter((status) => status !== 'approved').length;
+        reviewPendingCount = pendingTypes.length;
+        reviewPendingDocuments = pendingTypes.map((type) => REVIEW_DOCUMENT_LABELS[type] || type);
       }
     }
     const finalStatusPayment = hasPaymentChange
@@ -521,8 +521,9 @@ export async function POST(req) {
       },
       review_incomplete: reviewIncomplete,
       review_pending_count: reviewPendingCount,
+      review_pending_documents: reviewPendingDocuments,
       message: reviewIncomplete
-        ? 'Keputusan review tersimpan. Status pendaftaran tetap ' + finalStatusRegistration + ' karena masih ada ' + reviewPendingCount + ' dokumen wajib yang belum Approved.'
+        ? 'Keputusan review tersimpan. Status pendaftaran tetap ' + finalStatusRegistration + ' karena dokumen wajib berikut belum Approved: ' + reviewPendingDocuments.join(', ') + '.'
         : hasDocumentChanges ? 'Review berkas berhasil disimpan.' : 'Perubahan data pendaftar berhasil disimpan.',
       notification_enqueued: updatedRecord?.notification_enqueued === true,
       notification_id: updatedRecord?.notification_id || null
