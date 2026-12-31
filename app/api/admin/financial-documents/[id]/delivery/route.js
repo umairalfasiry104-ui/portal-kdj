@@ -1,15 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
+import { getSupabaseAdmin, requireAdminSession, hasAdminPermission } from '@/lib/security';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(req, context) {
     const auth = await requireAdminSession(req);
     if (!auth.authorized) return auth.response;
-    if (auth.admin?.role !== 'Super Admin') {
-        return NextResponse.json({ success: false, message: 'Akses hanya tersedia untuk Super Admin.' }, { status: 403 });
-    }
-
     try {
         const { id: documentId } = await context.params;
         if (!UUID_PATTERN.test(String(documentId || ''))) {
@@ -20,6 +16,19 @@ export async function POST(req, context) {
         const action = typeof body?.action === 'string' ? body.action : '';
         const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 1000) : '';
         const outboxId = typeof body?.outbox_id === 'string' ? body.outbox_id : '';
+
+        const isReconciliation = action === 'RECONCILE_SENT' || action === 'RECONCILE_NOT_SENT';
+        if (action === 'RESEND') {
+            if (!['Super Admin', 'Admin Keuangan'].includes(auth.admin?.role) || !hasAdminPermission(auth.admin, 'dokumen.financial.resend')) {
+                return NextResponse.json({ success: false, message: 'Akses resend dokumen keuangan ditolak.' }, { status: 403 });
+            }
+        } else if (isReconciliation) {
+            if (auth.admin?.role !== 'Super Admin') {
+                return NextResponse.json({ success: false, message: 'Rekonsiliasi UNKNOWN hanya tersedia untuk Super Admin.' }, { status: 403 });
+            }
+        } else {
+            return NextResponse.json({ success: false, message: 'Aksi tidak dikenal.' }, { status: 400 });
+        }
 
         if (!UUID_PATTERN.test(outboxId) || reason.length < 3) {
             return NextResponse.json({ success: false, message: 'Data tindakan pengiriman tidak valid.' }, { status: 400 });

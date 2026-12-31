@@ -82,13 +82,14 @@ assert.match(financePermissions, /departure\.payment\.read/);
 assert.match(financePermissions, /departure\.payment\.review/);
 assert.doesNotMatch(verifierPermissions, /departure\.payment\.(read|review)/);
 assert.doesNotMatch(viewerPermissions, /departure\.payment\.(read|review)/);
-assert.match(adminPage, /canViewDeparturePayments\(adminUser\?\.role\) \? \[\{ id: 'departure-followups'/);
+assert.match(adminPage, /canReadDeparturePayments \? \[\{ id: 'departure-followups'/);
 assert.match(adminPage, /onClick=\{\(\) => handleNavigateTab\(item\.id\)\}/);
-assert.match(adminPage, /activeTab === 'departure-followups' && canViewDeparturePayments\(adminUser\.role\) && <AdminDepartureFollowupPanel \/>/);
+assert.match(adminPage, /activeTab === 'departure-followups' && canReadDeparturePayments && <AdminDepartureFollowupPanel \/>/);
+assert.match(api, /hasAdminPermission\(auth\.admin, 'departure\.payment\.read'\)/);
 assert.match(adminPage, /adminUser\?\.role === 'Super Admin' \? \[\{ id: 'departure-packages'/);
 assert.match(adminPage, /adminUser\?\.role === 'Super Admin' \? \[\{ id: 'lead-retention'/);
-assert.match(adminPage, /canAccessHandoverTab\(adminUser\?\.role\) \? \[\{ id: 'handover'/);
-assert.match(adminPage, /activeTab === 'handover' && canAccessHandoverTab\(adminUser\?\.role\) && <AdminHandoverPanel adminUser=\{adminUser\} \/>/);
+assert.match(adminPage, /canReadHandover \? \[\{ id: 'handover'/);
+assert.match(adminPage, /activeTab === 'handover' && canReadHandover && <AdminHandoverPanel adminUser=\{adminUser\} \/>/);
 
 assert.match(batchApi, /requireAdminSession/);
 assert.match(batchApi, /auth\.admin\?\.role !== 'Super Admin'/);

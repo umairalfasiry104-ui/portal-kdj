@@ -3,14 +3,13 @@ import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SUPER_ADMIN = 'Super Admin';
-const FINANCE = 'Admin Keuangan';
 const SPECIAL_PACKAGE_MESSAGE = 'Paket khusus untuk pilihan kampus/jurusan Anda sedang disiapkan oleh Admin.';
 
 async function authorize(req, { mutate = false } = {}) {
     const auth = await requireAdminSession(req);
     if (!auth.authorized) return { ok: false, response: auth.response };
     const role = auth.admin?.role;
-    const allowed = mutate ? role === SUPER_ADMIN : [SUPER_ADMIN, FINANCE].includes(role);
+    const allowed = role === SUPER_ADMIN;
     if (!allowed) {
         return {
             ok: false,

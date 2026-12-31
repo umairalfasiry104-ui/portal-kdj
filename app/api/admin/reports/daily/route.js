@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
+import { getSupabaseAdmin, requireAdminSession, hasAdminPermission } from '@/lib/security';
 
 function jakartaDate(value = new Date()) {
     return new Intl.DateTimeFormat('en-CA', {
@@ -178,7 +178,7 @@ function summarize(reportDate, stats, businessData = null) {
 export async function GET(req) {
     const auth = await requireAdminSession(req);
     if (!auth.authorized) return auth.response;
-    if (!['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(auth.admin.role)) {
+    if (!['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(auth.admin.role) || !hasAdminPermission(auth.admin, 'reports.daily.read')) {
         return NextResponse.json(
             { success: false, code: 'FORBIDDEN_DAILY_REPORT', message: 'Laporan harian hanya dapat diakses Super Admin, Admin Konsultan, dan Admin Viewer.' },
             { status: 403 }

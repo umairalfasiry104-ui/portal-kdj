@@ -33,7 +33,7 @@ function evidenceKey(refundId, type) {
 }
 
 export default function AdminRefundManagementPanel({
-    adminRole, pendaftarId, order, packages = [], onActiveRefundChange, onPackageChanged
+    adminRole, pendaftarId, order, packages = [], onActiveRefundChange, onPackageChanged, canManageRefund = false
 }) {
     const [refunds, setRefunds] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -51,6 +51,7 @@ export default function AdminRefundManagementPanel({
     const [decisionReason, setDecisionReason] = useState('');
     const [evidenceFiles, setEvidenceFiles] = useState({});
     const [preview, setPreview] = useState(null);
+    const canManage = adminRole === 'Super Admin' || (ALLOWED_ROLES.has(adminRole) && canManageRefund === true);
 
     const refresh = useCallback(async () => {
         if (!pendaftarId) return;
@@ -184,6 +185,7 @@ export default function AdminRefundManagementPanel({
     };
 
     const decideRefund = async (refund, action) => {
+        if (!canManage) return;
         const reason = decisionReason.trim();
         if (reason.length < 3) {
             setDecisionRefundId(refund.id);
@@ -219,6 +221,7 @@ export default function AdminRefundManagementPanel({
     };
 
     const uploadEvidence = async (refund, type) => {
+        if (!canManage) return;
         const key = evidenceKey(refund.id, type);
         const file = evidenceFiles[key];
         if (!file) {
@@ -254,6 +257,7 @@ export default function AdminRefundManagementPanel({
     };
 
     const openEvidence = async (refund, type) => {
+        if (!canManage) return;
         setBusy('preview:' + refund.id + ':' + type);
         setError('');
         try {
@@ -280,6 +284,7 @@ export default function AdminRefundManagementPanel({
     };
 
     const completeTransfer = async (refund) => {
+        if (!canManage) return;
         if (!refund.transfer_proof_available) {
             setError('Bukti transfer wajib diunggah sebelum transfer diselesaikan.');
             return;
@@ -396,13 +401,13 @@ export default function AdminRefundManagementPanel({
                                             {Number(refund.deduction_amount_idr) > 0 && (
                                                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 space-y-2">
                                                     <p className="text-[10px] font-bold text-slate-700">Bukti potongan {refund.deduction_evidence_available ? 'tersedia' : 'belum diunggah'}</p>
-                                                    {refund.deduction_evidence_available ? (
+                                                    {canManage && refund.deduction_evidence_available ? (
                                                         <button type="button" onClick={() => void openEvidence(refund, 'DEDUCTION')}
                                                             disabled={Boolean(busy)}
                                                             className="text-[10px] font-bold text-blue-700 underline disabled:opacity-50">
                                                             Lihat / Preview bukti potongan
                                                         </button>
-                                                    ) : refund.status === 'REQUESTED' ? (
+                                                    ) : canManage && refund.status === 'REQUESTED' ? (
                                                         <>
                                                             <input type="file" accept="application/pdf,image/jpeg,image/png"
                                                                 onChange={(event) => setEvidenceFiles((current) => ({ ...current, [deductionKey]: event.target.files?.[0] || null }))}
@@ -418,13 +423,13 @@ export default function AdminRefundManagementPanel({
                                             )}
                                             <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 space-y-2">
                                                 <p className="text-[10px] font-bold text-slate-700">Bukti transfer {refund.transfer_proof_available ? 'tersedia' : 'belum diunggah'}</p>
-                                                {refund.transfer_proof_available ? (
+                                                {canManage && refund.transfer_proof_available ? (
                                                     <button type="button" onClick={() => void openEvidence(refund, 'TRANSFER')}
                                                         disabled={Boolean(busy)}
                                                         className="text-[10px] font-bold text-blue-700 underline disabled:opacity-50">
                                                         Lihat / Preview bukti transfer
                                                     </button>
-                                                ) : refund.status === 'APPROVED' ? (
+                                                ) : canManage && refund.status === 'APPROVED' ? (
                                                     <>
                                                         <input type="file" accept="application/pdf,image/jpeg,image/png"
                                                             onChange={(event) => setEvidenceFiles((current) => ({ ...current, [transferKey]: event.target.files?.[0] || null }))}
@@ -439,7 +444,7 @@ export default function AdminRefundManagementPanel({
                                             </div>
                                         </div>
 
-                                        {['REQUESTED', 'APPROVED'].includes(refund.status) && (
+                                        {canManage && ['REQUESTED', 'APPROVED'].includes(refund.status) && (
                                             <div className="space-y-2 border-t border-slate-100 pt-3">
                                                 <label className="block text-[10px] font-semibold text-slate-700">
                                                     Alasan keputusan (wajib minimal 3 karakter)

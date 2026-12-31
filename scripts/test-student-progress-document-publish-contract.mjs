@@ -118,8 +118,9 @@ assert.ok(panel.includes('window.confirm'));
 
 assert.ok(adminPage.includes('handleUploadStudentProgressDocument'));
 assert.ok(adminPage.includes('handleTransitionStudentProgress'));
-assert.ok(adminPage.includes("['Super Admin', 'Admin Verifikator'].includes(adminUser?.role)"));
-assert.ok(adminPage.includes("adminUser?.role === 'Super Admin' && ("));
+assert.ok(adminPage.includes("adminHasPermission('departure.documents.read')"));
+assert.ok(adminPage.includes("adminHasPermission('departure.documents.manage')"));
+assert.ok(adminPage.includes("adminUser?.role === 'Super Admin' && ("), 'Milestone transitions must remain Super Admin-only.');
 assert.ok(adminPage.includes('handleTransitionStudentProgress'));
 
 console.log('[PASS] D-02b additive migration adds publication state, immutable ledger, guarded upload, and atomic publish/unpublish RPCs.');

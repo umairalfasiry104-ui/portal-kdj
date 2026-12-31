@@ -43,6 +43,8 @@ assert.ok(!h45Migration.includes('CREATE OR REPLACE FUNCTION public.kdj_admin_re
 
 assert.ok(api.includes('requireAdminSession'));
 assert.ok(api.includes("const VIEW_ROLES = ['Super Admin', 'Admin Keuangan']"));
+assert.ok(api.includes("hasAdminPermission(auth.admin, 'departure.payment.read')"));
+assert.ok(adminPage.includes("canReadDeparturePayments = canViewDeparturePayments(adminUser?.role) && adminHasPermission('departure.payment.read')"));
 assert.ok(api.includes("supabase.rpc('kdj_admin_list_departure_h45_followups')"));
 assert.ok(api.includes('phone_masked: maskPhone(whatsapp)'));
 assert.ok(!api.includes('callWaBotApi'), 'Monitoring API must not send WhatsApp messages');

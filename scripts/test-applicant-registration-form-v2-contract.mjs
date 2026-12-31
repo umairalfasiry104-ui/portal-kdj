@@ -118,7 +118,9 @@ assert.match(adminPassportRoute, /applicant\.passport_status \|\| 'BELUM_ADA'/, 
 assert.match(adminApplicantRoute, /toViewerAcademicDocumentDto/);
 assert.match(adminApplicantRoute, /isViewer[\s\S]*?toViewerAcademicDocumentDto/);
 assert.match(read('app', 'admin', 'page.js'), /handleUploadAdminPassport/);
-assert.match(read('app', 'admin', 'page.js'), /\['Super Admin', 'Admin Verifikator'\]\.includes\(adminUser\?\.role\)/);
+assert.match(read('app', 'admin', 'page.js'), /adminHasPermission\('dokumen\.academic\.review'\)/);
+assert.match(adminPassportRoute, /ALLOWED_ADMIN_UPLOAD_ROLES\.has\(auth\.admin\?\.role\)/);
+assert.match(adminPassportRoute, /hasAdminPermission\(auth\.admin, 'dokumen\.academic\.review'\)/);
 
 assert.match(security, /'Admin Verifikator': Object\.freeze\(\[[\s\S]*?'pendaftar\.notification\.retry'/);
 assert.doesNotMatch(otpRequest, /email/);

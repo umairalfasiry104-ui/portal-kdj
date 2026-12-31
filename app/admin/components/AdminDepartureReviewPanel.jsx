@@ -519,6 +519,7 @@ export default function AdminDepartureReviewPanel({
                 <div id="admin-refund-exception" className="min-w-0 scroll-mt-5">
                     <AdminRefundManagementPanel
                         adminRole={adminRole}
+                        canManageRefund={canReview}
                         pendaftarId={pendaftarId}
                         order={order}
                         packages={activePackages}

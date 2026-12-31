@@ -26,6 +26,10 @@ assert.match(departureAdmin, /const canRead = adminRole === 'Super Admin' \|\| e
 assert.match(departureAdmin, /const canReview = adminRole === 'Super Admin' \|\| effectivePermissions\.includes\('departure\.payment\.review'\)/);
 assert.match(departureAdmin, /const canApproveH45Exception = adminRole === 'Super Admin' \|\| effectivePermissions\.includes\('pendaftar\.finance\.h45_exception\.approve'\)/);
 assert.match(departureAdmin, /<AdminRefundManagementPanel/);
+assert.match(departureAdmin, /canManageRefund=\{canReview\}/);
+assert.match(refundAdmin, /canManageRefund = false/);
+assert.match(refundAdmin, /const canManage = adminRole === 'Super Admin'/);
+assert.match(refundAdmin, /canManage && \[\'REQUESTED\', \'APPROVED\'\]\.includes\(refund\.status\)/);
 assert.match(departureAdmin, /activeRefundLock/);
 assert.match(departureAdmin, /packages=\{activePackages\}/);
 assert.match(departureAdmin, /activePackages = \(Array\.isArray\(info\?\.packages\)/);
