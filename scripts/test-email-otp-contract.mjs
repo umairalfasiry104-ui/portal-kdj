@@ -182,7 +182,8 @@ assert.match(waVerify, /setUserSessionCookie\(response, user\)/);
 // Email/WhatsApp tabs and onboarding Step 3 coexist with the existing registration wizard.
 assert.match(page, /authChannel === 'email'/);
 assert.match(page, /setAuthChannel\('whatsapp'\)/);
-assert.match(page, /NEXT_PUBLIC_DEFAULT_AUTH_CHANNEL === 'whatsapp' \? 'whatsapp' : 'email'/);
+assert.match(page, /const \[authChannel, setAuthChannel\] = useState\(\s*'email'\s*\)/);
+assert.match(page, /Email OTP adalah alur masuk utama/);
 assert.match(page, /Kirim Kode OTP via Email/);
 assert.match(page, /Verifikasi Kode OTP/);
 assert.match(page, /emailAuthStep === 3/);

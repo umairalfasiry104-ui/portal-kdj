@@ -85,7 +85,7 @@ export default function PortalKDJ() {
     const [otp, setOtp] = useState('');
     const [authStep, setAuthStep] = useState(1);
     const [authChannel, setAuthChannel] = useState(
-        process.env.NEXT_PUBLIC_DEFAULT_AUTH_CHANNEL === 'whatsapp' ? 'whatsapp' : 'email'
+        'email'
     );
     const [emailAddress, setEmailAddress] = useState('');
     const [emailOtp, setEmailOtp] = useState('');
@@ -236,8 +236,19 @@ export default function PortalKDJ() {
                     }));
 
                     const st = (data.pendaftar.status_pendaftaran || '').toLowerCase();
-                    if (st === 'rejected') setWizardStep(3);
-                    else if (data.registration_payment?.id) setWizardStep(4);
+                    const paymentState = data.registration_payment?.status
+                        || (data.pendaftar.status_pembayaran === 'Lunas' ? 'PAID'
+                            : data.pendaftar.status_pembayaran === 'Menunggu Verifikasi' ? 'PROOF_SUBMITTED'
+                                : data.pendaftar.status_pembayaran === 'Ditolak' ? 'REVISION_REQUIRED' : null);
+                    if (st === 'approved') {
+                        setWizardStep(data.student_progress?.progress_status === 'DEPARTED' ? 6 : 5);
+                    } else if (paymentState === 'PAID') {
+                        setWizardStep(4);
+                    } else if (paymentState) {
+                        setWizardStep(3);
+                    } else if (st === 'draft_berkas' || st === 'rejected') {
+                        setWizardStep(2);
+                    }
                 }
             }
         } catch (err) {
@@ -569,11 +580,11 @@ export default function PortalKDJ() {
             return;
         }
         if (isInitialPaymentSubmit && hasExistingPaymentWorkflow) {
-            setWizardStep(4);
+            setWizardStep(hasPaidRegistration ? (user?.status_pendaftaran === 'Approved' ? 5 : 4) : 3);
             return;
         }
         if (isFinalSubmit && !hasPaidRegistration) {
-            if (hasExistingPaymentWorkflow) setWizardStep(4);
+            if (hasExistingPaymentWorkflow) setWizardStep(3);
             alert('Pembayaran pendaftaran harus dikonfirmasi lunas sebelum berkas akademik dikirim untuk verifikasi.');
             return;
         }
@@ -620,7 +631,7 @@ export default function PortalKDJ() {
                 const missingDocs = requiredDocs.filter((doc) => !uploadedDocs[doc]);
                 if (missingDocs.length > 0) {
                     alert(`Mohon unggah seluruh dokumen wajib: ${missingDocs.join(', ').toUpperCase()}.`);
-                    setWizardStep(3);
+                    setWizardStep(4);
                     return;
                 }
             }
@@ -673,7 +684,7 @@ export default function PortalKDJ() {
                 // Create the invoice only after biodata, education, and the optional
                 // referral have been validated; academic files stay locked until PAID.
                 await fetchUploadedDocs(user.no_wa);
-                setWizardStep(4);
+                setWizardStep(3);
             } else if (nextStep) {
                 setWizardStep(nextStep);
             } else if (isFinalSubmit) {
@@ -847,6 +858,13 @@ export default function PortalKDJ() {
             && !campusMajors.includes(formData.pilihan_jurusan)
             && legacyMajors.includes(formData.pilihan_jurusan);
         const isLegacyCampusValue = !activeCampuses.includes(formData.pilihan_kampus);
+        const requiredAcademicDocs = [
+            'pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran',
+            ...(formData.passport_status === 'SUDAH_ADA' ? ['paspor'] : [])
+        ];
+        const pendingRequiredDocs = requiredAcademicDocs.filter((docType) => uploadedDocs[docType]?.status_dokumen !== 'approved');
+        const isUmumConsultationPending = String(formData.pilihan_jurusan || '').trim().toLowerCase() === 'umum';
+        const canAccessDeparturePackage = isApproved && hasPaidRegistration && pendingRequiredDocs.length === 0 && !isUmumConsultationPending;
 
         return (
             <div className="min-h-screen bg-slate-100 text-slate-800 pb-14">
@@ -889,7 +907,7 @@ export default function PortalKDJ() {
                                     Catatan Admin: &ldquo;{user.catatan_admin || 'Mohon periksa kembali kelengkapan dan kejelasan dokumen atau bukti pembayaran Anda.'}&rdquo;
                                 </div>
                                 <p className="text-red-700 mt-2.5 text-xs">
-                                    Silakan unggah ulang dokumen yang diminta pada <strong>Step 3</strong> atau bukti bayar pada <strong>Step 4</strong>, lalu klik tombol <strong>Kirim Ulang Perbaikan</strong>.
+                                    Silakan unggah ulang dokumen yang diminta pada <strong>Halaman 4</strong> atau bukti bayar pada <strong>Halaman 3</strong>, lalu klik tombol <strong>Kirim Ulang Perbaikan</strong>.
                                 </p>
                             </div>
                         )}
@@ -940,12 +958,15 @@ export default function PortalKDJ() {
                             </section>
                         )}
 
-                        {/* WIZARD NAVIGATION (3 LANGKAH FORM) */}
+                        {/* WIZARD NAVIGATION (6 HALAMAN PENDAFTARAN) */}
                         <div className="flex items-start justify-between max-w-2xl mx-auto mb-10">
                             {[
                                 { num: 1, label: 'Data Diri' },
-                                { num: 2, label: 'Pendidikan & Kampus/Jurusan' },
-                                { num: 3, label: 'Upload Berkas' }
+                                { num: 2, label: 'Pemilihan Kampus & Jurusan' },
+                                { num: 3, label: 'Pembayaran Pendaftaran' },
+                                { num: 4, label: 'Isi Berkas' },
+                                { num: 5, label: 'Paket & Pembayaran' },
+                                { num: 6, label: 'Status Keberangkatan' }
                             ].map((item, idx) => (
                                 <div key={item.num} className="flex items-start flex-1 last:flex-none min-w-0">
                                     <button
@@ -970,7 +991,7 @@ export default function PortalKDJ() {
                                         </span>
                                     </button>
 
-                                    {idx < 2 && (
+                                    {idx < 5 && (
                                         <div className={`flex-1 h-0.5 mx-2 sm:mx-4 mt-5 transition ${
                                             wizardStep > item.num ? 'bg-[#06315b]' : 'bg-slate-200'
                                         }`} />
@@ -979,77 +1000,12 @@ export default function PortalKDJ() {
                             ))}
                         </div>
 
-                        {user.status_pendaftaran === 'Approved' && (
-                            <>
-                                <DeparturePaymentSection onPaymentSuccess={() => { if (user?.no_wa) fetchUploadedDocs(user.no_wa); }} />
-                                <section className="mb-8 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 sm:p-5 space-y-4">
-                                    <div>
-                                        <h2 className="text-base font-extrabold text-[#06315b]">Perkembangan Pendaftaran & Keberangkatan</h2>
-                                        <p className="mt-1 text-xs text-slate-600">Pantau proses setelah berkas akademik disetujui. Dokumen perjalanan akan tersedia satu per satu sesuai penerbitannya.</p>
-                                    </div>
-
-                                    <div className="rounded-lg border border-emerald-200 bg-white p-3">
-                                        <p className="text-[11px] uppercase font-bold text-slate-500">Tahap utama saat ini</p>
-                                        <p className="mt-1 text-sm font-extrabold text-emerald-800">
-                                            {({
-                                                TRANSLATION_AND_CAMPUS_REGISTRATION: 'Proses Penerjemahan & Pendaftaran ke Kampus Tujuan',
-                                                WAITING_DEPARTURE: 'Menunggu Keberangkatan',
-                                                DEPARTED: 'Sudah Berangkat'
-                                            })[user.student_progress?.progress_status] || 'Proses Penerjemahan & Pendaftaran ke Kampus Tujuan'}
-                                        </p>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        {[
-                                            { type: 'SUKETMAH', label: 'Suketmah' },
-                                            { type: 'LOA', label: 'Letter of Acceptance (LOA)' },
-                                            { type: 'VISA', label: 'Visa' },
-                                            { type: 'TICKET', label: 'Tiket Keberangkatan' }
-                                        ].map((item) => {
-                                            const document = (user.student_progress_documents || []).find((entry) => entry.document_type === item.type);
-                                            return (
-                                                <div key={item.type} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3">
-                                                    <div className="min-w-0">
-                                                        <p className="text-xs font-bold text-slate-800">{item.label}</p>
-                                                        <p className="mt-1 text-[11px] text-slate-500">
-                                                            {document ? `Tersedia · versi ${document.version_no}` : 'Belum tersedia'}
-                                                        </p>
-                                                    </div>
-                                                    {document?.download_url ? (
-                                                        <a
-                                                            href={document.download_url}
-                                                            target="_blank"
-                                                            rel="noreferrer"
-                                                            className="shrink-0 rounded-md bg-[#06315b] px-3 py-2 text-[11px] font-bold text-white"
-                                                        >
-                                                            Download
-                                                        </a>
-                                                    ) : document?.download_locked ? (
-                                                        <span className="shrink-0 rounded-md bg-amber-100 text-amber-900 border border-amber-300 px-2 py-1 text-[10px] font-bold" title={document.lock_reason}>
-                                                            Terkunci (Belum Lunas)
-                                                        </span>
-                                                    ) : (
-                                                        <span className="shrink-0 text-[11px] font-semibold text-slate-400">Menunggu</span>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                    {user.student_progress?.updated_at && (
-                                        <p className="text-[10px] text-slate-500">
-                                            Pembaruan terakhir: {new Date(user.student_progress.updated_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB
-                                        </p>
-                                    )}
-                                </section>
-                            </>
-                        )}
-
                         {/* STEP 1: DATA DIRI */}
                         {wizardStep === 1 && (
                             <div className="space-y-6">
                                 <div className="border-l-4 border-[#06315b] pl-3">
                                     <h2 className="text-base font-bold text-[#06315b]">
-                                        1. Personal Data (Data Diri Calon Mahasiswa)
+                                        1. Isi Data Diri
                                     </h2>
                                     <p className="text-xs text-slate-500">Isi identitas diri sesuai dengan Paspor atau KTP resmi.</p>
                                 </div>
@@ -1226,7 +1182,7 @@ export default function PortalKDJ() {
                         {wizardStep === 2 && (
                             <div className="space-y-6">
                                 <div className="border-l-4 border-[#06315b] pl-3">
-                                    <h2 className="text-base font-bold text-[#06315b]">2. Pilihan Universitas & Jurusan di Yordania</h2>
+                                    <h2 className="text-base font-bold text-[#06315b]">2. Pemilihan Kampus & Jurusan</h2>
                                     <p className="text-xs text-slate-500">Masukkan data sekolah asal serta kampus tujuan Anda di Yordania.</p>
                                 </div>
 
@@ -1343,131 +1299,14 @@ export default function PortalKDJ() {
                                     {followupConsentMessage && <p role="status" className="text-[10px] text-slate-600">{followupConsentMessage}</p>}
                                 </div>
 
-                                <FinancialDocumentsList
-                                    title="Invoice & Kwitansi Pendaftaran"
-                                    description="Invoice tagihan pendaftaran dan kuitansi setelah pembayaran diverifikasi Admin."
-                                    compact
-                                />
-
-                                <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
-                                    <button type="button" onClick={() => setWizardStep(1)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
-                                        &lt; Kembali
-                                    </button>
-                                    {isAcademicLocked ? (
-                                        <button type="button" onClick={() => setWizardStep(3)} className="px-6 py-2.5 bg-[#06315b] text-amber-400 text-sm font-bold rounded-lg transition shadow">
-                                            Lanjut ke Step 3 &rarr;
-                                        </button>
-                                    ) : (
-                                        <button type="button" onClick={() => handleSaveStep(3)} disabled={loading} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] text-amber-400 text-sm font-bold rounded-lg transition shadow">
-                                            {loading ? 'Menyimpan...' : 'Simpan & Lanjut (Next) >'}
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-
-                        {/* STEP 3: UPLOAD BERKAS */}
-                        {wizardStep === 3 && (
-                            <div className="space-y-6">
-                                <div className="border-l-4 border-[#06315b] pl-3">
-                                    <h2 className="text-base font-bold text-[#06315b]">
-                                        {hasPaidRegistration ? '3. Upload Berkas Pendaftaran' : '3. Konfirmasi Data & Buat Tagihan'}
-                                    </h2>
-                                    <p className="text-xs text-slate-500">
-                                        {hasPaidRegistration
-                                            ? 'Pembayaran pendaftaran telah lunas. Silakan unggah berkas akademik wajib dalam format PDF/JPEG/PNG (maksimal 5 MB).'
-                                            : 'Lengkapi biodata dan pendidikan, lalu buat tagihan pendaftaran. Upload berkas akademik baru dibuka setelah pembayaran dikonfirmasi lunas.'}
-                                    </p>
-                                </div>
-
-                                {!hasPaidRegistration && (
-                                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-1">
-                                        <p className="font-bold">Upload berkas belum dibuka.</p>
-                                        <p>Anda dapat membuat tagihan dan membayar biaya pendaftaran terlebih dahulu. Setelah Finance mengonfirmasi pembayaran berstatus Lunas, tombol upload berkas akan tersedia.</p>
-                                        <p>Pastikan kode referral (bila ada) sudah diterapkan sebelum membuat tagihan karena diskon dicatat pada snapshot invoice.</p>
-                                    </div>
-                                )}
-
-                                <div className="space-y-4">
-                                    {[
-                                        { id: 'pasfoto', title: 'Pasfoto Resmi (4×6, Latar Putih)', req: 'Wajib' },
-                                        ...(formData.passport_status === 'SUDAH_ADA'
-                                            ? [{ id: 'paspor', title: 'Scan Halaman Identitas Paspor Aktif', req: 'Wajib' }]
-                                            : []),
-                                        { id: 'ijazah', title: 'Scan Ijazah SMA / MA / Pesantren Sederajat', req: 'Wajib' },
-                                        { id: 'transkrip', title: 'Transkrip Nilai / SKHUN', req: 'Wajib' },
-                                        { id: 'akta_kelahiran', title: 'Scan Akta Kelahiran', req: 'Wajib' }
-                                    ].map((doc) => {
-                                        const uploaded = uploadedDocs[doc.id];
-                                        const isCurrentUploading = uploadingDoc === doc.id;
-
-                                        return (
-                                            <div key={doc.id} className={`p-4 border rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition ${
-                                                uploaded ? 'border-emerald-300 bg-emerald-50/40' : 'border-dashed border-slate-300 bg-slate-50'
-                                            }`}>
-                                                <div>
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-sm font-bold text-[#06315b]">{doc.title}</span>
-                                                        <span className="text-[11px] px-2 py-0.5 bg-amber-100 text-[#06315b] rounded font-bold">{doc.req}</span>
-                                                    </div>
-                                                    {uploaded ? (
-                                                        <div className="flex items-center gap-3 mt-1">
-                                                            <span className="text-xs text-emerald-700 font-semibold">✓ Berkas Terunggah</span>
-                                                            <span className={`text-[11px] px-2 py-0.5 rounded font-bold uppercase ${
-                                                                uploaded.status_dokumen === 'approved' ? 'bg-emerald-200 text-emerald-900' :
-                                                                uploaded.status_dokumen === 'rejected' ? 'bg-red-200 text-red-900' :
-                                                                'bg-amber-200 text-amber-900'
-                                                            }`}>
-                                                                Status: {uploaded.status_dokumen}
-                                                            </span>
-                                                            <Link href={uploaded.file_path} target="_blank" rel="noreferrer" className="text-xs text-[#06315b] font-semibold underline">
-                                                                Lihat File
-                                                            </Link>
-                                                        </div>
-                                                    ) : (
-                                                        <p className="text-xs text-slate-400 mt-0.5">
-                                                            {hasPaidRegistration ? 'Belum ada file diunggah (PDF/JPG/PNG)' : 'Upload tersedia setelah pembayaran pendaftaran lunas.'}
-                                                        </p>
-                                                    )}
-                                                </div>
-
-                                                {!isAcademicLocked && hasPaidRegistration && (
-                                                    <label className={`cursor-pointer px-4 py-2 text-xs font-bold rounded-lg shadow-sm transition shrink-0 ${
-                                                        isCurrentUploading
-                                                            ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                                                            : uploaded
-                                                            ? 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
-                                                            : 'bg-[#06315b] hover:bg-[#042444] text-amber-400'
-                                                    }`}>
-                                                        {isCurrentUploading ? 'Mengunggah...' : uploaded ? 'Ganti Berkas' : 'Pilih & Upload'}
-                                                        <input
-                                                            type="file"
-                                                            accept=".pdf,.jpg,.jpeg,.png"
-                                                            disabled={isCurrentUploading || isAcademicLocked}
-                                                            className="hidden"
-                                                            onChange={(e) => handleFileUpload(e, doc.id)}
-                                                        />
-                                                    </label>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-
-                                <FinancialDocumentsList
-                                    title="Invoice & Kwitansi Pendaftaran"
-                                    description="Invoice tagihan pendaftaran dan kuitansi setelah pembayaran diverifikasi Admin."
-                                    compact
-                                />
-
                                 {isInitialSubmit && (
                                     <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3" aria-label="Kode Promo atau Referral">
                                         <div>
-                                            <h3 className="text-sm font-extrabold text-[#06315b]">Kode Promo / Referral (Opsional)</h3>
-                                            <p className="mt-1 text-xs text-slate-500">Masukkan kode promo yang Anda miliki. Kosongkan bila tidak menggunakan kode.</p>
+                                            <label htmlFor="registration-referral-code" className="text-sm font-extrabold text-[#06315b]">Kode Promo / Referral (Opsional)</label>
+                                            <p className="mt-1 text-xs text-slate-500">Masukkan kode promo sebelum konfirmasi Halaman 2. Nominal potongan final dihitung dan dikunci server-side pada snapshot tagihan.</p>
                                         </div>
                                         <div className="flex flex-col sm:flex-row gap-2">
-                                            <input type="text" value={referralCode} maxLength={40} autoComplete="off" spellCheck={false}
+                                            <input id="registration-referral-code" type="text" value={referralCode} maxLength={40} autoComplete="off" spellCheck={false}
                                                 placeholder="Masukkan kode promo" aria-label="Kode Promo / Referral (Opsional)"
                                                 onChange={(event) => { setReferralCode(event.target.value.toUpperCase()); setReferralValidation(null); }}
                                                 className={inputClass + ' uppercase'} />
@@ -1503,38 +1342,34 @@ export default function PortalKDJ() {
                                     </section>
                                 )}
 
-                                {isAcademicLocked && (
-                                    <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                                        Formulir akademik sedang dikunci. Submit ulang dan perubahan dokumen akademik dinonaktifkan selama verifikasi.
-                                    </p>
-                                )}
+                                <FinancialDocumentsList
+                                    title="Invoice & Kwitansi Pendaftaran"
+                                    description="Invoice tagihan pendaftaran dan kuitansi setelah pembayaran diverifikasi Admin."
+                                    compact
+                                />
 
                                 <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
-                                    <button type="button" onClick={() => setWizardStep(2)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
-                                        &lt; Kembali ke Pendidikan
+                                    <button type="button" onClick={() => setWizardStep(1)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
+                                        &lt; Kembali
                                     </button>
-                                    {isInitialSubmit ? (
-                                        <button type="button" onClick={() => handleSaveStep('initial_payment')} disabled={loading || isAcademicLocked} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
-                                            {loading ? 'Menyimpan...' : 'Simpan Data & Lanjut Pembayaran'}
-                                        </button>
-                                    ) : !hasPaidRegistration && hasExistingPaymentWorkflow ? (
-                                        <button type="button" onClick={() => setWizardStep(4)} disabled={loading} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
-                                            Lihat Tagihan & Lanjut Pembayaran
+                                    {isAcademicLocked || !isInitialSubmit ? (
+                                        <button type="button" onClick={() => setWizardStep(user?.status_pendaftaran === 'Approved' ? 5 : hasPaidRegistration ? 4 : 3)} className="px-6 py-2.5 bg-[#06315b] text-amber-400 text-sm font-bold rounded-lg transition shadow">
+                                            Lanjut ke Halaman Berikutnya &rarr;
                                         </button>
                                     ) : (
-                                        <button type="button" onClick={() => handleSaveStep(null)} disabled={loading || isAcademicLocked || !hasPaidRegistration} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
-                                            {loading ? 'Mengirim...' : isAcademicLocked ? 'Formulir Dikunci' : 'Submit Berkas untuk Verifikasi'}
+                                        <button type="button" onClick={() => handleSaveStep('initial_payment')} disabled={loading} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] text-amber-400 text-sm font-bold rounded-lg transition shadow">
+                                            {loading ? 'Membuat tagihan...' : 'Konfirmasi Selesai & Buat Tagihan'}
                                         </button>
                                     )}
                                 </div>
                             </div>
                         )}
 
-                        {/* HALAMAN PEMBAYARAN SETELAH FORM 3 TAHAP DI-SUBMIT */}
-                        {wizardStep === 4 && (
+                        {/* STEP 3: PEMBAYARAN PENDAFTARAN */}
+                        {wizardStep === 3 && (
                             <div className="space-y-6">
                                 <div className="border-l-4 border-[#06315b] pl-3">
-                                    <h2 className="text-base font-bold text-[#06315b]">4. Pembayaran Biaya Pendaftaran & Administrasi</h2>
+                                    <h2 className="text-base font-bold text-[#06315b]">3. Pembayaran Pendaftaran</h2>
                                     <p className="text-xs text-slate-500">Selesaikan pembayaran tagihan pendaftaran dan unggah bukti transfer Anda di bawah ini.</p>
                                 </div>
 
@@ -1558,10 +1393,26 @@ export default function PortalKDJ() {
                                             {paymentStatusLabel}
                                         </span>
                                     </div>
+                                    {Number(user.registration_payment?.base_amount_idr) > 0 && (
+                                        <>
+                                            <div className="flex justify-between items-center text-xs sm:text-sm text-slate-600">
+                                                <span>Tarif dasar pendaftaran</span>
+                                                <span className="font-semibold">Rp {Number(user.registration_payment.base_amount_idr).toLocaleString('id-ID')}</span>
+                                            </div>
+                                            {Number(user.registration_payment.discount_amount_idr) > 0 && (
+                                                <div className="flex justify-between items-center text-xs sm:text-sm text-emerald-700">
+                                                    <span>Potongan referral tersimpan</span>
+                                                    <span className="font-semibold">Rp {Number(user.registration_payment.discount_amount_idr).toLocaleString('id-ID')}</span>
+                                                </div>
+                                            )}
+                                        </>
+                                    )}
                                     <div className="flex justify-between items-center pt-1">
                                         <span className="text-sm font-bold text-slate-800">Total Nominal Tagihan</span>
                                         <span className="text-xl sm:text-2xl font-extrabold text-[#06315b]">
-                                            Rp {Number(user.registration_payment?.amount_idr ?? user.nominal_tagihan ?? 2000000).toLocaleString('id-ID')}
+                                            {user.registration_payment?.id || hasPaidRegistration || user.bukti_bayar_url
+                                                ? 'Rp ' + Number(user.registration_payment?.amount_idr ?? user.nominal_tagihan ?? 2000000).toLocaleString('id-ID')
+                                                : 'Belum diterbitkan'}
                                         </span>
                                     </div>
                                 </div>
@@ -1669,15 +1520,212 @@ export default function PortalKDJ() {
                                 <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
                                     <button
                                         type="button"
-                                        onClick={() => setWizardStep(3)}
+                                        onClick={() => setWizardStep(4)}
                                         disabled={loading}
                                         className="px-6 py-2.5 text-sm font-extrabold rounded-lg transition shadow-md bg-amber-400 hover:bg-amber-300 text-[#06315b]"
                                     >
-                                        Kembali ke Berkas Pendaftaran
+                                        Lanjut ke Isi Berkas
                                     </button>
                                 </div>
                             </div>
                         )}
+
+
+                        {/* STEP 4: ISI BERKAS */}
+                        {wizardStep === 4 && (
+                            <div className="space-y-6">
+                                <div className="border-l-4 border-[#06315b] pl-3">
+                                    <h2 className="text-base font-bold text-[#06315b]">4. Isi Berkas Pendaftaran</h2>
+                                    <p className="text-xs text-slate-500">Lengkapi dokumen akademik wajib dalam format PDF/JPEG/PNG (maksimal 5 MB). Seluruh unggah dan submit dikunci sampai pembayaran pendaftaran berstatus PAID.</p>
+                                </div>
+
+                                {!hasPaidRegistration && (
+                                    <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+                                        <p className="font-extrabold">Halaman 4 tetap tersedia, tetapi terkunci.</p>
+                                        <p className="mt-1">Seluruh tombol unggah dan pengiriman berkas akademik baru dibuka setelah pembayaran pendaftaran berstatus PAID.</p>
+                                    </div>
+                                )}
+
+                                <div className="space-y-4">
+                                    {[
+                                        { id: 'pasfoto', title: 'Pasfoto Resmi (4×6, Latar Putih)', req: 'Wajib' },
+                                        ...(formData.passport_status === 'SUDAH_ADA'
+                                            ? [{ id: 'paspor', title: 'Scan Halaman Identitas Paspor Aktif', req: 'Wajib' }]
+                                            : []),
+                                        { id: 'ijazah', title: 'Scan Ijazah SMA / MA / Pesantren Sederajat', req: 'Wajib' },
+                                        { id: 'transkrip', title: 'Transkrip Nilai / SKHUN', req: 'Wajib' },
+                                        { id: 'akta_kelahiran', title: 'Scan Akta Kelahiran', req: 'Wajib' }
+                                    ].map((doc) => {
+                                        const uploaded = uploadedDocs[doc.id];
+                                        const isCurrentUploading = uploadingDoc === doc.id;
+
+                                        return (
+                                            <div key={doc.id} className={`p-4 border rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition ${
+                                                uploaded ? 'border-emerald-300 bg-emerald-50/40' : 'border-dashed border-slate-300 bg-slate-50'
+                                            }`}>
+                                                <div>
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="text-sm font-bold text-[#06315b]">{doc.title}</span>
+                                                        <span className="text-[11px] px-2 py-0.5 bg-amber-100 text-[#06315b] rounded font-bold">{doc.req}</span>
+                                                    </div>
+                                                    {uploaded ? (
+                                                        <div className="flex items-center gap-3 mt-1">
+                                                            <span className="text-xs text-emerald-700 font-semibold">✓ Berkas Terunggah</span>
+                                                            <span className={`text-[11px] px-2 py-0.5 rounded font-bold uppercase ${
+                                                                uploaded.status_dokumen === 'approved' ? 'bg-emerald-200 text-emerald-900' :
+                                                                uploaded.status_dokumen === 'rejected' ? 'bg-red-200 text-red-900' :
+                                                                'bg-amber-200 text-amber-900'
+                                                            }`}>
+                                                                Status: {uploaded.status_dokumen}
+                                                            </span>
+                                                            <Link href={uploaded.file_path} target="_blank" rel="noreferrer" className="text-xs text-[#06315b] font-semibold underline">
+                                                                Lihat File
+                                                            </Link>
+                                                        </div>
+                                                    ) : (
+                                                        <p className="text-xs text-slate-400 mt-0.5">
+                                                            {hasPaidRegistration ? 'Belum ada file diunggah (PDF/JPG/PNG)' : 'Upload tersedia setelah pembayaran pendaftaran lunas.'}
+                                                        </p>
+                                                    )}
+                                                </div>
+
+                                                {!isAcademicLocked && hasPaidRegistration && (
+                                                    <label className={`cursor-pointer px-4 py-2 text-xs font-bold rounded-lg shadow-sm transition shrink-0 ${
+                                                        isCurrentUploading
+                                                            ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                                            : uploaded
+                                                            ? 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                                                            : 'bg-[#06315b] hover:bg-[#042444] text-amber-400'
+                                                    }`}>
+                                                        {isCurrentUploading ? 'Mengunggah...' : uploaded ? 'Ganti Berkas' : 'Pilih & Upload'}
+                                                        <input
+                                                            type="file"
+                                                            accept=".pdf,.jpg,.jpeg,.png"
+                                                            disabled={isCurrentUploading || isAcademicLocked}
+                                                            className="hidden"
+                                                            onChange={(e) => handleFileUpload(e, doc.id)}
+                                                        />
+                                                    </label>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                <FinancialDocumentsList
+                                    title="Invoice & Kwitansi Pendaftaran"
+                                    description="Invoice tagihan pendaftaran dan kuitansi setelah pembayaran diverifikasi Admin."
+                                    compact
+                                />
+
+
+
+                                {isAcademicLocked && (
+                                    <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                                        Formulir akademik sedang dikunci. Submit ulang dan perubahan dokumen akademik dinonaktifkan selama verifikasi.
+                                    </p>
+                                )}
+
+                                <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
+                                    <button type="button" onClick={() => setWizardStep(3)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
+                                        &lt; Kembali ke Pembayaran
+                                    </button>
+                                    {hasPaidRegistration ? (
+                                        <button type="button" onClick={() => handleSaveStep(null)} disabled={loading || isAcademicLocked} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
+                                            {loading ? 'Mengirim...' : isAcademicLocked ? 'Menunggu Verifikasi Admin' : 'Kirim Berkas untuk Verifikasi'}
+                                        </button>
+                                    ) : (
+                                        <p role="status" className="text-xs font-semibold text-amber-900">Pembayaran pendaftaran harus berstatus PAID sebelum berkas dapat diunggah atau dikirim.</p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* STEP 5: PEMILIHAN PAKET & PEMBAYARAN PAKET */}
+                        {wizardStep === 5 && (
+                            <div className="space-y-6">
+                                <div className="border-l-4 border-[#06315b] pl-3">
+                                    <h2 className="text-base font-extrabold text-[#06315b]">5. Pemilihan Paket Keberangkatan & Pembayaran Paket</h2>
+                                    <p className="mt-1 text-xs text-slate-600">Pemilihan paket dan pembayaran/cicilan berada dalam satu halaman. Halaman ini tetap dapat dibuka untuk melihat syarat yang belum terpenuhi.</p>
+                                </div>
+                                {!canAccessDeparturePackage ? (
+                                    <section role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-3 text-xs text-amber-950">
+                                        <p className="font-extrabold">Pemilihan paket dan pembayaran paket belum terbuka.</p>
+                                        <ul className="list-disc pl-5 space-y-1">
+                                            <li className={hasPaidRegistration ? 'text-emerald-800' : 'font-semibold'}>{hasPaidRegistration ? 'Pembayaran pendaftaran: PAID.' : 'Pembayaran pendaftaran harus PAID.'}</li>
+                                            <li className={isApproved ? 'text-emerald-800' : 'font-semibold'}>{isApproved ? 'Verifikasi berkas akademik: Approved.' : 'Seluruh berkas wajib harus diverifikasi dan status pendaftaran menjadi Approved.'}</li>
+                                            {pendingRequiredDocs.map((docType) => (
+                                                <li key={docType}>Berkas {docType.replace('_', ' ')} belum berstatus approved.</li>
+                                            ))}
+                                            {isUmumConsultationPending && <li>Jurusan Umum memerlukan konsultasi Admin dan penetapan jurusan sebelum paket dapat dipilih.</li>}
+                                        </ul>
+                                        <p>Setelah semua syarat terpenuhi, pilihan paket, invoice paket, dan pembayaran/cicilan akan tersedia di halaman ini.</p>
+                                    </section>
+                                ) : (
+                                    <DeparturePaymentSection onPaymentSuccess={() => { if (user?.no_wa) fetchUploadedDocs(user.no_wa); }} />
+                                )}
+                            </div>
+                        )}
+
+                        {/* STEP 6: DOKUMEN & STATUS KEBERANGKATAN */}
+                        {wizardStep === 6 && (
+                            <section className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 sm:p-5 space-y-4">
+                                <div>
+                                    <h2 className="text-base font-extrabold text-[#06315b]">6. LOA, Suketmah, Visa, Tiket & Status Keberangkatan</h2>
+                                    <p className="mt-1 text-xs text-slate-600">Dokumen yang telah dipublikasikan Admin akan tampil di sini. Unduhan hanya dibuka setelah pembayaran paket lunas 100%.</p>
+                                </div>
+                                {!isApproved ? (
+                                    <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                                        Progres lanjutan dan dokumen keberangkatan tersedia setelah seluruh berkas akademik diverifikasi dan status pendaftaran menjadi Approved.
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="rounded-lg border border-emerald-200 bg-white p-3">
+                                            <p className="text-[11px] uppercase font-bold text-slate-500">Tahap utama saat ini</p>
+                                            <p className="mt-1 text-sm font-extrabold text-emerald-800">
+                                                {({
+                                                    TRANSLATION_AND_CAMPUS_REGISTRATION: 'Proses Penerjemahan & Pendaftaran ke Kampus Tujuan',
+                                                    WAITING_DEPARTURE: 'Menunggu Keberangkatan',
+                                                    DEPARTED: 'Sudah Berangkat'
+                                                })[user.student_progress?.progress_status] || 'Proses Penerjemahan & Pendaftaran ke Kampus Tujuan'}
+                                            </p>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            {[
+                                                { type: 'LOA', label: 'Letter of Acceptance (LOA)' },
+                                                { type: 'SUKETMAH', label: 'Suketmah' },
+                                                { type: 'VISA', label: 'Visa' },
+                                                { type: 'TICKET', label: 'Tiket Keberangkatan' }
+                                            ].map((item) => {
+                                                const document = (user.student_progress_documents || []).find((entry) => entry.document_type === item.type);
+                                                return (
+                                                    <div key={item.type} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3">
+                                                        <div className="min-w-0">
+                                                            <p className="text-xs font-bold text-slate-800">{item.label}</p>
+                                                            <p className="mt-1 text-[11px] text-slate-500">{document ? 'Tersedia - versi ' + document.version_no : 'Belum dipublikasikan'}</p>
+                                                        </div>
+                                                        {document?.download_url ? (
+                                                            <a href={document.download_url} target="_blank" rel="noreferrer" className="shrink-0 rounded-md bg-[#06315b] px-3 py-2 text-[11px] font-bold text-white">Unduh</a>
+                                                        ) : document?.download_locked ? (
+                                                            <span className="shrink-0 rounded-md bg-amber-100 text-amber-900 border border-amber-300 px-2 py-1 text-[10px] font-bold" title={document.lock_reason}>Terkunci - belum lunas</span>
+                                                        ) : (
+                                                            <span className="shrink-0 text-[11px] font-semibold text-slate-400">Menunggu publikasi</span>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                        {user.student_progress?.updated_at && (
+                                            <p className="text-[10px] text-slate-500">Pembaruan terakhir: {new Date(user.student_progress.updated_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB</p>
+                                        )}
+                                    </>
+                                )}
+                                <div className="border-t border-emerald-200 pt-3 text-xs text-slate-600">
+                                    Alur status: <strong>TRANSLATION_AND_CAMPUS_REGISTRATION</strong> -&gt; <strong>WAITING_DEPARTURE</strong> -&gt; <strong>DEPARTED</strong>. Status DEPARTED hanya dapat ditetapkan Admin setelah paket lunas 100% dan seluruh dokumen wajib dipublikasikan.
+                                </div>
+                            </section>
+                        )}
+
                     </div>
 
                     {/* SIDEBAR KARTU PROFIL */}
@@ -1780,6 +1828,7 @@ export default function PortalKDJ() {
                         </p>
                     </div>
 
+                    <p className="mb-2 text-center text-[11px] font-semibold text-[#06315b]">Email OTP adalah alur masuk utama. WhatsApp OTP tetap tersedia sebagai alternatif.</p>
                     <div className="grid grid-cols-2 gap-2 mb-5 rounded-xl bg-slate-100 p-1">
                         <button
                             type="button"

@@ -84,6 +84,10 @@ const applicantProgressBlock = uploadRoute.slice(
 assert.ok(applicantProgressBlock.includes(".eq('document_status', 'PUBLISHED')"));
 assert.ok(applicantProgressBlock.includes(".eq('is_current', true)"));
 assert.ok(applicantProgressBlock.includes("'/api/student-progress/' + document.id + '/download'"));
+assert.ok(uploadRoute.includes('packagePaidAmount >= packageTotalAmount'));
+assert.ok(uploadRoute.includes('packageRemainingAmount <= 0'));
+assert.ok(progressRoute.includes('packagePaidAmount >= packageTotalAmount'));
+assert.ok(progressRoute.includes('packageRemainingAmount <= 0'));
 assert.ok(!applicantProgressBlock.includes('object_path'));
 assert.ok(!applicantProgressBlock.includes('createSignedStorageUrl'));
 
@@ -97,6 +101,10 @@ assert.ok(proxyRoute.includes('.download(objectPath)'));
 assert.ok(proxyRoute.includes("'X-Content-Type-Options': 'nosniff'"));
 assert.ok(proxyRoute.includes("'Cache-Control': 'no-store, no-cache, must-revalidate, private'"));
 assert.ok(proxyRoute.includes('extractStorageObjectPath'));
+assert.ok(proxyRoute.includes("total_amount_idr, paid_amount_idr, remaining_amount_idr"));
+assert.ok(proxyRoute.includes('paidAmount >= totalAmount'));
+assert.ok(proxyRoute.includes('remainingAmount <= 0'));
+assert.ok(proxyRoute.includes("errorResponse(403, 'Dokumen dapat diunduh setelah pembayaran paket keberangkatan lunas 100%.'"));
 
 assert.ok(panel.includes("action: 'publish'"));
 assert.ok(panel.includes("action: 'unpublish'"));
@@ -108,7 +116,8 @@ assert.ok(panel.includes('download=1'));
 assert.ok(panel.includes('Upload draft baru'));
 assert.ok(panel.includes('window.confirm'));
 
-assert.ok(adminPage.includes('AdminStudentProgressDocumentsPanel'));
+assert.ok(adminPage.includes('handleUploadStudentProgressDocument'));
+assert.ok(adminPage.includes('handleTransitionStudentProgress'));
 assert.ok(adminPage.includes("['Super Admin', 'Admin Verifikator'].includes(adminUser?.role)"));
 assert.ok(adminPage.includes("adminUser?.role === 'Super Admin' && ("));
 assert.ok(adminPage.includes('handleTransitionStudentProgress'));

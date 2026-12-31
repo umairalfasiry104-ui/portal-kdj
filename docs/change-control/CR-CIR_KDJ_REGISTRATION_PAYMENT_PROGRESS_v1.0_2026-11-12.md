@@ -187,3 +187,7 @@ The former open expiry item in Section 11 is resolved at the source-design level
 
 
 Clarification closure: the former Section 11 payment-expiry behavior and reopen authority items are resolved in this local implementation addendum: overdue unpaid/revision states become EXPIRED, timely PROOF_SUBMITTED remains reviewable, and only Super Admin may reopen with a mandatory reason and explicitly selected future deadline. Post-approval operational role delegation and WAITING_DEPARTURE document prerequisites remain open.
+
+## 15. Current applicant-flow addendum ? 31 December 2026
+
+The current tracked applicant-flow implementation contract is recorded in [CR/CIR KDJ Registration Flow 6 Pages v1.0](CR-CIR_KDJ_REGISTRATION_FLOW_6_PAGE_v1.0_2026-12-31.md). This addendum supersedes the older flow/fee descriptions in this historical record where they conflict, while preserving the sections above as implementation history. The six-page addendum is the review reference for current UI sequence, invoice/referral timing, package gates, published departure documents, and DEPARTED hard-block.

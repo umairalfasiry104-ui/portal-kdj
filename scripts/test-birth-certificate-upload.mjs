@@ -20,10 +20,10 @@ assert.doesNotMatch(page, /ijazah_original_confirmed|Anda wajib menyatakan bahwa
 assert.match(page, /formData\.passport_status === 'SUDAH_ADA'[\s\S]*?id: 'paspor'/, 'Passport tile is conditional on SUDAH_ADA.');
 assert.match(page, /formData\.passport_status === 'SUDAH_ADA'\) requiredDocs\.push\('paspor'\)/, 'Client requires passport document only when SUDAH_ADA.');
 assert.match(page, /handleSaveStep\('initial_payment'\)/, 'Applicant must create the first invoice before academic upload.');
-assert.match(page, /Simpan Data & Lanjut Pembayaran/);
-assert.match(page, /Submit Berkas untuk Verifikasi/);
-assert.match(page, /wizardStep === 3[\s\S]*?Upload Berkas Pendaftaran/);
-assert.match(page, /wizardStep === 4[\s\S]*?Pembayaran Biaya Pendaftaran/);
+assert.match(page, /Konfirmasi Selesai & Buat Tagihan/);
+assert.match(page, /Kirim Berkas untuk Verifikasi/);
+assert.match(page, /wizardStep === 4[\s\S]*?Isi Berkas Pendaftaran/);
+assert.match(page, /wizardStep === 3[\s\S]*?Pembayaran Pendaftaran/);
 assert.match(page, /!isAcademicLocked && hasPaidRegistration/, 'Academic upload controls must appear only after registration is PAID.');
 
 assert.match(uploadRoute, /const ALLOWED_DOC_TYPES = \[[^\]]*'paspor'/, 'Applicant upload API accepts Passport.');

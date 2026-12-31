@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8').replace(/\r\n?/g, '\n');
+const page = read('app', 'page.js');
+const applicantRoute = read('app', 'api', 'pendaftar', 'route.js');
+const uploadRoute = read('app', 'api', 'upload-dokumen', 'route.js');
+const departureRoute = read('app', 'api', 'departure-payments', 'route.js');
+const progressRoute = read('app', 'api', 'student-progress', 'route.js');
+const downloadRoute = read('app', 'api', 'student-progress', '[documentId]', 'download', 'route.js');
+const referralMigration = read('supabase', 'migrations', '20261228120000_kdj_referral_codes_engine_v1.sql');
+const packageGateMigration = read('supabase', 'migrations', '20261228100000_kdj_registration_package_gate_v1.sql');
+const prd = read('docs', 'change-control', 'CR-CIR_KDJ_REGISTRATION_FLOW_6_PAGE_v1.0_2026-12-31.md');
+const departureSection = read('app', 'components', 'DeparturePaymentSection.jsx');
+
+// Six pages are always represented in the navigation and page render branches.
+assert.match(page, /WIZARD NAVIGATION \(6 HALAMAN PENDAFTARAN\)/);
+for (const label of ['Data Diri', 'Pemilihan Kampus & Jurusan', 'Pembayaran Pendaftaran', 'Isi Berkas', 'Paket & Pembayaran', 'Status Keberangkatan']) {
+    assert.ok(page.includes("label: '" + label + "'"), 'Missing stepper label: ' + label);
+}
+for (let n = 1; n <= 6; n += 1) assert.ok(page.includes('wizardStep === ' + n), 'Missing visible page ' + n);
+const pageOrder = [1, 2, 3, 4, 5, 6].map((n) => page.indexOf('wizardStep === ' + n));
+assert.deepEqual([...pageOrder].sort((a, b) => a - b), pageOrder, 'Rendered pages must follow the official 1-6 order.');
+
+// H1 is a draft save only. Invoice creation is initiated by the explicit H2 confirmation.
+const h1Start = page.indexOf('wizardStep === 1');
+const h2Start = page.indexOf('wizardStep === 2', h1Start);
+const h3Start = page.indexOf('wizardStep === 3', h2Start);
+const h4Start = page.indexOf('wizardStep === 4', h3Start);
+const h5Start = page.indexOf('wizardStep === 5', h4Start);
+const h6Start = page.indexOf('wizardStep === 6', h5Start);
+const h1 = page.slice(h1Start, h2Start);
+const h2 = page.slice(h2Start, h3Start);
+const h3 = page.slice(h3Start, h4Start);
+const h4 = page.slice(h4Start, h5Start);
+const h5 = page.slice(h5Start, h6Start);
+const h6 = page.slice(h6Start);
+assert.match(h1, /handleSaveStep\(2\)/);
+assert.doesNotMatch(h1, /handleSaveStep\('initial_payment'\)/);
+assert.match(h2, /id="registration-referral-code"/);
+assert.match(h2, /handleCheckReferralCode/);
+assert.match(h2, /Konfirmasi Selesai & Buat Tagihan/);
+assert.match(h2, /handleSaveStep\('initial_payment'\)/);
+assert.match(h2, /snapshot tagihan/);
+
+// The H2 confirmation calls the DB RPC; the DB calculates the live discount and snapshots it idempotently.
+assert.match(applicantRoute, /kdj_start_registration_payment/);
+assert.match(applicantRoute, /p_referral_code: is_initial_submit && !isRevisionServer \? referralCode \|\| null : null/);
+assert.match(referralMigration, /registration_discount_amount_idr/);
+assert.match(referralMigration, /referral_registration_discount_snapshot_idr/);
+assert.match(referralMigration, /REGISTRATION_PAYMENT_REFERRAL_SNAPSHOT_IMMUTABLE/);
+const existingPaymentCheck = referralMigration.indexOf('IF FOUND THEN');
+const referralValidation = referralMigration.indexOf('IF NULLIF(pg_catalog.btrim(p_referral_code)');
+assert.ok(existingPaymentCheck >= 0 && referralValidation > existingPaymentCheck, 'Existing payment must return before referral quota validation.');
+
+// H3 is the payment page and displays server snapshots, all statuses, a 24-hour deadline and BSI destination.
+assert.match(page, /PENDING_PAYMENT/);
+assert.match(page, /PROOF_SUBMITTED/);
+assert.match(page, /REVISION_REQUIRED/);
+assert.match(page, /PAID/);
+assert.match(page, /EXPIRED/);
+assert.match(page, /REOPENED/);
+assert.match(h3, /Batas Pembayaran 24 Jam/);
+assert.match(h3, /7169735128/);
+assert.match(h3, /Yayasan Generasi Cerdas Akhlakul Karimah/);
+assert.match(h3, /Tarif dasar pendaftaran/);
+assert.match(h3, /Potongan referral tersimpan/);
+assert.match(uploadRoute, /base_amount_idr, discount_amount_idr, referral_code_snapshot/);
+assert.match(h4, /Halaman 4 tetap tersedia, tetapi terkunci/);
+
+// H4 remains visible but locked until PAID; the upload API repeats the gate before Storage.
+assert.match(h4, /Halaman 4 tetap tersedia, tetapi terkunci/);
+assert.doesNotMatch(h4, /membuat tagihan|kode referral/i, 'H4 must not instruct applicants to create the invoice or enter a referral.');
+assert.match(h4, /!isAcademicLocked && hasPaidRegistration/);
+assert.match(h4, /Kirim Berkas untuk Verifikasi/);
+const uploadGateIndex = uploadRoute.indexOf("if (paymentRecord?.status !== 'PAID' && !isLegacyPaid)");
+const uploadStorageIndex = uploadRoute.indexOf(".upload(safeObjectPath", uploadGateIndex);
+assert.ok(uploadGateIndex >= 0 && uploadStorageIndex > uploadGateIndex, 'Academic payment gate must run before Storage upload.');
+assert.match(uploadRoute, /REGISTRATION_PAYMENT_REQUIRED/);
+
+// H5 shows explicit unmet requirements; the package-selection RPC also checks PAID, document approval and Umum.
+assert.match(h5, /canAccessDeparturePackage/);
+assert.match(h5, /pendingRequiredDocs/);
+assert.match(h5, /Jurusan Umum memerlukan konsultasi/);
+assert.match(h5, /<DeparturePaymentSection/);
+assert.match(departureRoute, /kdj_select_departure_package/);
+assert.match(departureRoute, /REGISTRATION_PAYMENT_NOT_PAID/);
+assert.match(departureRoute, /REQUIRED_DOCUMENTS_NOT_APPROVED/);
+assert.match(departureRoute, /BLOCKED_UMUM_CONSULTATION/);
+assert.match(packageGateMigration, /status = 'PAID'/);
+assert.match(packageGateMigration, /status_dokumen = 'approved'/);
+
+// H6 is always visible; server controls downloads and the DEPARTED API transition.
+assert.match(h6, /LOA, Suketmah, Visa, Tiket/);
+assert.match(h6, /TRANSLATION_AND_CAMPUS_REGISTRATION/);
+assert.match(h6, /WAITING_DEPARTURE/);
+assert.match(h6, /DEPARTED/);
+assert.match(downloadRoute, /departureOrder\?\.payment_status === 'PAID'/);
+assert.match(downloadRoute, /paidAmount >= totalAmount/);
+assert.match(downloadRoute, /remainingAmount <= 0/);
+assert.match(downloadRoute, /total_amount_idr, paid_amount_idr, remaining_amount_idr/);
+assert.match(departureSection, /paidPackageAmount >= totalPackageAmount/);
+assert.match(departureSection, /remainingPackageAmount <= 0/);
+assert.match(downloadRoute, /errorResponse\(403,/);
+assert.match(progressRoute, /DEPARTURE_PACKAGE_NOT_FULLY_PAID/);
+assert.match(progressRoute, /DEPARTURE_DOCUMENTS_NOT_PUBLISHED/);
+assert.match(progressRoute, /payment_status === 'PAID'/);
+for (const type of ['LOA', 'SUKETMAH', 'VISA', 'TICKET']) assert.ok(progressRoute.includes("type: '" + type + "'"), 'DEPARTED gate missing ' + type);
+const departedGateIndex = progressRoute.indexOf("if (body.progress_status === 'DEPARTED')");
+const transitionRpcIndex = progressRoute.indexOf("supabase.rpc('kdj_admin_transition_student_progress'");
+assert.ok(departedGateIndex >= 0 && transitionRpcIndex > departedGateIndex, 'DEPARTED preflight must precede the transition RPC.');
+
+// Existing accounts map to the new page without changing existing payment/status records.
+assert.match(page, /paymentState === 'PAID'[\s\S]*?setWizardStep\(4\)/);
+assert.match(page, /paymentState\)[\s\S]*?setWizardStep\(3\)/);
+assert.match(page, /st === 'approved'[\s\S]*?setWizardStep\(data.student_progress\?\.progress_status === 'DEPARTED' \? 6 : 5\)/);
+assert.match(page, /st === 'draft_berkas' \|\| st === 'rejected'[\s\S]*?setWizardStep\(2\)/);
+
+// Current PRD addendum records the date and the six-page contract.
+assert.match(prd, /2026-12-31/);
+assert.match(prd, /Rp2\.000\.000/);
+assert.match(prd, /Halaman 4/);
+assert.match(prd, /Halaman 5/);
+assert.match(prd, /DEPARTED/);
+
+console.log('[PASS] Six-page navigation and H1/H2 invoice-timer boundary.');
+console.log('[PASS] H3 payment/referral snapshot, statuses, 24-hour deadline and BSI account.');
+console.log('[PASS] H4 pre-PAID lock plus matching server-side upload gate.');
+console.log('[PASS] H5 visible checklist and server-side package-selection gate.');
+console.log('[PASS] H6 published-document download gate and DEPARTED hard-block.');
+console.log('[PASS] Existing draft/payment/Approved/DEPARTED applicant landing compatibility.');

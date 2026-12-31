@@ -237,7 +237,13 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
     }
 
     const hasPendingReview = installments.some((i) => i.status === 'PENDING_VERIFICATION');
-    const isFullyPaid = order?.payment_status === 'PAID';
+    const totalPackageAmount = Number(order?.total_amount_idr);
+    const paidPackageAmount = Number(order?.paid_amount_idr);
+    const remainingPackageAmount = Number(order?.remaining_amount_idr);
+    const isFullyPaid = order?.payment_status === 'PAID'
+        && Number.isSafeInteger(totalPackageAmount) && totalPackageAmount > 0
+        && Number.isSafeInteger(paidPackageAmount) && paidPackageAmount >= totalPackageAmount
+        && Number.isSafeInteger(remainingPackageAmount) && remainingPackageAmount <= 0;
     const isFullPaymentRequired = h45Status?.payment_restriction_applies === true;
 
     return (
