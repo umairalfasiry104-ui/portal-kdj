@@ -67,14 +67,15 @@ assert.match(migration, /rendered_at IS NOT NULL/);
 assert.doesNotMatch(migration, /UPDATE public\.kdj_financial_document_outbox/);
 
 assert.match(ui, /adminRole === 'Super Admin'/);
-assert.match(ui, /Pre-Render PDF Belum Terbuat/);
-assert.match(ui, /Render Batch \(maks 5\)/);
+assert.ok(ui.includes('Persiapan PDF Invoice &amp; Kuitansi'));
+assert.ok(ui.includes('Siapkan PDF (maks 5)'));
 assert.match(ui, /ready_to_render/);
-assert.match(ui, /already_rendered/);
 assert.match(ui, /excluded/);
+assert.ok(ui.includes('Detail Teknis &amp; Aturan'), 'Technical skip/render rules must be inside a closed details section.');
+assert.ok(ui.includes('processingReasonLabel(item.error_code)'));
 const separator = String.fromCharCode(0x00b7);
 assert.ok(ui.includes(separator), 'Pre-render dot separator missing');
-assert.ok(ui.includes("{item.document_type || 'Dokumen'} " + separator + " {item.status || '?'}"), 'Pre-render type/status separator missing');
+assert.ok(!ui.includes("{item.document_type || 'Dokumen'} " + separator + " {item.status || '?'}"), 'Raw document status must not be shown in the summary card.');
 assert.ok(ui.includes('berhasil ' + separator + ' {preRenderResults'), 'Pre-render result summary separator missing');
 assert.ok(!ui.includes('berhasil ? {preRenderResults'), 'Literal question mark remains in result summary');
 assert.ok(!ui.includes('} ? {item.status'), 'Literal question mark remains between type and status');
@@ -88,4 +89,4 @@ assert.doesNotMatch(page, /export\s+const\s+runtime/);
 
 console.log('[PASS] Super Admin endpoint auth, five-document cap, shared SHA-256 signature resolver and sanitized result contract.');
 console.log('[PASS] Superseded/failed/rendered guards; outbox status has no mutation path; no secret or signed URL path.');
-console.log('[PASS] Admin UI is gated to Super Admin and shows summary, Render Batch, and sanitized outcomes.');
+console.log('[PASS] Admin UI is gated to Super Admin and shows Indonesian summary, capped PDF preparation, closed technical rules, and sanitized outcomes.');

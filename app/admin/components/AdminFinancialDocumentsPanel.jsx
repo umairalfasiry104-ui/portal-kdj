@@ -26,8 +26,26 @@ const DELIVERY_LABEL = {
     PROCESSING: 'SEDANG DIKIRIM',
     SENT: 'TERKIRIM',
     FAILED: 'GAGAL',
-    UNKNOWN: 'PERLU REKONSILIASI'
+    UNKNOWN: 'PERLU PEMERIKSAAN'
 };
+
+const PROCESSING_REASON_LABELS = Object.freeze({
+    ARTIFACT_CHECKSUM_MISMATCH: 'PDF tidak lolos pemeriksaan integritas.',
+    DOCUMENT_NOT_DELIVERABLE: 'Dokumen belum memenuhi syarat pengiriman.',
+    SUPERSEDED_DOCUMENT: 'Dokumen ini sudah digantikan dokumen yang lebih baru.',
+    OUTBOX_FAILED: 'Antrean pengiriman mengalami kendala.',
+    SMTP_SEND_FAILED: 'Pengiriman email mengalami kendala.',
+    DELIVERY_OUTCOME_UNKNOWN: 'Status akhir pengiriman belum dapat dipastikan.',
+    FINANCIAL_DOCUMENT_NOT_FOUND: 'Dokumen keuangan tidak ditemukan.',
+    DOCUMENT_NOT_RENDERABLE: 'Dokumen belum memenuhi syarat untuk disiapkan.',
+    RECIPIENT_EMAIL_MISSING: 'Email pendaftar belum ditautkan.',
+    DRY_RUN_ONLY: 'Pratinjau selesai; email belum dikirim.'
+});
+
+function processingReasonLabel(value) {
+    const code = String(value || '').trim().toUpperCase();
+    return PROCESSING_REASON_LABELS[code] || 'Belum dapat diproses. Periksa Detail Teknis & Aturan.';
+}
 
 export default function AdminFinancialDocumentsPanel({
     pendaftarId,
@@ -273,15 +291,31 @@ export default function AdminFinancialDocumentsPanel({
             </div>
 
             {adminRole === 'Super Admin' && (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+                    {[
+                        { label: 'Siap Kirim', value: emailDispatchOverview?.summary?.ready_to_send ?? '?' },
+                        { label: 'Belum Ada Email', value: emailDispatchOverview?.summary?.email_missing ?? '?' },
+                        { label: 'Siap Disiapkan', value: preRenderOverview?.summary?.ready_to_render ?? '?' },
+                        { label: 'Terkirim', value: emailDispatchOverview?.summary?.sent ?? '?' },
+                        { label: 'Dilewati', value: emailDispatchOverview?.summary?.excluded ?? '?' }
+                    ].map((item) => (
+                        <div key={item.label} className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
+                            <p className="text-[9px] font-bold uppercase leading-tight text-slate-500">{item.label}</p>
+                            <p className="mt-1 text-lg font-black tabular-nums text-slate-900">{preRenderLoading || emailDispatchLoading ? '?' : item.value}</p>
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            {adminRole === 'Super Admin' && (
                 <section className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                             <h4 className="text-xs font-extrabold uppercase tracking-wide text-emerald-950">
-                                Pre-Render PDF Belum Terbuat
+                                Persiapan PDF Invoice &amp; Kuitansi
                             </h4>
                             <p className="mt-1 text-[11px] text-slate-600">
-                                Membuat PDF invoice/kuitansi tanpa mengirim WhatsApp atau mengubah status antrean.
-                                SUPERSEDED, outbox FAILED, dan status selain ISSUED/PAID akan dilewati.
+                                Siapkan PDF invoice/kuitansi yang belum tersedia. Proses ini tidak mengirim pesan atau mengubah status pembayaran.
                             </p>
                         </div>
                         <button
@@ -290,21 +324,8 @@ export default function AdminFinancialDocumentsPanel({
                             disabled={preRenderBusy || preRenderLoading || Number(preRenderOverview?.summary?.ready_to_render || 0) < 1}
                             className="rounded-lg bg-emerald-800 px-3 py-2 text-[11px] font-extrabold text-white transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                            {preRenderBusy ? 'Merender...' : 'Render Batch (maks 5)'}
+                            {preRenderBusy ? 'Merender...' : 'Siapkan PDF (maks 5)'}
                         </button>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2">
-                        {[
-                            { label: 'Siap render', value: preRenderOverview?.summary?.ready_to_render ?? '?' },
-                            { label: 'Sudah ter-render', value: preRenderOverview?.summary?.already_rendered ?? '?' },
-                            { label: 'Dikecualikan', value: preRenderOverview?.summary?.excluded ?? '?' }
-                        ].map((item) => (
-                            <div key={item.label} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
-                                <p className="text-[9px] font-bold uppercase leading-tight text-slate-500">{item.label}</p>
-                                <p className="mt-1 text-lg font-black tabular-nums text-slate-900">{preRenderLoading ? '?' : item.value}</p>
-                            </div>
-                        ))}
                     </div>
 
                     {preRenderError && (
@@ -321,10 +342,10 @@ export default function AdminFinancialDocumentsPanel({
                             {preRenderResults.map((item, index) => (
                                 <div key={item.document_id || index} className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
                                     <span className="font-semibold text-slate-700">
-                                        {item.document_type || 'Dokumen'} · {item.status || '?'}
+                                        {item.document_type || 'Dokumen'}
                                     </span>
                                     <span className={item.ok ? 'font-bold text-emerald-700' : 'font-bold text-rose-700'}>
-                                        {item.ok ? 'PDF siap' : (item.error_code || 'Gagal')}
+                                        {item.ok ? 'PDF berhasil disiapkan' : processingReasonLabel(item.error_code)}
                                     </span>
                                 </div>
                             ))}
@@ -338,10 +359,10 @@ export default function AdminFinancialDocumentsPanel({
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                             <h4 className="text-xs font-extrabold uppercase tracking-wide text-sky-950">
-                                Kirim Dokumen via Email (SMTP)
+                                Pengiriman Invoice &amp; Kuitansi via Email
                             </h4>
                             <p className="mt-1 text-[11px] text-slate-600">
-                                Mengirim invoice/kuitansi PDF ke email pendaftar. Preview tidak mengirim email; pengiriman nyata memerlukan konfirmasi.
+                                Kirim PDF ke email pendaftar yang telah tertaut. Pratinjau hanya memeriksa kesiapan; pengiriman nyata selalu meminta konfirmasi.
                             </p>
                         </div>
                         <button
@@ -354,21 +375,6 @@ export default function AdminFinancialDocumentsPanel({
                         </button>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                        {[
-                            { label: 'Siap Kirim', value: emailDispatchOverview?.summary?.ready_to_send ?? '?' },
-                            { label: 'Belum Punya Email', value: emailDispatchOverview?.summary?.email_missing ?? '?' },
-                            { label: 'Belum Ter-render', value: emailDispatchOverview?.summary?.not_rendered ?? '?' },
-                            { label: 'Terkirim', value: emailDispatchOverview?.summary?.sent ?? '?' },
-                            { label: 'Dikecualikan', value: emailDispatchOverview?.summary?.excluded ?? '?' }
-                        ].map((item) => (
-                            <div key={item.label} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
-                                <p className="text-[9px] font-bold uppercase leading-tight text-slate-500">{item.label}</p>
-                                <p className="mt-1 text-lg font-black tabular-nums text-slate-900">{emailDispatchLoading ? '?' : item.value}</p>
-                            </div>
-                        ))}
-                    </div>
-
                     <div className="flex flex-wrap gap-2">
                         <button
                             type="button"
@@ -376,7 +382,7 @@ export default function AdminFinancialDocumentsPanel({
                             disabled={emailDispatchBusy !== '' || emailDispatchLoading}
                             className="rounded-lg border border-sky-300 bg-white px-3 py-2 text-[11px] font-extrabold text-sky-900 disabled:opacity-50"
                         >
-                            {emailDispatchBusy === 'dry-run' ? 'Memeriksa...' : 'Cek Pratinjau (Dry Run)'}
+                            {emailDispatchBusy === 'dry-run' ? 'Memeriksa...' : 'Pratinjau Pengiriman'}
                         </button>
                         <button
                             type="button"
@@ -384,7 +390,7 @@ export default function AdminFinancialDocumentsPanel({
                             disabled={emailDispatchBusy !== '' || emailDispatchLoading || Number(emailDispatchOverview?.summary?.ready_to_send || 0) < 1}
                             className="rounded-lg bg-sky-800 px-3 py-2 text-[11px] font-extrabold text-white hover:bg-sky-900 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                            Kirim 1 Dokumen Uji
+                            Kirim 1 Uji Coba
                         </button>
                         <button
                             type="button"
@@ -392,7 +398,7 @@ export default function AdminFinancialDocumentsPanel({
                             disabled={emailDispatchBusy !== '' || emailDispatchLoading || Number(emailDispatchOverview?.summary?.ready_to_send || 0) < 1}
                             className="rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-extrabold text-white hover:bg-[#042444] disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                            Kirim Batch Email (maks 5)
+                            Kirim Batch (maks 5)
                         </button>
                     </div>
 
@@ -411,7 +417,7 @@ export default function AdminFinancialDocumentsPanel({
                                 <div key={item.document_id || index} className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
                                     <span className="font-semibold text-slate-700">{item.document_type || 'Dokumen'} · {item.document_number || item.document_id || '—'}</span>
                                     <span className={item.ok ? 'font-bold text-emerald-700' : 'font-bold text-rose-700'}>
-                                        {item.ok ? (item.status === 'DRY_RUN_READY' ? 'Siap (dry run)' : 'Terkirim') : (item.error_code || item.skipped_reason || 'Dilewati')}
+                                        {item.ok ? (item.status === 'DRY_RUN_READY' ? 'Siap dikirim setelah konfirmasi' : 'Terkirim') : processingReasonLabel(item.error_code || item.skipped_reason)}
                                     </span>
                                 </div>
                             ))}
@@ -438,6 +444,17 @@ export default function AdminFinancialDocumentsPanel({
                 </section>
             )}
 
+            {adminRole === 'Super Admin' && (
+                <details className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <summary className="cursor-pointer text-xs font-extrabold text-[#06315b]">Detail Teknis &amp; Aturan</summary>
+                    <div className="mt-3 space-y-2 text-[11px] leading-relaxed text-slate-600">
+                        <p>PDF hanya disiapkan untuk dokumen dengan status ISSUED atau PAID. Dokumen berstatus SUPERSEDED, VOID, status lain, antrean email FAILED, serta dokumen yang belum lolos pemeriksaan integritas akan dilewati.</p>
+                        <p>Pratinjau Pengiriman menggunakan dry-run: hanya memeriksa kesiapan, tidak mengirim email, tidak mengambil antrean untuk dikirim, dan tidak mengubah status pengiriman.</p>
+                        <p>Pengiriman nyata menggunakan SMTP dan hanya tersedia untuk Super Admin. Uji coba dibatasi maksimal 1 dokumen; pengiriman batch dibatasi maksimal 5 dokumen.</p>
+                        <p>Email yang belum tertaut tidak akan menerima dokumen. Pemeriksaan integritas PDF dilakukan sebelum email dikirim. Bila hasil pengiriman belum dapat dipastikan, status harus diperiksa sebelum mencoba ulang.</p>
+                    </div>
+                </details>
+            )}
             {error && (
                 <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
                     {error}
@@ -528,7 +545,7 @@ export default function AdminFinancialDocumentsPanel({
                                                 </div>
                                                 {delivery.last_error_code && (
                                                     <p className="mt-1 text-[10px] text-red-700">
-                                                        {delivery.last_error_code}: {delivery.last_error_message}
+                                                        {processingReasonLabel(delivery.last_error_code)}
                                                     </p>
                                                 )}
                                             </div>

@@ -11,6 +11,7 @@ const adminPage = read('app', 'admin', 'page.js');
 const listApi = read('app', 'api', 'admin', 'pendaftar', 'route.js');
 const deleteApi = read('app', 'api', 'admin', 'pendaftar', '[pendaftarId]', 'manual-delete', 'route.js');
 const archiveApi = read('app', 'api', 'admin', 'pendaftar', '[pendaftarId]', 'archive', 'route.js');
+const paymentReviewApi = read('app', 'api', 'admin', 'pendaftar', 'payment-review', 'route.js');
 const portal = read('app', 'page.js');
 const applicantApi = read('app', 'api', 'pendaftar', 'route.js');
 const uploadApi = read('app', 'api', 'upload-dokumen', 'route.js');
@@ -45,6 +46,22 @@ assert.match(partitionBlock, /pendaftarList\.length - dataPendaftarCount/);
 assert.match(partitionBlock, /label: 'Total akun aktif', value: pendaftarList\.length/);
 assert.match(adminPage, /Pengecualian · Ada Transaksi/);
 assert.match(adminPage, /!item\.biodata_complete && item\.has_financial_record/);
+
+assert.ok(adminPage.includes('role="tablist" aria-label="Navigasi detail pendaftar"'));
+for (const label of ['Data Diri', 'Kampus & Jurusan', 'Pembayaran', 'Berkas', 'Paket & Progres']) {
+  assert.ok(adminPage.includes("label: '" + label + "'"), 'Missing applicant detail tab: ' + label);
+}
+assert.ok(adminPage.includes("setActiveApplicantDetailTab('data-diri')"), 'Applicant selection must reset the active detail tab.');
+assert.ok(adminPage.includes("selectedUser.passport_status === 'BELUM_ADA'"), 'Admin passport upload card must require exact BELUM_ADA status.');
+assert.ok(adminPage.includes("['Super Admin', 'Admin Verifikator'].includes(adminUser?.role)"));
+assert.ok(!adminPage.includes('Alasan verifikasi atau penolakan (wajib'), 'Payment verification card must not have the hanging reason textarea.');
+assert.ok(adminPage.includes('Pembayaran disetujui Admin'), 'Approval must send the required default audit reason.');
+assert.ok(adminPage.includes('showPaymentRejectModal'), 'Payment rejection reason must be collected in a dialog.');
+assert.ok(adminPage.includes('Alasan revisi (minimal 3 karakter)'));
+assert.ok(paymentReviewApi.includes('referral_code_snapshot'), 'Referral snapshot must be exposed only through the existing permission-gated payment review endpoint.');
+assert.ok(paymentReviewApi.includes('reason.trim().length < 3'), 'Payment review API must retain its minimum audit reason validation.');
+assert.ok(adminPage.includes('akun dalam kategori ini ·'));
+assert.ok(!adminPage.includes('akun dalam kategori ini ' + String.fromCharCode(92) + 'u00b7'));
 
 const detailStart = adminPage.indexOf('<span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Email akun</span>');
 const detailEnd = adminPage.indexOf('{/* DATA LENGKAP PENDAFTAR - READ ONLY */}', detailStart);
