@@ -9,6 +9,16 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const TABLE_MANIFEST_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'tables.json');
 const EXPECTED_PROJECT_REF = 'faoxkegwhpcuubtiserj';
 const PAGE_SIZE = 500;
+const LEAD_RETENTION_BACKUP_RPC_TABLES = new Set([
+  'kdj_lead_retention_batches',
+  'kdj_lead_retention_batch_items',
+  'kdj_lead_retention_legal_holds',
+  'kdj_lead_retention_suppressions',
+  'kdj_lead_retention_storage_queue',
+  'kdj_lead_retention_deletion_log',
+  'kdj_lead_retention_events'
+]);
+const LEAD_RETENTION_BACKUP_RPC = 'kdj_backup_export_lead_retention_rows_v1';
 const STORAGE_PAGE_SIZE = 100;
 
 function requiredEnv(name) {
@@ -54,22 +64,38 @@ async function exportTable(supabase, table, root) {
   let rowCount = 0;
   let offset = 0;
   let firstRow = true;
+  const useBackupRpc = LEAD_RETENTION_BACKUP_RPC_TABLES.has(table.name);
 
   try {
     await handle.write('[');
     while (true) {
-      let query = supabase.from(table.name).select('*');
-      for (const key of table.primary_key) {
-        query = query.order(key, { ascending: true });
+      let data;
+      let error;
+
+      if (useBackupRpc) {
+        ({ data, error } = await supabase.rpc(LEAD_RETENTION_BACKUP_RPC, {
+          p_table_name: table.name,
+          p_offset: offset,
+          p_limit: PAGE_SIZE
+        }));
+      } else {
+        let query = supabase.from(table.name).select('*');
+        for (const key of table.primary_key) {
+          query = query.order(key, { ascending: true });
+        }
+        ({ data, error } = await query.range(offset, offset + PAGE_SIZE - 1));
       }
-      const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1);
+
       if (error) {
-        if (table.optional_until_retention_migration && ['PGRST205', '42P01'].includes(error.code)) {
+        if (!useBackupRpc && table.optional_until_retention_migration && ['PGRST205', '42P01'].includes(error.code)) {
           await handle.close();
           await fs.rm(tempPath, { force: true });
           return { name: table.name, status: 'NOT_YET_MIGRATED', rows: 0 };
         }
-        throw new Error('Table export failed for ' + table.name + ': ' + error.message + ' (' + (error.code || 'NO_CODE') + ')');
+        throw new Error(
+          'Table export failed for ' + table.name + ': ' +
+          (error.code || 'NO_CODE') + ' - ' + error.message
+        );
       }
 
       for (const row of data || []) {
