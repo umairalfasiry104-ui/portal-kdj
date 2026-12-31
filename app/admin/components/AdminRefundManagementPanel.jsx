@@ -314,7 +314,7 @@ export default function AdminRefundManagementPanel({
 
     return (
         <>
-            <section className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm sm:p-5 space-y-4">
+            <section className="min-w-0 rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm sm:p-5 space-y-4">
                 <header className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                         <h3 className="text-sm font-extrabold text-[#06315b]">Pengelolaan Refund Pengecualian</h3>
@@ -348,7 +348,7 @@ export default function AdminRefundManagementPanel({
 
                 <section className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                        <h4 className="text-xs font-extrabold text-[#06315b]">Riwayat refund pendaftar / order</h4>
+                        <h4 className="text-xs font-extrabold text-[#06315b]">Riwayat Refund pendaftar / order</h4>
                         <button type="button" onClick={() => {
                             setLoading(true);
                             void refresh();

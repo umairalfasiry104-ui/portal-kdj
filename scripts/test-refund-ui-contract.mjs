@@ -29,7 +29,7 @@ assert.match(departureAdmin, /<AdminRefundManagementPanel/);
 assert.match(departureAdmin, /activeRefundLock/);
 assert.match(departureAdmin, /packages=\{activePackages\}/);
 assert.match(departureAdmin, /activePackages = \(Array\.isArray\(info\?\.packages\)/);
-assert.match(departureAdmin, /manualPackageBlocked = activeRefundLock/);
+assert.match(departureAdmin, /manualPackageBlocked = !order\?\.id[\s\S]*?activeRefundLock/);
 assert.match(departureAdmin, /isPending && canReview && !activeRefundLock/);
 assert.match(adminPage, /<AdminDepartureReviewPanel[\s\S]*?pendaftarId=\{selectedUser\.id\}/);
 assert.match(adminPage, /adminPermissions=\{adminUser\?\.permissions \|\| \[\]\}/);

@@ -164,6 +164,7 @@ export default function AdminDashboard() {
     // State Verifikasi Cicilan Paket Keberangkatan
     const [departureReviewInfo, setDepartureReviewInfo] = useState(null);
     const [departureReviewLoading, setDepartureReviewLoading] = useState(false);
+  const [activeRefundLock, setActiveRefundLock] = useState(true);
     const [financialDocumentInfo, setFinancialDocumentInfo] = useState([]);
     const [financialDocumentLoading, setFinancialDocumentLoading] = useState(false);
     const [departureReviewReason, setDepartureReviewReason] = useState('');
@@ -515,6 +516,7 @@ useEffect(() => {
 
     const handleSelectUser = async (u) => {
     setSelectedUser(u);
+    setActiveRefundLock(true);
     setActiveApplicantDetailTab('data-diri');
     setShowPaymentRejectModal(false);
     setShowPendaftarDetail(true);
@@ -1274,7 +1276,29 @@ useEffect(() => {
     handover: { title: 'Handover & Percakapan', section: 'Operasional', description: 'Kelola pengambilalihan percakapan, status Bot, pengingat, dan histori pesan.' }
   }[activeTab] || { title: 'Dashboard Admin', section: 'Workspace', description: 'Pusat pengelolaan operasional Kuliah di Jordan.' };
 
-  const sidebarNavGroups = [
+      const refreshDeparturePackageData = async () => {
+      if (!selectedUser?.id) return;
+      const depRes = await fetch(
+        '/api/departure-payments?pendaftar_id=' + encodeURIComponent(selectedUser.id),
+        { cache: 'no-store' }
+      );
+      const depData = await depRes.json().catch(() => null);
+      if (!depRes.ok || !depData?.success) {
+        throw new Error(depData?.message || 'Perubahan berhasil, tetapi data paket gagal dimuat ulang.');
+      }
+      setDepartureReviewInfo(depData);
+
+      const documentsResponse = await fetch(
+        '/api/financial-documents?pendaftar_id=' + encodeURIComponent(selectedUser.id),
+        { cache: 'no-store' }
+      );
+      const documentsResult = await documentsResponse.json().catch(() => null);
+      if (!documentsResponse.ok || documentsResult?.success !== true) {
+        throw new Error(documentsResult?.message || 'Perubahan berhasil, tetapi daftar invoice gagal dimuat ulang.');
+      }
+      setFinancialDocumentInfo(Array.isArray(documentsResult.documents) ? documentsResult.documents : []);
+    };
+const sidebarNavGroups = [
     {
       title: 'Operasional',
       items: [
@@ -1706,7 +1730,10 @@ useEffect(() => {
                                     { id: 'kampus-jurusan', label: 'Kampus & Jurusan' },
                                     { id: 'pembayaran', label: 'Pembayaran' },
                                     { id: 'berkas', label: 'Berkas' },
-                                    { id: 'paket-progres', label: 'Paket & Progres' }
+                                    { id: 'paket-progres', label: 'Paket & Progres' },
+                                    ...(adminHasPermission('departure.payment.read') && (
+                                        adminHasPermission('departure.payment.review') || ['Super Admin', 'Admin Keuangan'].includes(adminUser?.role)
+                                    ) ? [{ id: 'perubahan-paket-refund', label: 'Perubahan Paket & Refund' }] : [])
                                 ].map((tab) => (
                                     <button
                                         key={tab.id}
@@ -1715,9 +1742,13 @@ useEffect(() => {
                                         aria-selected={activeApplicantDetailTab === tab.id}
                                         aria-controls={'applicant-detail-panel-' + tab.id}
                                         onClick={() => setActiveApplicantDetailTab(tab.id)}
-                                        className={'shrink-0 rounded-full border px-3.5 py-2 text-[11px] font-extrabold transition ' + (activeApplicantDetailTab === tab.id
-                                            ? 'border-[#06315b] bg-[#06315b] text-white shadow-sm'
-                                            : 'border-slate-200 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50')}
+                                        className={'shrink-0 rounded-full border px-3.5 py-2 text-[11px] font-extrabold transition ' + (tab.id === 'perubahan-paket-refund'
+                                            ? (activeApplicantDetailTab === tab.id
+                                                ? 'border-amber-400 bg-amber-50 text-amber-950 shadow-sm ring-1 ring-amber-200'
+                                                : 'border-amber-200 bg-amber-50/40 text-amber-900 hover:border-amber-400 hover:bg-amber-50')
+                                            : activeApplicantDetailTab === tab.id
+                                                ? 'border-[#06315b] bg-[#06315b] text-white shadow-sm'
+                                                : 'border-slate-200 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50')}
                                     >
                                         {tab.label}
                                     </button>
@@ -2200,7 +2231,7 @@ useEffect(() => {
                                 </section>
                             )}
 
-                            {/* VERIFIKASI CICILAN PAKET KEBERANGKATAN & REFUND — hanya role keuangan */}
+                            {/* VERIFIKASI CICILAN PAKET KEBERANGKATAN — hanya role keuangan */}
                             {adminHasPermission('departure.payment.read') && (
                                 <AdminDepartureReviewPanel
                                 key={selectedUser.id}
@@ -2212,31 +2243,46 @@ useEffect(() => {
                                 loading={departureReviewLoading}
                                 reviewingInstallmentId={reviewingInstallmentId}
                                 onReview={handleReviewDepartureInstallment}
-                                onPackageChanged={async () => {
-                                  if (!selectedUser?.id) return;
-                                  const depRes = await fetch(
-                                    `/api/departure-payments?pendaftar_id=${encodeURIComponent(selectedUser.id)}`,
-                                    { cache: 'no-store' }
-                                  );
-                                  const depData = await depRes.json().catch(() => null);
-                                  if (!depRes.ok || !depData?.success) {
-                                    throw new Error(depData?.message || 'Perubahan berhasil, tetapi data paket gagal dimuat ulang.');
-                                  }
-                                  setDepartureReviewInfo(depData);
-
-                                  const documentsResponse = await fetch(
-                                    '/api/financial-documents?pendaftar_id=' + encodeURIComponent(selectedUser.id),
-                                    { cache: 'no-store' }
-                                  );
-                                  const documentsResult = await documentsResponse.json().catch(() => null);
-                                  if (!documentsResponse.ok || documentsResult?.success !== true) {
-                                    throw new Error(documentsResult?.message || 'Perubahan berhasil, tetapi daftar invoice gagal dimuat ulang.');
-                                  }
-                                  setFinancialDocumentInfo(Array.isArray(documentsResult.documents) ? documentsResult.documents : []);
-                                }}
+                                activeRefundLock={activeRefundLock}
+                                viewMode="progress"
+                                onPackageChanged={refreshDeparturePackageData}
                             />
                             )}
 
+                            </div>
+
+                            <div id="applicant-detail-panel-perubahan-paket-refund" role="tabpanel" aria-label="Perubahan Paket & Refund" className={activeApplicantDetailTab === 'perubahan-paket-refund' ? 'min-w-0 space-y-5' : 'hidden'}>
+                                <section className="min-w-0 rounded-xl border border-amber-200 bg-amber-50/30 p-3 sm:p-4 space-y-3">
+                                    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <h3 className="text-sm font-extrabold text-[#06315b]">Perubahan Paket &amp; Refund</h3>
+                                            <p className="mt-1 text-[11px] text-slate-600">Tindakan khusus perubahan order dan pengecualian keuangan; seluruh keputusan tercatat di log audit.</p>
+                                        </div>
+                                        <nav aria-label="Lompat ke tindakan" className="flex min-w-0 flex-wrap gap-2">
+                                            <button type="button" onClick={() => document.getElementById('admin-manual-package-change')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-[10px] font-bold text-amber-950 hover:bg-amber-100">Ubah Paket Manual</button>
+                                            <button type="button" onClick={() => document.getElementById('admin-refund-exception')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-[10px] font-bold text-amber-950 hover:bg-amber-100">Refund Pengecualian</button>
+                                        </nav>
+                                    </div>
+                                </section>
+                                {adminHasPermission('departure.payment.read') && (
+                                    <div className="min-w-0">
+                                        <AdminDepartureReviewPanel
+                                            key={selectedUser.id + '-package-refund'}
+                                            statusPendaftaran={selectedUser.status_pendaftaran}
+                                            adminRole={adminUser?.role}
+                                            adminPermissions={adminUser?.permissions || []}
+                                            pendaftarId={selectedUser.id}
+                                            info={departureReviewInfo}
+                                            loading={departureReviewLoading}
+                                            reviewingInstallmentId={reviewingInstallmentId}
+                                            onReview={handleReviewDepartureInstallment}
+                                            viewMode="actions"
+                                            activeRefundLock={activeRefundLock}
+                                            onActiveRefundChange={setActiveRefundLock}
+                                            onPackageChanged={refreshDeparturePackageData}
+                                        />
+                                    </div>
+                                )}
                             </div>
 
                             <div className={activeApplicantDetailTab === 'pembayaran' ? 'space-y-4' : 'hidden'}>
