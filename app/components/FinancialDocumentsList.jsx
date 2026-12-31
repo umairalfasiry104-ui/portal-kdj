@@ -90,47 +90,47 @@ export default function FinancialDocumentsList({
     };
 
     return (
-        <section className="space-y-3">
+        <section className="flex min-w-0 flex-col gap-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                    <h3 className="text-xs font-black uppercase text-[#06315b]">{title}</h3>
-                    <p className="mt-1 text-[11px] text-slate-500">{description}</p>
+                <div className="min-w-0 flex-1">
+                    <h3 className="break-words text-xs font-black uppercase text-[#06315b]">{title}</h3>
+                    <p className="mt-1 break-words text-[11px] text-slate-500">{description}</p>
                 </div>
                 <button
                     type="button"
                     onClick={refresh}
                     disabled={refreshing || loading}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-700 disabled:opacity-50"
+                    className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-700 disabled:opacity-50"
                 >
                     {refreshing ? 'Memuat...' : 'Perbarui'}
                 </button>
             </div>
 
             {error && (
-                <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                <p role="alert" className="min-w-0 break-words rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
                     {error}
                 </p>
             )}
 
             {loading ? (
-                <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">Memuat invoice dan kwitansi...</p>
+                <p className="min-w-0 break-words rounded-lg bg-slate-50 p-3 text-xs text-slate-500">Memuat invoice dan kwitansi...</p>
             ) : documents.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-500">
+                <p className="min-w-0 break-words rounded-lg border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-500">
                     Belum ada invoice atau kwitansi yang diterbitkan.
                 </p>
             ) : (
-                <div className={compact ? 'space-y-2' : 'space-y-2.5'}>
+                <div className={compact ? 'min-w-0 space-y-2' : 'min-w-0 space-y-2.5'}>
                     {documents.map((document) => (
                         <article
                             key={document.id}
-                            className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
+                            className="flex min-w-0 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3"
                         >
                             <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-xs font-extrabold text-[#06315b]">
                                         {document.document_type === 'INVOICE' ? 'INVOICE' : 'KWITANSI'}
                                     </span>
-                                    <span className="font-mono text-[10px] text-slate-500">{document.document_number}</span>
+                                    <span className="min-w-0 break-all font-mono text-[10px] text-slate-500">{document.document_number}</span>
                                     <span className={
                                         'rounded px-2 py-0.5 text-[9px] font-bold ' +
                                         (document.status === 'PAID'
@@ -145,7 +145,7 @@ export default function FinancialDocumentsList({
                                     </span>
                                 </div>
                                 <p className="mt-1 text-sm font-black text-slate-900">{formatRupiah(document.amount_idr)}</p>
-                                <p className="text-[10px] text-slate-500">
+                                <p className="break-words text-[10px] text-slate-500">
                                     Terbit {formatDate(document.issued_at, true)}
                                     {document.due_at ? ' • Jatuh tempo ' + formatDate(document.due_at) : ''}
                                     {document.paid_at ? ' • Lunas ' + formatDate(document.paid_at) : ''}
@@ -163,7 +163,7 @@ export default function FinancialDocumentsList({
                             </div>
                             <a
                                 href={'/api/financial-documents/' + document.id + '/download'}
-                                className="inline-flex shrink-0 items-center justify-center rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#042444]"
+                                className="inline-flex w-full max-w-full items-center justify-center rounded-lg bg-[#06315b] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#042444]"
                             >
                                 Unduh PDF
                             </a>
