@@ -76,7 +76,7 @@ assert.ok(saveApi.includes('const cleanEmail = typeof email === \'string\' ? ema
 assert.ok(saveApi.includes('const isMinor = calculateIsMinor(tanggal_lahir)'));
 assert.ok(saveApi.includes('timeZone: \'Asia/Jakarta\''));
 assert.ok(saveApi.includes('(isMinor && !parentConsentGranted)'));
-assert.ok(saveApi.includes('email: cleanEmail || null'));
+assert.ok(!saveApi.includes('email: cleanEmail || null'), 'H1 email must not be overwritten from the registration payload');
 assert.ok(saveApi.includes('parent_consent_at: parentConsentGranted'));
 assert.ok(!saveApi.includes('ijazah_original_confirmed'));
 assert.ok(saveApi.includes('no_paspor: cleanPassportStatus === \'SUDAH_ADA\' ? cleanPaspor : null'));

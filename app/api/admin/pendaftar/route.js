@@ -9,6 +9,8 @@ import {
   getAutomaticApplicantReviewStatus
 } from '@/lib/pendaftar-completeness.js';
 import { normalizeApplicantDocumentType } from '@/lib/applicant-document-validation.js';
+import { getRegistrationStatusEmailLabel } from '@/lib/registration-status-email-template.mjs';
+import { sendRegistrationStatusEmailSafely } from '@/lib/registration-status-notification.mjs';
 import {
   getSupabaseAdmin,
   requireAdminSession,
@@ -358,7 +360,7 @@ export async function POST(req) {
     const supabase = getSupabaseAdmin();
     const { data: existing, error: findError } = await supabase
       .from('pendaftar')
-      .select('id, no_wa, nama_leads, nama_lengkap, status_pendaftaran, status_pembayaran, catatan_admin, passport_status')
+      .select('id, email, no_wa, nama_leads, nama_lengkap, status_pendaftaran, status_pembayaran, catatan_admin, passport_status')
       .eq('id', pendaftar_id)
       .maybeSingle();
 
@@ -509,6 +511,25 @@ export async function POST(req) {
         );
       }
       throw updateError;
+    }
+
+    const registrationStatusChanged = finalStatusRegistration !== existing.status_pendaftaran;
+    const paymentStatusChanged = finalStatusPayment !== existing.status_pembayaran;
+    if (registrationStatusChanged || paymentStatusChanged) {
+      try {
+        await sendRegistrationStatusEmailSafely({
+          email: existing.email,
+          applicantName: existing.nama_lengkap || existing.nama_leads || 'Calon Mahasiswa',
+          statusLabel: getRegistrationStatusEmailLabel(
+            registrationStatusChanged ? finalStatusRegistration : finalStatusPayment
+          ),
+          note: 'Status pendaftaran atau pembayaran telah diperbarui oleh Admin. Silakan masuk ke Portal KDJ untuk melihat detail.'
+        });
+      } catch (emailError) {
+        console.error('[-] Gagal mengirim email status Admin pendaftar:', {
+          code: emailError?.safeCode || 'EMAIL_NOTIFICATION_FAILED'
+        });
+      }
     }
 
     return NextResponse.json({

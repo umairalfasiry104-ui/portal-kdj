@@ -1051,19 +1051,19 @@ export default function PortalKDJ() {
                                         )}
                                     </div>
                                     <div>
-                                        <label htmlFor="registration-email" className="block text-xs font-semibold text-slate-700 mb-1.5">Email Aktif <span className="text-red-500">*</span></label>
+                                        <label htmlFor="registration-email" className="block text-xs font-semibold text-slate-700 mb-1.5">Email Aktif</label>
                                         <input
                                             id="registration-email"
                                             type="email"
                                             autoComplete="email"
                                             maxLength={254}
                                             disabled={isAcademicLocked}
+                                            readOnly
                                             value={formData.email}
-                                            onChange={(event) => setFormData({ ...formData, email: event.target.value.trimStart() })}
-                                            placeholder="nama@email.com"
+                                            placeholder="Email OTP terverifikasi / ditautkan Admin"
                                             className={inputClass}
                                         />
-                                        <p className="mt-1 text-[10px] text-slate-500">Email ini disimpan sebagai kontak utama dan dapat digunakan untuk login melalui Email OTP. Pastikan alamat email selalu aktif dan dapat Anda akses.</p>
+                                        <p className="mt-1 text-[10px] text-slate-500">Email berasal dari verifikasi Email OTP atau penautan Super Admin. Akun tanpa email tetap dapat melanjutkan pendaftaran; hubungi Admin untuk menautkan alamat baru.</p>
                                     </div>
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nomor WhatsApp Terdaftar</label>

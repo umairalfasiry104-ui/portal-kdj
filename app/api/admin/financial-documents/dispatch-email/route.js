@@ -3,7 +3,8 @@ import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
 import { isSmtpConfigured, sendFinancialDocumentEmail } from '@/lib/email';
 import {
     createFinancialDocumentEmailAttachment,
-    sanitizeFinancialDocumentEmailError
+    sanitizeFinancialDocumentEmailError,
+    selectReadyFinancialDocumentEmailItems
 } from '@/lib/financial-document-email-dispatch.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -121,10 +122,7 @@ async function getDryRunResults(supabase, actorAdminId, documentIds, limit) {
             last_error_code: 'FINANCIAL_DOCUMENT_NOT_FOUND'
         });
     } else {
-        selected = allItems
-            .filter((item) => ['ISSUED', 'PAID'].includes(item.document_status)
-                && !['SENT', 'FAILED', 'UNKNOWN'].includes(item.outbox_status))
-            .slice(0, limit);
+        selected = selectReadyFinancialDocumentEmailItems(allItems, limit);
     }
 
     const results = selected.map((item) => {
@@ -226,6 +224,23 @@ export async function POST(request) {
 
     if (!isSmtpConfigured()) {
         return jsonError('Konfigurasi SMTP belum lengkap.', 503, 'SMTP_CONFIG_MISSING');
+    }
+
+    if (!documentIds) {
+        try {
+            const overview = await getOverview(supabase, auth.admin.id);
+            documentIds = selectReadyFinancialDocumentEmailItems(overview.items, limit)
+                .map((item) => item.document_id);
+            limit = documentIds.length;
+        } catch {
+            console.error('[-] Financial document email candidate selection failed:', 'FINANCIAL_EMAIL_CANDIDATE_SELECTION_FAILED');
+            return jsonError('Kandidat dokumen siap kirim gagal dipilih.', 503, 'FINANCIAL_EMAIL_CANDIDATE_SELECTION_FAILED');
+        }
+    }
+    if (documentIds.length === 0) {
+        return NextResponse.json({ success: true, processed: 0, results: [] }, {
+            headers: { 'Cache-Control': 'no-store' }
+        });
     }
 
     let claimed;
