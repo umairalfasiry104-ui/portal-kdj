@@ -952,52 +952,41 @@ export default function PortalKDJ() {
                             </div>
                         )}
 
-                        {user?.id && (
-                            <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-                                <FinancialDocumentsList title="Invoice & Kwitansi Pembayaran" description="Invoice tagihan dan kwitansi setelah pembayaran diverifikasi Admin KDJ." compact />
-                            </section>
-                        )}
 
                         {/* WIZARD NAVIGATION (6 HALAMAN PENDAFTARAN) */}
-                        <div className="flex items-start justify-between max-w-2xl mx-auto mb-10">
-                            {[
-                                { num: 1, label: 'Data Diri' },
-                                { num: 2, label: 'Pemilihan Kampus & Jurusan' },
-                                { num: 3, label: 'Pembayaran Pendaftaran' },
-                                { num: 4, label: 'Isi Berkas' },
-                                { num: 5, label: 'Paket & Pembayaran' },
-                                { num: 6, label: 'Status Keberangkatan' }
-                            ].map((item, idx) => (
-                                <div key={item.num} className="flex items-start flex-1 last:flex-none min-w-0">
-                                    <button
-                                        type="button"
-                                        onClick={() => setWizardStep(item.num)}
-                                        aria-current={wizardStep === item.num ? 'step' : undefined}
-                                        className="flex flex-col items-center group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 rounded-lg shrink-0"
-                                    >
-                                        <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm border-2 transition ${
-                                            wizardStep === item.num
-                                                ? 'border-[#06315b] bg-amber-400 text-[#06315b] shadow'
-                                                : wizardStep > item.num
-                                                ? 'border-[#06315b] bg-[#06315b] text-white'
-                                                : 'border-slate-300 text-slate-400 bg-white'
-                                        }`}>
-                                            {item.num}
-                                        </div>
-                                        <span className={`text-[10px] sm:text-xs mt-2 font-bold text-center leading-tight max-w-[70px] sm:max-w-none ${
-                                            wizardStep >= item.num ? 'text-[#06315b]' : 'text-slate-400'
-                                        }`}>
-                                            {item.label}
-                                        </span>
-                                    </button>
-
-                                    {idx < 5 && (
-                                        <div className={`flex-1 h-0.5 mx-2 sm:mx-4 mt-5 transition ${
-                                            wizardStep > item.num ? 'bg-[#06315b]' : 'bg-slate-200'
-                                        }`} />
-                                    )}
-                                </div>
-                            ))}
+                        <div className="mb-10 overflow-x-auto pb-2 sm:overflow-visible">
+                            <div className="mx-auto grid min-w-[672px] max-w-2xl grid-cols-6 sm:min-w-0">
+                                {[
+                                    { num: 1, label: 'Data Diri' },
+                                    { num: 2, label: 'Pemilihan Kampus & Jurusan' },
+                                    { num: 3, label: 'Pembayaran Pendaftaran' },
+                                    { num: 4, label: 'Isi Berkas' },
+                                    { num: 5, label: 'Paket & Pembayaran' },
+                                    { num: 6, label: 'Status Keberangkatan' }
+                                ].map((item, idx) => (
+                                    <div key={item.num} className="relative flex min-w-0 flex-col items-center">
+                                        {idx < 5 && (
+                                            <div
+                                                aria-hidden="true"
+                                                className={"absolute left-1/2 right-[-50%] top-5 z-0 h-0.5 transition " + (wizardStep > item.num ? "bg-[#06315b]" : "bg-slate-200")}
+                                            />
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setWizardStep(item.num)}
+                                            aria-current={wizardStep === item.num ? 'step' : undefined}
+                                            className="relative z-10 flex w-full min-w-0 flex-col items-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2"
+                                        >
+                                            <div className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold transition " + (wizardStep === item.num ? "border-[#06315b] bg-amber-400 text-[#06315b] shadow" : wizardStep > item.num ? "border-[#06315b] bg-[#06315b] text-white" : "border-slate-300 bg-white text-slate-400")}>
+                                                {item.num}
+                                            </div>
+                                            <span className={"mt-2 max-w-[112px] whitespace-normal break-words text-center text-[10.5px] font-bold leading-tight sm:text-[11px] " + (wizardStep >= item.num ? "text-[#06315b]" : "text-slate-400")}>
+                                                {item.label}
+                                            </span>
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
                         </div>
 
                         {/* STEP 1: DATA DIRI */}
@@ -1729,7 +1718,7 @@ export default function PortalKDJ() {
                     </div>
 
                     {/* SIDEBAR KARTU PROFIL */}
-                    <div className="lg:col-span-1 min-w-0">
+                    <div className="lg:col-span-1 flex min-w-0 flex-col gap-4">
                         <div className="bg-white rounded-2xl shadow-md border-t-4 border-[#06315b] p-6 text-center">
                             {uploadedDocs['pasfoto'] ? (
                                 <Image src={uploadedDocs['pasfoto'].file_path} alt="Foto Profil" width={96} height={96} unoptimized className="w-24 h-24 rounded-full object-cover mx-auto mb-3 border-4 border-amber-400 shadow" />
@@ -1792,6 +1781,11 @@ export default function PortalKDJ() {
                                 </div>
                             </div>
                         </div>
+                        {user?.id && (
+                            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-md">
+                                <FinancialDocumentsList title="Invoice & Kwitansi Pembayaran" description="Invoice tagihan dan kwitansi setelah pembayaran diverifikasi Admin KDJ." compact />
+                            </section>
+                        )}
                     </div>
 
                 </div>
