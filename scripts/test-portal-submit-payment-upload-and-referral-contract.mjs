@@ -21,17 +21,21 @@ assert.match(uploadRoute, /payloadPhone !== sessionPhone/);
 assert.match(uploadRoute, /validateApplicantDocumentMetadata\(file\)/);
 assert.match(uploadRoute, /hasApplicantDocumentMagicBytes\(fileBuffer, file\.type\)/);
 
-// Upload route routes bukti_bayar around the academic lock, but never relaxes academic-document protection.
+// Academic uploads require a confirmed PAID registration ledger; bukti_bayar keeps its own pending/revision gates.
 const uploadGateStart = uploadRoute.indexOf('const isPaymentProofUpload =');
 const paymentBranchStart = uploadRoute.indexOf("if (isPaymentProofUpload) {", uploadGateStart);
 const formStartedStart = uploadRoute.indexOf("supabase.rpc(\n      'kdj_record_pendaftar_form_started'", uploadGateStart);
 assert.ok(uploadGateStart >= 0 && paymentBranchStart > uploadGateStart && formStartedStart > paymentBranchStart);
 const gate = uploadRoute.slice(uploadGateStart, formStartedStart);
+assert.match(gate, /isAcademicDocumentUpload = !isPaymentProofUpload/);
 assert.match(gate, /lockedAcademicStatuses = \['submitted', 'menunggu verifikasi', 'revisi diajukan', 'approved', 'final_submit'\]/);
-assert.match(gate, /if \(!isPaymentProofUpload && lockedAcademicStatuses\.includes\(normStatus\)\)/);
+assert.match(gate, /if \(isAcademicDocumentUpload && lockedAcademicStatuses\.includes\(normStatus\)\)/);
 assert.match(gate, /if \(isPaymentProofUpload && normStatus === 'approved'\)/);
 assert.match(gate, /from\('kdj_registration_payments'\)/);
 assert.match(gate, /select\('id, status, deadline_at'\)/);
+assert.match(gate, /const isLegacyPaid = !paymentRecord && pendaftar\.status_pembayaran === 'Lunas'/);
+assert.match(gate, /paymentRecord\?\.status !== 'PAID' && !isLegacyPaid/);
+assert.match(gate, /REGISTRATION_PAYMENT_REQUIRED/);
 assert.match(gate, /!\['PENDING_PAYMENT', 'REVISION_REQUIRED', 'REOPENED'\]\.includes\(paymentRecord\.status\)/);
 assert.match(gate, /PAYMENT_PROOF_STATE_NOT_ELIGIBLE/);
 assert.match(gate, /PAYMENT_DEADLINE_MISSING/);
@@ -48,7 +52,11 @@ const handler = page.slice(handlerStart, handlerEnd);
 assert.doesNotMatch(handler, /\bdata\.message\b/);
 assert.match(handler, /result\?\.message \|\| 'Terjadi kesalahan saat menyimpan pendaftaran\.'/);
 assert.match(handler, /isFinalSubmitStatusLocked/);
+assert.match(handler, /const isInitialPaymentSubmit = nextStep === 'initial_payment'/);
+assert.match(handler, /isInitialPaymentSubmit \|\| isFinalSubmit/);
+assert.match(handler, /if \(isFinalSubmit && !hasPaidRegistration\)/);
 assert.match(handler, /if \(response\.status === 403\)[\s\S]*?await fetchUploadedDocs\(user\.no_wa\)/);
+assert.match(handler, /if \(isInitialPaymentSubmit\)[\s\S]*?setWizardStep\(4\)/);
 assert.match(handler, /else if \(isFinalSubmit\)[\s\S]*?await fetchUploadedDocs\(user\.no_wa\)[\s\S]*?setWizardStep\(4\)/);
 
 // Academic lock covers submitted/verification/revision/approved/final_submit without requiring a proof URL.
@@ -59,7 +67,8 @@ const lockFormula = page.slice(lockStart, lockEnd);
 assert.match(lockFormula, /\['submitted', 'menunggu verifikasi', 'revisi diajukan', 'final_submit'\]\.includes\(normStatus\)/);
 assert.match(lockFormula, /const isAcademicLocked = \(isApproved \|\| isWaitingVerification\) && !isUnlockedManually/);
 assert.doesNotMatch(lockFormula, /buktiBayarUrl/);
-assert.match(page, /disabled=\{loading \|\| isAcademicLocked\}[\s\S]*?Submit Pendaftaran & Lanjut Pembayaran/);
+assert.match(page, /handleSaveStep\('initial_payment'\)[\s\S]*?Simpan Data & Lanjut Pembayaran/);
+assert.match(page, /Submit Berkas untuk Verifikasi/);
 
 // Payment proof availability is independent of academic lock and requires an eligible, unexpired ledger state.
 assert.match(page, /const canUploadPaymentProof = Boolean\(user\?\.registration_payment\?\.id\)[\s\S]*?\['PENDING_PAYMENT', 'REVISION_REQUIRED', 'REOPENED'\]\.includes\(paymentStatus\)/);
@@ -76,6 +85,9 @@ const step4Start = page.indexOf('wizardStep === 4', step3Start);
 assert.ok(step3Start >= 0 && step4Start > step3Start);
 const step3 = page.slice(step3Start, step4Start);
 assert.match(step3, /isInitialSubmit && \([\s\S]*?Kode Promo \/ Referral \(Opsional\)/);
+assert.match(step3, /Upload berkas belum dibuka/);
+assert.match(step3, /!isAcademicLocked && hasPaidRegistration/);
+assert.match(step3, /Upload tersedia setelah pembayaran pendaftaran lunas/);
 assert.match(step3, /value=\{referralCode\}/);
 assert.match(step3, /setReferralCode\(event\.target\.value\.toUpperCase\(\)\)/);
 assert.match(step3, /onClick=\{handleCheckReferralCode\}/);
@@ -93,8 +105,8 @@ assert.doesNotMatch(page, /ijazah_original_confirmed|Anda wajib menyatakan bahwa
 assert.doesNotMatch(page, /alert\([^)]*(?:pernyataan|ijazah asli|SKL)/i);
 
 console.log('[PASS] Upload session/ownership, MIME, 1-byte?5-MB validation, and file signatures are preserved.');
-console.log('[PASS] Academic uploads remain 403-locked; proof uploads use eligible ledger states, deadline, and fail-closed RPC.');
-console.log('[PASS] Final submit has no stray data.message, refreshes payment data, and advances to Step 4.');
+console.log('[PASS] Academic uploads require confirmed PAID; proof uploads retain eligible ledger states, deadline, and fail-closed RPC.');
+console.log('[PASS] Initial invoice creation precedes document upload; final academic submit is guarded by PAID.');
 console.log('[PASS] Academic lock is independent of proof URL; proof upload permission is independent of academic lock.');
 console.log('[PASS] Step 3 referral input, validation, optional-empty behavior, estimate, and clear action are wired.');
 console.log('[PASS] Ijazah/SKL no-attestation contract remains unchanged.');

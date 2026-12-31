@@ -114,12 +114,13 @@ export async function POST(req) {
     }
 
     const isPaymentProofUpload = jenis_dokumen === 'bukti_bayar';
+    const isAcademicDocumentUpload = !isPaymentProofUpload;
     const normStatus = (pendaftar.status_pendaftaran || '').toLowerCase();
     const lockedAcademicStatuses = ['submitted', 'menunggu verifikasi', 'revisi diajukan', 'approved', 'final_submit'];
 
-    // The academic form lock must never block a valid registration-payment proof.
-    // Payment proof still has its own strict ledger, state, deadline, and RPC gates below.
-    if (!isPaymentProofUpload && lockedAcademicStatuses.includes(normStatus)) {
+    // Academic documents require a confirmed registration payment. This check is
+    // deliberately separate from payment-proof upload so applicants can pay first.
+    if (isAcademicDocumentUpload && lockedAcademicStatuses.includes(normStatus)) {
       return NextResponse.json(
         { success: false, code: 'ACADEMIC_DOCUMENTS_LOCKED', message: 'Dokumen akademik tidak dapat diubah karena pendaftaran sedang diverifikasi atau sudah disetujui.' },
         { status: 403 }
@@ -132,16 +133,31 @@ export async function POST(req) {
       );
     }
 
-    let paymentRecord = null;
-    if (isPaymentProofUpload) {
-      const { data, error } = await supabase
-        .from('kdj_registration_payments')
-        .select('id, status, deadline_at')
-        .eq('pendaftar_id', pendaftar.id)
-        .maybeSingle();
-      if (error) throw error;
-      paymentRecord = data;
+    const { data: registrationPayment, error: registrationPaymentError } = await supabase
+      .from('kdj_registration_payments')
+      .select('id, status, deadline_at')
+      .eq('pendaftar_id', pendaftar.id)
+      .maybeSingle();
+    if (registrationPaymentError) throw registrationPaymentError;
 
+    const paymentRecord = registrationPayment;
+    if (isAcademicDocumentUpload) {
+      // Preserve compatibility for older applicants paid through the legacy column,
+      // but a current ledger row is authoritative and must itself be PAID.
+      const isLegacyPaid = !paymentRecord && pendaftar.status_pembayaran === 'Lunas';
+      if (paymentRecord?.status !== 'PAID' && !isLegacyPaid) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'REGISTRATION_PAYMENT_REQUIRED',
+            message: 'Berkas akademik hanya dapat diunggah setelah pembayaran pendaftaran dikonfirmasi lunas.'
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    if (isPaymentProofUpload) {
       if (!paymentRecord) {
         const canUseLegacyProofRevision =
           pendaftar.status_pembayaran === 'Ditolak'

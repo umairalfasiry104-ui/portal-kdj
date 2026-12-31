@@ -62,6 +62,8 @@ assert.match(route, /validateApplicantDocumentMetadata/);
 assert.match(route, /hasApplicantDocumentMagicBytes/);
 assert.match(route, /'paspor'/, 'Applicant upload must support Passport documents.');
 assert.match(route, /passport_status !== 'SUDAH_ADA'/, 'Passport upload must follow the applicant passport status.');
-assert.doesNotMatch(route, /paymentIsPaid[\s\S]*?PAYMENT_NOT_PAID/, 'Academic uploads must be allowed before registration payment is PAID.');
+assert.match(route, /REGISTRATION_PAYMENT_REQUIRED/, 'Academic uploads must require registration payment PAID.');
+assert.match(route, /paymentRecord\?\.status !== 'PAID' && !isLegacyPaid/, 'A current payment ledger row must itself be PAID.');
+assert.match(route, /if \(isPaymentProofUpload\)/, 'Payment-proof uploads must retain a separate upload path.');
 
 console.log('PASS: document upload payload matches the database schema, preserves versioned uploads, and returns latest document last.');

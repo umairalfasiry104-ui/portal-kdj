@@ -74,7 +74,11 @@ assert.match(applicantRoute, /responseUser = submittedUser/);
 assert.match(uploadRoute, /kdj_record_registration_payment_proof/);
 assert.match(uploadRoute, /PAYMENT_PROOF_STATE_NOT_ELIGIBLE/);
 assert.match(uploadRoute, /canUseLegacyProofRevision/);
-assert.doesNotMatch(uploadRoute, /academic[\s\S]*?paymentIsPaid[\s\S]*?PAYMENT_NOT_PAID/);
+assert.match(uploadRoute, /REGISTRATION_PAYMENT_REQUIRED/);
+assert.match(applicantRoute, /REGISTRATION_PAYMENT_REQUIRED/);
+assert.match(uploadRoute, /paymentRecord\?\.status !== 'PAID' && !isLegacyPaid/);
+assert.match(applicantRoute, /registrationPayment\?\.status !== 'PAID' && !isLegacyPaid/);
+assert.match(applicantRoute, /Pembayaran pendaftaran telah lunas dan berkas awal/);
 assert.match(uploadRoute, /status_pembayaran: 'Menunggu Verifikasi'/);
 assert.match(uploadRoute, /amount_idr: pendaftar\.nominal_tagihan \|\| 1500000, legacy: true/);
 
@@ -115,7 +119,10 @@ assert.match(progressRoute, /\/api\/student-progress\//);
 assert.doesNotMatch(progressRoute, /createSignedStorageUrl/);
 
 assert.ok(applicantPage.indexOf('wizardStep === 3') < applicantPage.indexOf('wizardStep === 4'));
-assert.match(applicantPage, /Submit Pendaftaran & Lanjut Pembayaran/);
+assert.match(applicantPage, /handleSaveStep\('initial_payment'\)/);
+assert.match(applicantPage, /Simpan Data & Lanjut Pembayaran/);
+assert.match(applicantPage, /Submit Berkas untuk Verifikasi/);
+assert.match(applicantPage, /!isAcademicLocked && hasPaidRegistration/);
 assert.match(applicantPage, /wizardStep === 4[\s\S]*?Pembayaran Biaya Pendaftaran/);
 assert.match(applicantPage, /is_initial_submit: isInitialSubmit/);
 assert.match(applicantPage, /registration_payment\?\.amount_idr \?\? user\.nominal_tagihan \?\? 2000000/);
@@ -167,13 +174,13 @@ const referralIdempotencyPos = referralEngineMigration.indexOf('IF FOUND THEN');
 const referralValidationPos = referralEngineMigration.indexOf('IF NULLIF(pg_catalog.btrim(p_referral_code),');
 assert.ok(referralIdempotencyPos >= 0 && referralValidationPos > referralIdempotencyPos,
     'Existing payment idempotency must run before referral validation/quota consumption.');
-assert.match(applicantRoute, /p_referral_code: isInitialFinalSubmit \? referralCode \|\| null : null/);
+assert.match(applicantRoute, /p_referral_code: is_initial_submit && !isRevisionServer \? referralCode \|\| null : null/);
 assert.match(applicantRoute, /REFERRAL_CODE_QUOTA_EXHAUSTED/);
 console.log('PASS: D-03b1 referral payment RPC is idempotent before quota validation and stores immutable registration snapshots.');
 
 console.log('PASS: registration invoice and proof history have versioned database contracts.');
 console.log('PASS: overdue unpaid/revision invoices expire durably with an audited event; timely submitted proofs remain reviewable.');
-console.log('PASS: applicant form and academic uploads are submitted before registration fee payment; existing payment state remains compatible.');
+console.log('PASS: initial invoice and referral snapshot are created before academic uploads; academic uploads/final submit require registration payment PAID.');
 console.log('PASS: legacy Admin status updates cannot bypass the new payment ledger.');
 console.log('PASS: registration-fee proof review/reopen use explicit Super Admin + Admin Keuangan permissions; generic payment overrides remain Super Admin-only.');
 console.log('PASS: post-approval documents are owner-bound and Admin-only for upload.');

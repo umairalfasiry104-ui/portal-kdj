@@ -19,13 +19,17 @@ assert.doesNotMatch(page, /SKL tidak diterima|IJAZAH ASLI/i, 'Portal must not di
 assert.doesNotMatch(page, /ijazah_original_confirmed|Anda wajib menyatakan bahwa dokumen yang diunggah adalah Ijazah asli/, 'Portal must not require an Ijazah attestation.');
 assert.match(page, /formData\.passport_status === 'SUDAH_ADA'[\s\S]*?id: 'paspor'/, 'Passport tile is conditional on SUDAH_ADA.');
 assert.match(page, /formData\.passport_status === 'SUDAH_ADA'\) requiredDocs\.push\('paspor'\)/, 'Client requires passport document only when SUDAH_ADA.');
-assert.match(page, /Submit Pendaftaran & Lanjut Pembayaran/, 'Form submission proceeds to the payment stage.');
+assert.match(page, /handleSaveStep\('initial_payment'\)/, 'Applicant must create the first invoice before academic upload.');
+assert.match(page, /Simpan Data & Lanjut Pembayaran/);
+assert.match(page, /Submit Berkas untuk Verifikasi/);
 assert.match(page, /wizardStep === 3[\s\S]*?Upload Berkas Pendaftaran/);
 assert.match(page, /wizardStep === 4[\s\S]*?Pembayaran Biaya Pendaftaran/);
+assert.match(page, /!isAcademicLocked && hasPaidRegistration/, 'Academic upload controls must appear only after registration is PAID.');
 
 assert.match(uploadRoute, /const ALLOWED_DOC_TYPES = \[[^\]]*'paspor'/, 'Applicant upload API accepts Passport.');
 assert.match(uploadRoute, /jenis_dokumen === 'paspor' && pendaftar\.passport_status !== 'SUDAH_ADA'/, 'Passport upload is rejected unless declared available.');
-assert.doesNotMatch(uploadRoute, /paymentIsPaid[\s\S]*?PAYMENT_NOT_PAID/, 'Academic upload must not be gated on PAID.');
+assert.match(uploadRoute, /REGISTRATION_PAYMENT_REQUIRED/, 'Academic upload API must reject uploads before registration payment is PAID.');
+assert.match(submitRoute, /REGISTRATION_PAYMENT_REQUIRED/, 'Final academic submit must require PAID.');
 assert.match(submitRoute, /const requiredDocs = \['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'\]/);
 assert.match(submitRoute, /if \(cleanPassportStatus === 'SUDAH_ADA'\) requiredDocs\.push\('paspor'\)/);
 assert.doesNotMatch(submitRoute, /originalIjazahConfirmed|ijazah_original_confirmed|ORIGINAL_IJAZAH_REQUIRED/, 'Server must not require an Ijazah attestation.');
@@ -39,6 +43,6 @@ assert.match(adminPage, /\['Super Admin', 'Admin Verifikator'\]\.includes\(admin
 assert.match(adminPage, /handleUploadAdminPassport/);
 
 console.log('[PASS] Five required applicant documents, including the Ijazah scan; conditional Passport; no attestation requirement.');
-console.log('[PASS] Academic upload is allowed on draft before registration payment is PAID.');
+console.log('[PASS] Initial invoice is created before academic upload; academic upload/final submit require registration payment PAID.');
 console.log('[PASS] Admin passport upload is limited to Super Admin and Admin Verifikator.');
 console.log('[PASS] Admin Viewer remains on the existing preview-only document DTO.');
