@@ -150,13 +150,14 @@ assert.match(departureSection, /paidPackageAmount >= totalPackageAmount/);
 assert.match(departureSection, /remainingPackageAmount <= 0/);
 assert.match(downloadRoute, /errorResponse\(403,/);
 assert.match(progressRoute, /DEPARTURE_PACKAGE_NOT_FULLY_PAID/);
-assert.match(progressRoute, /code: 'DEPARTURE_PACKAGE_NOT_FULLY_PAID',[\s\S]*?message: 'Transisi ke DEPARTED ditolak\. Pembayaran paket harus LUNAS 100%/);
+assert.match(progressRoute, /code: 'DEPARTURE_PACKAGE_NOT_FULLY_PAID',[\s\S]*?message: 'Transisi ke ' \+ body\.progress_status \+ ' ditolak\. Pembayaran paket harus LUNAS 100%/);
 assert.match(progressRoute, /DEPARTURE_DOCUMENTS_NOT_PUBLISHED/);
-assert.match(progressRoute, /code: 'DEPARTURE_DOCUMENTS_NOT_PUBLISHED',[\s\S]*?message: 'Transisi ke DEPARTED ditolak\. Dokumen wajib berikut belum lengkap atau belum dipublikasikan Admin:/);
+assert.match(progressRoute, /\['WAITING_DEPARTURE', 'DEPARTED'\]\.includes\(body\.progress_status\)/);
+assert.match(progressRoute, /code: 'DEPARTURE_DOCUMENTS_NOT_PUBLISHED',[\s\S]*?message: 'Transisi ke ' \+ body\.progress_status \+ ' ditolak\. Dokumen wajib berikut belum lengkap atau belum dipublikasikan Admin:/);
 assert.match(progressRoute, /\{ status: 409 \}/);
 assert.match(progressRoute, /payment_status === 'PAID'/);
 for (const type of ['LOA', 'SUKETMAH', 'VISA', 'TICKET']) assert.ok(progressRoute.includes("type: '" + type + "'"), 'DEPARTED gate missing ' + type);
-const departedGateIndex = progressRoute.indexOf("if (body.progress_status === 'DEPARTED')");
+const departedGateIndex = progressRoute.indexOf("if (['WAITING_DEPARTURE', 'DEPARTED'].includes(body.progress_status))");
 const transitionRpcIndex = progressRoute.indexOf("supabase.rpc('kdj_admin_transition_student_progress'");
 assert.ok(departedGateIndex >= 0 && transitionRpcIndex > departedGateIndex, 'DEPARTED preflight must precede the transition RPC.');
 

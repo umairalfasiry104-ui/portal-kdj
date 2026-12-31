@@ -92,7 +92,9 @@ assert.match(paymentReopenRoute, /hasAdminPermission\(authCheck\.admin, 'pendaft
 assert.doesNotMatch(paymentReopenRoute, /new_deadline_at:/);
 assert.match(adminRoute, /REQUIRED_DOCUMENTS_NOT_APPROVED/);
 assert.match(adminRoute, /paymentLedger\s*\?\s*paymentLedger\.status === 'PAID'/);
-assert.match(adminRoute, /doc\.status === 'approved'/);
+assert.match(adminRoute, /const anyRejected = statuses\.some\(\(status\) => status === 'rejected'\)/);
+assert.match(adminRoute, /const allApproved = statuses\.length === requiredDocumentTypes\.length[\s\S]*?statuses\.every\(\(status\) => status === 'approved'\)/);
+assert.match(adminRoute, /if \(anyRejected\) finalStatusRegistration = 'Rejected'[\s\S]*?else if \(allApproved\) finalStatusRegistration = 'Approved'/);
 assert.match(adminRoute, /passport_status === 'SUDAH_ADA'/);
 assert.match(adminRoute, /passport_status/);
 assert.match(adminRoute, /normalizeApplicantDocumentType/);

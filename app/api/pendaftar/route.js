@@ -532,7 +532,7 @@ if (hasPayloadPhone) {
         const isRevisionServer = currentStatusNorm === 'rejected';
         const isInitialFinalSubmit = is_initial_submit && is_final_submit === true && !isRevisionServer;
         let statusBaru = isRevisionServer
-            ? 'Revisi Diajukan'
+            ? 'Rejected'
             : is_final_submit === true ? 'Submitted' : 'draft_berkas';
 
         // Penegakan aturan Final Submit di sisi server (ACT-08 / T-14)
@@ -580,12 +580,18 @@ if (hasPayloadPhone) {
 
             const { data: docs, error: docsErr } = await supabase
                 .from('dokumen_pendaftar')
-                .select('jenis_dokumen')
-                .eq('pendaftar_id', currentRecord.id);
+                .select('id, jenis_dokumen, status_dokumen, created_at')
+                .eq('pendaftar_id', currentRecord.id)
+                .order('created_at', { ascending: true });
 
             if (docsErr) throw docsErr;
 
-            const uploadedTypes = new Set((docs || []).map((d) => normalizeApplicantDocumentType(d.jenis_dokumen)));
+            const normalizedDocs = (docs || []).map((document) => ({
+                ...document,
+                type: normalizeApplicantDocumentType(document.jenis_dokumen),
+                status: String(document.status_dokumen || '').toLowerCase()
+            }));
+            const uploadedTypes = new Set(normalizedDocs.map((document) => document.type));
             const requiredDocs = ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'];
             if (cleanPassportStatus === 'SUDAH_ADA') requiredDocs.push('paspor');
             const missingDocs = requiredDocs.filter((reqDoc) => !uploadedTypes.has(reqDoc));
@@ -594,10 +600,46 @@ if (hasPayloadPhone) {
                 return NextResponse.json(
                     {
                         success: false,
-                        message: `Dokumen wajib belum lengkap: ${missingDocs.join(', ').toUpperCase()}`
+                        message: 'Dokumen wajib belum lengkap: ' + missingDocs.join(', ').toUpperCase()
                     },
                     { status: 400 }
                 );
+            }
+
+            if (isRevisionServer) {
+                const reviewTypes = cleanPassportStatus === 'SUDAH_ADA'
+                    ? ['paspor', 'ijazah', 'transkrip', 'akta_kelahiran']
+                    : ['ijazah', 'transkrip', 'akta_kelahiran'];
+                const latestByType = new Map();
+                const latestRejectedByType = new Map();
+                for (const document of normalizedDocs) {
+                    if (!reviewTypes.includes(document.type)) continue;
+                    latestByType.set(document.type, document);
+                    if (document.status === 'rejected') latestRejectedByType.set(document.type, document);
+                }
+                const missingRejectedTypes = [...latestRejectedByType.entries()]
+                    .filter(([type, rejectedDocument]) => {
+                        const latest = latestByType.get(type);
+                        return !latest
+                            || latest.id === rejectedDocument.id
+                            || !['pending', 'approved'].includes(latest.status);
+                    })
+                    .map(([type]) => type);
+                if (missingRejectedTypes.length > 0) {
+                    const labels = {
+                        paspor: 'Paspor',
+                        ijazah: 'Ijazah',
+                        transkrip: 'Transkrip',
+                        akta_kelahiran: 'Akta Kelahiran'
+                    };
+                    const missingLabels = missingRejectedTypes.map((type) => labels[type] || type);
+                    return NextResponse.json({
+                        success: false,
+                        code: 'REJECTED_DOCUMENTS_NOT_REPLACED',
+                        missing_rejected_documents: missingRejectedTypes,
+                        message: 'Revisi belum dapat dikirim. Ganti seluruh berkas yang ditolak terlebih dahulu: ' + missingLabels.join(', ') + '.'
+                    }, { status: 409 });
+                }
             }
 
             // Academic review submission is allowed only after the registration

@@ -62,6 +62,17 @@ function AdminIcon({name,className='h-4 w-4'}) {
  return <svg aria-hidden="true" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ADMIN_ICON_PATHS[name] || <circle cx="12" cy="12" r="8" />}</svg>;
 }
 
+function getLatestReviewDocuments(documents, passportStatus) {
+    const requiredTypes = passportStatus === 'SUDAH_ADA' ? ['paspor', 'ijazah', 'transkrip', 'akta_kelahiran'] : ['ijazah', 'transkrip', 'akta_kelahiran'];
+    const latestByType = new Map();
+    const ordered = [...(Array.isArray(documents) ? documents : [])].sort((left, right) => (Date.parse(left.created_at || left.updated_at || '') || 0) - (Date.parse(right.created_at || right.updated_at || '') || 0));
+    for (const document of ordered) {
+      const type = String(document?.jenis_dokumen || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+      if (requiredTypes.includes(type)) latestByType.set(type, document);
+    }
+    return requiredTypes.map((type) => latestByType.get(type)).filter(Boolean);
+  }
+
 export default function AdminDashboard() {
     const [adminUser, setAdminUser] = useState(null);
     const adminHasPermission = (permission) => adminUser?.role === 'Super Admin' || (Array.isArray(adminUser?.permissions) && adminUser.permissions.includes(permission));
@@ -126,6 +137,7 @@ export default function AdminDashboard() {
     const [earlyDeleteConfirmation, setEarlyDeleteConfirmation] = useState('');
     const [earlyDeleteFeedback, setEarlyDeleteFeedback] = useState(null);
     const [statusBaru, setStatusBaru] = useState('');
+    const [emergencyOverrideReason, setEmergencyOverrideReason] = useState('');
     const [statusPembayaranBaru, setStatusPembayaranBaru] = useState('');
     const [paymentReview, setPaymentReview] = useState(undefined);
     const [paymentReviewReason, setPaymentReviewReason] = useState('');
@@ -494,6 +506,7 @@ useEffect(() => {
     setShowPaymentRejectModal(false);
     setShowPendaftarDetail(true);
     setStatusBaru(u.status_pendaftaran || 'Submitted');
+    setEmergencyOverrideReason('');
     setStatusPembayaranBaru(u.status_pembayaran || 'Belum Bayar');
     setCatatanAdmin(u.catatan_admin || '');
     setDocUpdates(u.dokumen_pendaftar || []);
@@ -1150,12 +1163,15 @@ useEffect(() => {
     };
 
     if (['Super Admin', 'Admin Verifikator'].includes(role)) {
-      payload.status_pendaftaran = statusBaru;
       payload.catatan_admin = typeof catatanAdmin === 'string' ? catatanAdmin : '';
-      payload.doc_updates = (docUpdates || []).map((d) => ({
-        id: d.id,
-        status_dokumen: d.status_dokumen || 'pending'
-      }));
+      payload.doc_updates = getLatestReviewDocuments(docUpdates, selectedUser.passport_status)
+        .filter((document) => ['approved', 'rejected'].includes(String(document.status_dokumen || '').toLowerCase()))
+        .map((document) => ({ id: document.id, status_dokumen: String(document.status_dokumen).toLowerCase() }));
+      if (role === 'Super Admin' && emergencyOverrideReason.trim().length >= 3) {
+        payload.emergency_override = true;
+        payload.status_pendaftaran = statusBaru;
+        payload.override_reason = emergencyOverrideReason.trim();
+      }
     }
 
     if (role === 'Super Admin' && paymentReview === null) {
@@ -1172,14 +1188,18 @@ useEffect(() => {
       const data = await res.json().catch(() => null);
 
       if (res.ok && data?.success) {
-        const updatedLabel = role === 'Super Admin'
-          ? 'Status pendaftaran dan pembayaran'
-          : 'Status pendaftaran dan dokumen akademik';
+        const updatedLabel = [
+          payload.emergency_override ? 'Override status darurat' : null,
+          payload.doc_updates?.length ? 'Review berkas' : null,
+          payload.status_pembayaran ? 'status pembayaran' : null
+        ].filter(Boolean).join(' dan ') || 'Perubahan data pendaftar';
 
-        if (data.notification_enqueued) {
+        if (data.review_incomplete) {
+          alert(data.message || 'Review tersimpan; status pendaftaran belum berubah karena dokumen wajib belum lengkap diperiksa.');
+        } else if (data.notification_enqueued) {
           alert(`${updatedLabel} berhasil disimpan. Notifikasi WhatsApp masuk antrean dan akan dikirim Bot saat WhatsApp siap.`);
         } else {
-          alert(`${updatedLabel} berhasil disimpan. Tidak ada perubahan status yang memerlukan notifikasi WhatsApp.`);
+          alert(data.message || `${updatedLabel} berhasil disimpan. Tidak ada perubahan status yang memerlukan notifikasi WhatsApp.`);
         }
         await fetchPendaftar();
         setSelectedUser(null);
@@ -2126,11 +2146,14 @@ useEffect(() => {
                                                     className="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs"
                                                 />
 
+                                                {(!studentProgressInfo?.is_package_paid || !studentProgressInfo?.all_required_documents_published) && (
+                                                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[10px] text-amber-900">Tandai Menunggu Keberangkatan aktif setelah paket lunas 100% dan LOA, Suketmah, Visa, serta Tiket berstatus PUBLISHED.</p>
+                                                )}
                                                 {(!studentProgressInfo.progress?.progress_status
                                                     || studentProgressInfo.progress?.progress_status === 'TRANSLATION_AND_CAMPUS_REGISTRATION') && (
                                                     <button
                                                         type="button"
-                                                        disabled={studentProgressLoading || studentProgressReason.trim().length < 3}
+                                                        disabled={studentProgressLoading || studentProgressReason.trim().length < 3 || !studentProgressInfo?.is_package_paid || !studentProgressInfo?.all_required_documents_published}
                                                         onClick={() => handleTransitionStudentProgress('WAITING_DEPARTURE')}
                                                         className="w-full rounded-lg bg-[#06315b] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
                                                     >
@@ -2221,13 +2244,13 @@ useEffect(() => {
                             {['Super Admin', 'Admin Verifikator', 'Admin Viewer'].includes(adminUser?.role) && (
                             <div className="space-y-2.5">
                                 <label className="block text-xs font-extrabold text-[#06315b] uppercase">Dokumen Akademik</label>
-                                {docUpdates.length === 0 ? (
-                                <p className="text-xs text-slate-400 italic">Belum ada dokumen yang diunggah.</p>
+                                {getLatestReviewDocuments(docUpdates, selectedUser?.passport_status).length === 0 ? (
+                                <p className="text-xs text-slate-400 italic">Belum ada dokumen wajib yang diunggah.</p>
                                 ) : (
-                                docUpdates.map((doc) => (
+                                getLatestReviewDocuments(docUpdates, selectedUser?.passport_status).map((doc) => (
                                     <div key={doc.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
                                     <div>
-                                        <div className="text-xs font-bold uppercase text-[#06315b]">{doc.jenis_dokumen === 'akta_kelahiran' ? 'Akta Kelahiran' : doc.jenis_dokumen}</div>
+                                        <div className="text-xs font-bold uppercase text-[#06315b]">{({ paspor: 'PASPOR', ijazah: 'IJAZAH', transkrip: 'TRANSKRIP', akta_kelahiran: 'AKTA KELAHIRAN' })[doc.jenis_dokumen] || doc.jenis_dokumen}</div>
                                         {adminUser?.role === 'Admin Viewer' ? (
                                         <button
                                             type="button"
@@ -2244,13 +2267,13 @@ useEffect(() => {
                                     </div>
                                     {adminUser?.role !== 'Admin Viewer' && (
                                     <select
-                                        value={doc.status_dokumen || 'pending'}
+                                        value={['approved', 'rejected'].includes(String(doc.status_dokumen || '').toLowerCase()) ? String(doc.status_dokumen).toLowerCase() : '__unreviewed'}
                                         onChange={(e) => handleDocStatusChange(doc.id, e.target.value)}
                                         className="text-xs border border-slate-300 rounded-lg px-2 py-1 bg-white font-semibold"
                                     >
-                                        <option value="pending">Pending</option>
-                                        <option value="approved">Approved ✓</option>
-                                        <option value="rejected">Rejected ✕</option>
+                                        <option value="__unreviewed" disabled>Belum dipilih</option>
+                                        <option value="approved">Approved</option>
+                                        <option value="rejected">Rejected</option>
                                     </select>
                                     )}
                                     </div>
@@ -2264,34 +2287,29 @@ useEffect(() => {
                                 onClose={() => setAcademicPreviewDocument(null)}
                             />
 
-                            {/* UBAH STATUS PENDAFTARAN */}
-                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
-                            <div>
-                                <label className="block text-xs font-extrabold text-[#06315b] uppercase mb-1.5">Ubah Status Pendaftaran</label>
-                                <select
-                                  value={statusBaru}
-                                  onChange={(e) => setStatusBaru(e.target.value)}
-                                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-semibold"
-                                >
-                                  {adminUser?.role === 'Admin Verifikator' ? (
-                                    <>
-                                      <option value="Submitted">Submitted (Menunggu Verifikasi)</option>
-                                      <option value="Revisi Diajukan">Revisi Diajukan</option>
-                                      <option value="Approved">Approved (Lolos Berkas) ✓</option>
-                                      <option value="Rejected">Rejected / Perlu Revisi</option>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <option value="Draft">Draft</option>
-                                      <option value="draft_berkas">Draft Berkas</option>
-                                      <option value="Submitted">Submitted (Menunggu Verifikasi)</option>
-                                      <option value="Revisi Diajukan">Revisi Diajukan</option>
-                                      <option value="Approved">Approved (Lolos Berkas) ✓</option>
-                                      <option value="Rejected">Rejected / Perlu Revisi</option>
-                                    </>
-                                  )}
-                                </select>
+                            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                                <label className="block text-xs font-extrabold text-[#06315b] uppercase mb-1">Status Pendaftaran Otomatis</label>
+                                <p className="text-sm font-bold text-slate-800">{selectedUser.canonical_status?.label || selectedUser.status_pendaftaran || 'Belum tersedia'}</p>
+                                <p className="mt-1 text-[10px] text-slate-500">Status berubah otomatis setelah keputusan review berkas disimpan.</p>
                             </div>
+                            {adminUser?.role === 'Super Admin' && (
+                                <details className="rounded-xl border border-amber-300 bg-amber-50 p-3">
+                                    <summary className="cursor-pointer text-xs font-extrabold text-amber-950">Override Status Darurat (Super Admin)</summary>
+                                    <div className="mt-3 space-y-2">
+                                        <label className="block text-[11px] font-bold text-slate-700">Status override</label>
+                                        <select value={statusBaru} onChange={(event) => setStatusBaru(event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold">
+                                            <option value="Draft">Draft</option>
+                                            <option value="draft_berkas">Draft Berkas</option>
+                                            <option value="Submitted">Submitted</option>
+                                            <option value="Revisi Diajukan">Revisi Diajukan</option>
+                                            <option value="Approved">Approved</option>
+                                            <option value="Rejected">Rejected</option>
+                                        </select>
+                                        <label className="block text-[11px] font-bold text-slate-700">Alasan wajib (minimal 3 karakter)</label>
+                                        <textarea rows={2} maxLength={1000} minLength={3} value={emergencyOverrideReason} onChange={(event) => setEmergencyOverrideReason(event.target.value)} placeholder="Jelaskan alasan override darurat..." className="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs" />
+                                        <p className="text-[10px] text-amber-900">Override dicatat melalui jalur audit status/notifikasi yang sudah ada.</p>
+                                    </div>
+                                </details>
                             )}
 
                             {/* CATATAN BERKAS (VERIFIKATOR & SUPER ADMIN) */}
@@ -2312,7 +2330,7 @@ useEffect(() => {
 
                             {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
                                 <button type="submit" disabled={loading} className="w-full py-3 bg-[#06315b] hover:bg-[#042444] text-amber-400 font-extrabold text-sm rounded-xl transition shadow">
-                                {loading ? 'Memproses...' : 'Simpan Perubahan'}
+                                {loading ? 'Menyimpan...' : 'Simpan'}
                                 </button>
                             )}
                             {adminUser?.role === 'Admin Viewer' && (
