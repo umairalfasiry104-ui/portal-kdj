@@ -268,7 +268,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                     Kebijakan pembayaran: biaya pendaftaran dan cicilan paket pada dasarnya non-refundable (hangus jika batal sepihak). Refund hanya diproses untuk pengecualian tertentu, misalnya kesalahan tim KDJ, melalui Admin.
                 </p>
                 <p className="mt-2 text-xs font-semibold text-amber-800">
-                    Pemilihan paket hanya dapat dilakukan setelah biaya pendaftaran Rp2.000.000 diverifikasi LUNAS dan seluruh dokumen wajib berstatus approved. Jurusan Umum memerlukan konsultasi Admin.
+                    Pemilihan paket hanya dapat dilakukan setelah total akhir tagihan pendaftaran (tarif dasar Rp2.000.000 dikurangi potongan referral sesuai snapshot tagihan) berstatus PAID dan seluruh dokumen wajib berstatus approved. Jurusan Umum memerlukan konsultasi Admin.
                 </p>
                 {activeRefundLock && (
                     <div role="alert" className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-800">
