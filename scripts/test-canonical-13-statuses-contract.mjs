@@ -72,6 +72,16 @@ assert.match(adminApi, /if \(!hasRegistrationChange && hasReviewSubmission && !a
 assert.match(adminApi, /if \(anyRejected\) finalStatusRegistration = 'Rejected'/);
 assert.match(adminApi, /else if \(allApproved\) finalStatusRegistration = 'Approved'/);
 assert.match(adminApi, /kdj_admin_update_pendaftar_with_docs_and_notification/);
+const existingLookupIndex = adminApi.indexOf('const { data: existing, error: findError }');
+const existingNoteIndex = adminApi.indexOf("let cleanAdminNote = existing.catatan_admin || '';");
+assert.ok(existingLookupIndex >= 0 && existingNoteIndex > existingLookupIndex, 'Admin update must fetch the applicant row before reading catatan_admin to avoid a temporal-dead-zone ReferenceError.');
+const saveHandlerStart = adminPage.indexOf('const handleUpdateAndNotify = async (e) => {');
+const nextHandlerStart = adminPage.indexOf('\n    const handleLogoutAdmin', saveHandlerStart);
+const saveHandler = saveHandlerStart >= 0 && nextHandlerStart > saveHandlerStart
+  ? adminPage.slice(saveHandlerStart, nextHandlerStart)
+  : '';
+assert.match(saveHandler, /finally\s*\{\s*setLoading\(false\);\s*\}/, 'The admin save button must always leave its saving state after a failed request.');
+assert.match(adminApi, /console\.error\('\[-\] Error \/api\/admin\/pendaftar POST:', \{ code: error\?\.code \?\? null \}\)/, 'Update errors must log only the structured database error code.');
 assert.match(applicantApi, /let statusBaru = isRevisionServer\s*\? 'Rejected'/);
 const revisionReplacementGuard = applicantApi.indexOf('REJECTED_DOCUMENTS_NOT_REPLACED');
 const revisionSubmittedStatus = applicantApi.indexOf("statusBaru = isRevisionServer ? 'Revisi Diajukan' : 'Submitted'");
