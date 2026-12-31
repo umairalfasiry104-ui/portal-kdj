@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import FinancialDocumentsList from './FinancialDocumentsList';
 
 function formatRupiah(num) {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(num || 0);
@@ -22,7 +21,6 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
     const [packageMessage, setPackageMessage] = useState('');
     const [order, setOrder] = useState(null);
     const [installments, setInstallments] = useState([]);
-    const [financialDocumentsVersion, setFinancialDocumentsVersion] = useState(0);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
@@ -168,7 +166,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                 package_change_lock_reason: 'PACKAGE_LOCKED_INVOICE_ISSUED'
             });
             setSelectedPkgId(data.order.package_id);
-            setFinancialDocumentsVersion((current) => current + 1);
+            window.dispatchEvent(new Event('kdj:financial-documents-updated'));
             setSuccessMsg(`Berhasil memilih ${data.order.package_name}. Silakan lakukan transfer pembayaran.`);
         } catch (err) {
             setError(err.message || 'Gagal memilih paket.');
@@ -219,7 +217,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
             setInstallmentAmount('');
             setReceiptFile(null);
             await loadData();
-            setFinancialDocumentsVersion((current) => current + 1);
+            window.dispatchEvent(new Event('kdj:financial-documents-updated'));
             if (onPaymentSuccess) onPaymentSuccess();
         } catch (err) {
             setError(err.message || 'Gagal mengunggah bukti transfer.');
@@ -668,7 +666,6 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                     </div>
                 </div>
             )}
-            <FinancialDocumentsList key={financialDocumentsVersion} compact title="Invoice & Kwitansi Pembayaran" description="Invoice tagihan paket dan kuitansi setelah setiap cicilan diverifikasi Admin." />
         </section>
     );
 }
