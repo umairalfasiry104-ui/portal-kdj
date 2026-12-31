@@ -549,6 +549,7 @@ export default function PortalKDJ() {
     };
 
     const handleSaveStep = async (nextStep) => {
+        const isInitialPaymentSubmit = nextStep === 'initial_payment';
         const isFinalSubmit = nextStep === null;
         const hasPaidRegistration = user?.registration_payment?.status === 'PAID'
             || user?.status_pembayaran === 'Lunas';
@@ -556,7 +557,7 @@ export default function PortalKDJ() {
             || hasPaidRegistration
             || Boolean(user?.bukti_bayar_url)
             || ['Menunggu Verifikasi', 'Ditolak'].includes(user?.status_pembayaran);
-        const isInitialSubmit = isFinalSubmit && !hasExistingPaymentWorkflow;
+        const isInitialSubmit = (isInitialPaymentSubmit || isFinalSubmit) && !hasExistingPaymentWorkflow;
         const isFinalSubmitStatusLocked = ['submitted', 'menunggu verifikasi', 'revisi diajukan', 'approved', 'final_submit']
             .includes(String(user?.status_pendaftaran || '').toLowerCase());
         if (isFinalSubmit && isFinalSubmitStatusLocked && !isUnlockedManually) {
@@ -565,6 +566,15 @@ export default function PortalKDJ() {
                 setWizardStep(4);
             }
             alert('Pendaftaran Anda sudah dikirim dan sedang diproses. Submit ulang formulir akademik tidak diperlukan.');
+            return;
+        }
+        if (isInitialPaymentSubmit && hasExistingPaymentWorkflow) {
+            setWizardStep(4);
+            return;
+        }
+        if (isFinalSubmit && !hasPaidRegistration) {
+            if (hasExistingPaymentWorkflow) setWizardStep(4);
+            alert('Pembayaran pendaftaran harus dikonfirmasi lunas sebelum berkas akademik dikirim untuk verifikasi.');
             return;
         }
         const isMinorApplicant = isMinorByBirthDate(formData.tanggal_lahir);
@@ -577,7 +587,7 @@ export default function PortalKDJ() {
             }
         }
 
-        if (isFinalSubmit) {
+        if (isInitialPaymentSubmit || isFinalSubmit) {
             const requiredFields = [
                 'nama_lengkap', 'email', 'nama_orang_tua_wali', 'no_wa_orang_tua_wali',
                 'tempat_lahir', 'tanggal_lahir', 'alamat_lengkap', 'asal_sekolah',
@@ -604,13 +614,15 @@ export default function PortalKDJ() {
                 setWizardStep(1);
                 return;
             }
-            const requiredDocs = ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'];
-            if (formData.passport_status === 'SUDAH_ADA') requiredDocs.push('paspor');
-            const missingDocs = requiredDocs.filter((doc) => !uploadedDocs[doc]);
-            if (missingDocs.length > 0) {
-                alert(`Mohon unggah seluruh dokumen wajib: ${missingDocs.join(', ').toUpperCase()}.`);
-                setWizardStep(3);
-                return;
+            if (isFinalSubmit) {
+                const requiredDocs = ['pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'];
+                if (formData.passport_status === 'SUDAH_ADA') requiredDocs.push('paspor');
+                const missingDocs = requiredDocs.filter((doc) => !uploadedDocs[doc]);
+                if (missingDocs.length > 0) {
+                    alert(`Mohon unggah seluruh dokumen wajib: ${missingDocs.join(', ').toUpperCase()}.`);
+                    setWizardStep(3);
+                    return;
+                }
             }
         }
 
@@ -657,17 +669,18 @@ export default function PortalKDJ() {
             setUser(updatedUser);
             localStorage.setItem('kdj_user', JSON.stringify(updatedUser));
 
-            if (nextStep) {
+            if (isInitialPaymentSubmit) {
+                // Create the invoice only after biodata, education, and the optional
+                // referral have been validated; academic files stay locked until PAID.
+                await fetchUploadedDocs(user.no_wa);
+                setWizardStep(4);
+            } else if (nextStep) {
                 setWizardStep(nextStep);
             } else if (isFinalSubmit) {
-                // Refresh applicant/payment ledger first; Step 4 mounts a fresh financial-document list
-                // and fetches the newly issued invoice without requiring a manual page reload.
+                // Refresh applicant/payment ledger after the paid applicant submits the
+                // completed academic documents for review.
                 await fetchUploadedDocs(user.no_wa);
-                const paymentWorkflowCreated = isInitialSubmit
-                    || Boolean(result.payment?.id)
-                    || Boolean(updatedUser.registration_payment?.id);
-                if (paymentWorkflowCreated) setWizardStep(4);
-                else setWizardStep(3);
+                setWizardStep(4);
             }
         } catch {
             alert('✕ Terjadi kesalahan saat menyimpan data.');
@@ -679,6 +692,15 @@ export default function PortalKDJ() {
     const handleFileUpload = async (e, jenisDokumen) => {
         const file = e.target.files?.[0];
         if (!file) return;
+
+        const isPaymentProofUpload = jenisDokumen === 'bukti_bayar';
+        const isRegistrationPaid = user?.registration_payment?.status === 'PAID'
+            || user?.status_pembayaran === 'Lunas';
+        if (!isPaymentProofUpload && !isRegistrationPaid) {
+            alert('Berkas akademik hanya dapat diunggah setelah pembayaran pendaftaran dikonfirmasi lunas.');
+            e.target.value = '';
+            return;
+        }
 
         const fileValidation = validateApplicantDocumentMetadata(file);
         if (!fileValidation.ok) {
@@ -1347,9 +1369,23 @@ export default function PortalKDJ() {
                         {wizardStep === 3 && (
                             <div className="space-y-6">
                                 <div className="border-l-4 border-[#06315b] pl-3">
-                                    <h2 className="text-base font-bold text-[#06315b]">3. Upload Berkas Pendaftaran</h2>
-                                    <p className="text-xs text-slate-500">Unggah file PDF/JPEG/PNG berukuran 1 byte–5 MB. Upload akademik dapat dilakukan sebelum pembayaran biaya pendaftaran.</p>
+                                    <h2 className="text-base font-bold text-[#06315b]">
+                                        {hasPaidRegistration ? '3. Upload Berkas Pendaftaran' : '3. Konfirmasi Data & Buat Tagihan'}
+                                    </h2>
+                                    <p className="text-xs text-slate-500">
+                                        {hasPaidRegistration
+                                            ? 'Pembayaran pendaftaran telah lunas. Silakan unggah berkas akademik wajib dalam format PDF/JPEG/PNG (maksimal 5 MB).'
+                                            : 'Lengkapi biodata dan pendidikan, lalu buat tagihan pendaftaran. Upload berkas akademik baru dibuka setelah pembayaran dikonfirmasi lunas.'}
+                                    </p>
                                 </div>
+
+                                {!hasPaidRegistration && (
+                                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-1">
+                                        <p className="font-bold">Upload berkas belum dibuka.</p>
+                                        <p>Anda dapat membuat tagihan dan membayar biaya pendaftaran terlebih dahulu. Setelah Finance mengonfirmasi pembayaran berstatus Lunas, tombol upload berkas akan tersedia.</p>
+                                        <p>Pastikan kode referral (bila ada) sudah diterapkan sebelum membuat tagihan karena diskon dicatat pada snapshot invoice.</p>
+                                    </div>
+                                )}
 
                                 <div className="space-y-4">
                                     {[
@@ -1388,11 +1424,13 @@ export default function PortalKDJ() {
                                                             </Link>
                                                         </div>
                                                     ) : (
-                                                        <p className="text-xs text-slate-400 mt-0.5">Belum ada file diunggah (PDF/JPG/PNG)</p>
+                                                        <p className="text-xs text-slate-400 mt-0.5">
+                                                            {hasPaidRegistration ? 'Belum ada file diunggah (PDF/JPG/PNG)' : 'Upload tersedia setelah pembayaran pendaftaran lunas.'}
+                                                        </p>
                                                     )}
                                                 </div>
 
-                                                {!isAcademicLocked && (
+                                                {!isAcademicLocked && hasPaidRegistration && (
                                                     <label className={`cursor-pointer px-4 py-2 text-xs font-bold rounded-lg shadow-sm transition shrink-0 ${
                                                         isCurrentUploading
                                                             ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
@@ -1474,9 +1512,19 @@ export default function PortalKDJ() {
                                     <button type="button" onClick={() => setWizardStep(2)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
                                         &lt; Kembali ke Pendidikan
                                     </button>
-                                    <button type="button" onClick={() => handleSaveStep(null)} disabled={loading || isAcademicLocked} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
-                                        {loading ? 'Mengirim...' : isAcademicLocked ? 'Formulir Dikunci' : 'Submit Pendaftaran & Lanjut Pembayaran'}
-                                    </button>
+                                    {isInitialSubmit ? (
+                                        <button type="button" onClick={() => handleSaveStep('initial_payment')} disabled={loading || isAcademicLocked} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
+                                            {loading ? 'Menyimpan...' : 'Simpan Data & Lanjut Pembayaran'}
+                                        </button>
+                                    ) : !hasPaidRegistration && hasExistingPaymentWorkflow ? (
+                                        <button type="button" onClick={() => setWizardStep(4)} disabled={loading} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
+                                            Lihat Tagihan & Lanjut Pembayaran
+                                        </button>
+                                    ) : (
+                                        <button type="button" onClick={() => handleSaveStep(null)} disabled={loading || isAcademicLocked || !hasPaidRegistration} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:bg-slate-200 disabled:text-slate-500 text-amber-400 text-sm font-bold rounded-lg transition shadow">
+                                            {loading ? 'Mengirim...' : isAcademicLocked ? 'Formulir Dikunci' : 'Submit Berkas untuk Verifikasi'}
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         )}

@@ -559,6 +559,25 @@ if (hasPayloadPhone) {
                 );
             }
 
+            const { data: registrationPayment, error: registrationPaymentError } = await supabase
+                .from('kdj_registration_payments')
+                .select('status')
+                .eq('pendaftar_id', currentRecord.id)
+                .maybeSingle();
+
+            if (registrationPaymentError) throw registrationPaymentError;
+            const isLegacyPaid = !registrationPayment && currentRecord.status_pembayaran === 'Lunas';
+            if (registrationPayment?.status !== 'PAID' && !isLegacyPaid) {
+                return NextResponse.json(
+                    {
+                        success: false,
+                        code: 'REGISTRATION_PAYMENT_REQUIRED',
+                        message: 'Pembayaran pendaftaran harus dikonfirmasi lunas sebelum berkas dikirim untuk verifikasi akademik.'
+                    },
+                    { status: 409 }
+                );
+            }
+
             const { data: docs, error: docsErr } = await supabase
                 .from('dokumen_pendaftar')
                 .select('jenis_dokumen')
@@ -581,10 +600,9 @@ if (hasPayloadPhone) {
                 );
             }
 
-            // A completed form is submitted for academic review independently
-            // of registration-fee payment. The first invoice RPC, however,
-            // accepts only Draft/draft_berkas, so the initial row is staged
-            // as draft_berkas and promoted after invoice creation succeeds.
+            // Academic review submission is allowed only after the registration
+            // invoice is confirmed PAID; invoice creation happens earlier while the
+            // applicant record remains in draft_berkas.
             statusBaru = isRevisionServer ? 'Revisi Diajukan' : 'Submitted';
         }
 
@@ -656,7 +674,9 @@ if (hasPayloadPhone) {
                 'kdj_start_registration_payment',
                 {
                     p_pendaftar_id: currentRecord.id,
-                    p_referral_code: isInitialFinalSubmit ? referralCode || null : null
+                    // Referral is snapshotted when the initial invoice is created, even though
+                    // academic-document submission happens only after the payment is confirmed PAID.
+                    p_referral_code: is_initial_submit && !isRevisionServer ? referralCode || null : null
                 }
             );
 
@@ -726,7 +746,7 @@ if (hasPayloadPhone) {
                         status: statusBaru,
                         note: isRevisionServer
                             ? 'Pendaftar telah memperbarui biodata dan berkas pendaftaran untuk pemeriksaan Admin.'
-                            : `Formulir pendaftaran ke ${updatedUser.pilihan_kampus} (${updatedUser.pilihan_jurusan || 'tanpa jurusan'}) beserta berkas awal telah dikirim. Pendaftar melanjutkan ke pembayaran.`
+                            : `Pembayaran pendaftaran telah lunas dan berkas awal untuk ${updatedUser.pilihan_kampus} (${updatedUser.pilihan_jurusan || 'tanpa jurusan'}) telah dikirim untuk verifikasi akademik.`
                     },
                     { retryOnNetworkError: true }
                 );

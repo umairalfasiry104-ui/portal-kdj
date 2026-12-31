@@ -46,7 +46,10 @@ assert.doesNotMatch(page, /ijazah_original_confirmed/);
 assert.match(page, /Scan Ijazah SMA \/ MA \/ Pesantren Sederajat/);
 assert.ok(page.includes("id: 'ijazah'") && page.includes('Scan Ijazah SMA / MA / Pesantren Sederajat') && page.includes("req: 'Wajib'"), 'Ijazah label and required badge must be exact.');
 assert.doesNotMatch(page, /SKL tidak diterima|IJAZAH ASLI/i);
-assert.match(page, /Submit Pendaftaran & Lanjut Pembayaran/);
+assert.match(page, /handleSaveStep\('initial_payment'\)/);
+assert.match(page, /Simpan Data & Lanjut Pembayaran/);
+assert.match(page, /Submit Berkas untuk Verifikasi/);
+assert.match(page, /!isAcademicLocked && hasPaidRegistration/);
 assert.match(page, /isMinorByBirthDate\(formData\.tanggal_lahir\)/);
 const minorHelper = page.match(/function isMinorByBirthDate\(dateOfBirth\) \{[\s\S]*?\n\}/)?.[0];
 assert.ok(minorHelper, 'Client minor helper must exist.');
@@ -79,7 +82,8 @@ assert.match(applicantRoute, /statusBaru = isRevisionServer \? 'Revisi Diajukan'
 assert.match(applicantRoute, /status_pendaftaran: isInitialFinalSubmit \? 'draft_berkas' : statusBaru/);
 assert.match(applicantRoute, /if \(isInitialFinalSubmit\)[\s\S]*?status_pendaftaran: 'Submitted'/);
 assert.match(applicantRoute, /EMAIL_ALREADY_REGISTERED/);
-assert.doesNotMatch(uploadRoute, /PAYMENT_NOT_PAID/);
+assert.match(uploadRoute, /REGISTRATION_PAYMENT_REQUIRED/);
+assert.match(applicantRoute, /REGISTRATION_PAYMENT_REQUIRED/);
 assert.match(uploadRoute, /validateApplicantDocumentMetadata/);
 assert.match(uploadRoute, /hasApplicantDocumentMagicBytes/);
 
@@ -114,6 +118,6 @@ assert.match(otpRequest, /phone/);
 
 console.log('[PASS] D-02a contract: shared client/server MIME and 5 MB validation plus server magic bytes.');
 console.log('[PASS] D-02a contract: three form pages, conditional passport, required Ijazah upload and minor consent.');
-console.log('[PASS] D-02a contract: draft academic upload before PAID and invoice creation after form submission.');
+console.log('[PASS] D-02a contract: invoice/referral snapshot before academic upload; PAID gates academic upload and final submit.');
 console.log('[PASS] D-02a contract: Admin passport upload RBAC and Viewer preview-only boundary.');
 console.log('[PASS] D-02a contract: legacy campus values and Admin Verifikator notification retry remain preserved.');
