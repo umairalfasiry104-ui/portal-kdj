@@ -23,6 +23,8 @@ const page = read('app', 'page.js');
 const departureSection = read('app', 'components', 'DeparturePaymentSection.jsx');
 const adminPage = read('app', 'admin', 'page.js');
 const adminDeparturePanel = read('app', 'admin', 'components', 'AdminDepartureReviewPanel.jsx');
+const refundAdminPanel = read('app', 'admin', 'components', 'AdminRefundManagementPanel.jsx');
+const adminSecurity = read('lib', 'security.js');
 
 // 1. Validasi Migration Database
 assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS public.kdj_departure_packages'));
@@ -181,6 +183,43 @@ assert.match(packageMasterPanel, /Fiqh Maliki/);
 assert.match(packageMasterPanel, /Markaz Lughah \(WISE University\)/);
 assert.match(packageMasterPanel, /Tidak tersedia aksi hapus permanen/);
 assert.match(adminPage, /AdminDeparturePackageMasterPanel/);
+// Applicant detail sixth-tab regression contract; this file is already part of npm test.
+const tabStart = adminPage.indexOf('<nav role="tablist" aria-label="Navigasi detail pendaftar"');
+const tabEnd = adminPage.indexOf('].map((tab) => (', tabStart);
+assert.ok(tabStart >= 0 && tabEnd > tabStart, 'Applicant detail tabs must exist.');
+const tabSource = adminPage.slice(tabStart, tabEnd);
+const labels = [...tabSource.matchAll(/label: '([^']+)'/g)].map((match) => match[1]);
+assert.deepEqual(labels, ['Data Diri', 'Kampus & Jurusan', 'Pembayaran', 'Berkas', 'Paket & Progres', 'Perubahan Paket & Refund']);
+assert.match(tabSource, /adminHasPermission\('departure\.payment\.read'\)[\s\S]*adminHasPermission\('departure\.payment\.review'\)[\s\S]*\['Super Admin', 'Admin Keuangan'\]/);
+assert.match(adminPage, /setActiveApplicantDetailTab\('data-diri'\)/);
+assert.match(adminPage, /overflow-x-auto whitespace-nowrap/);
+assert.match(adminPage, /tab\.id === 'perubahan-paket-refund'[\s\S]*border-amber-400[\s\S]*border-amber-200/);
+assert.match(adminPage, /Tindakan khusus perubahan order dan pengecualian keuangan; seluruh keputusan tercatat di log audit\./);
+assert.match(adminPage, /scrollIntoView\(\{ behavior: 'smooth'/);
+const actionStart = adminDeparturePanel.indexOf("if (viewMode === 'actions') {");
+const progressStart = adminDeparturePanel.indexOf('    return (\n        <>', actionStart);
+assert.ok(actionStart >= 0 && progressStart > actionStart);
+const actions = adminDeparturePanel.slice(actionStart, progressStart);
+const progress = adminDeparturePanel.slice(progressStart);
+assert.equal((adminDeparturePanel.match(/Ubah Paket Manual/g) || []).length, 1);
+assert.equal((adminDeparturePanel.match(/<AdminRefundManagementPanel/g) || []).length, 1);
+assert.match(actions, /Ubah Paket Manual[\s\S]*?Ubah Paket & Terbitkan Invoice Sisa/);
+assert.match(actions, /<AdminRefundManagementPanel[\s\S]*?onActiveRefundChange=\{onActiveRefundChange\}/);
+assert.doesNotMatch(progress, /Ubah Paket Manual|<AdminRefundManagementPanel/);
+assert.match(progress, /Exception batas pelunasan H-45/);
+assert.match(progress, /Status &amp; Verifikasi Cicilan Paket Keberangkatan/);
+assert.match(adminDeparturePanel, /manualPackageBlocked = !order\?\.id[\s\S]*?activeRefundLock/);
+assert.equal((refundAdminPanel.match(/Pengelolaan Refund Pengecualian/g) || []).length, 1);
+assert.match(refundAdminPanel, /new Set\(\['Super Admin', 'Admin Keuangan'\]\)/);
+assert.match(refundAdminPanel, /NON_REFUNDABLE[\s\S]*Riwayat Refund[\s\S]*Perbarui[\s\S]*Input Refund Pengecualian/);
+assert.match(refundAdminPanel, /grid gap-3 sm:grid-cols-2/);
+const roleBlock = (role) => { const start = adminSecurity.indexOf("'" + role + "': Object.freeze(["); const end = adminSecurity.indexOf('])', start); return start < 0 || end < 0 ? '' : adminSecurity.slice(start, end); };
+assert.doesNotMatch(roleBlock('Admin Viewer'), /departure\.payment\.(read|review)/);
+assert.doesNotMatch(roleBlock('Admin Verifikator'), /departure\.payment\.(read|review)/);
+assert.doesNotMatch(roleBlock('Admin Konsultan'), /departure\.payment\.(read|review)/);
+assert.match(roleBlock('Admin Keuangan'), /departure\.payment\.read[\s\S]*departure\.payment\.review/);
+console.log('[PASS] Applicant detail sixth tab, action cards rendered once, H-45 stays in progress, and existing payment/refund RBAC is unchanged.');
+
 console.log('[PASS] D-03b1 departure estimates use immutable referral snapshot; only explicitly flagged Platinum packages receive the extra discount.');
 
 console.log('=== ALL DEPARTURE PAYMENT & INSTALLMENT CONTRACT TESTS PASSED ===');

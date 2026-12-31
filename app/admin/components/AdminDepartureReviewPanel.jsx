@@ -57,7 +57,10 @@ export default function AdminDepartureReviewPanel({
     loading,
     reviewingInstallmentId,
     onReview,
-    onPackageChanged
+    onPackageChanged,
+    viewMode = 'progress',
+    activeRefundLock = true,
+    onActiveRefundChange
 }) {
     const [previewInstallment, setPreviewInstallment] = useState(null);
     const [rejectingInstallmentId, setRejectingInstallmentId] = useState(null);
@@ -75,7 +78,6 @@ export default function AdminDepartureReviewPanel({
     const [manualPackageBusy, setManualPackageBusy] = useState(false);
     const [manualPackageError, setManualPackageError] = useState('');
     const [manualPackageMessage, setManualPackageMessage] = useState('');
-    const [activeRefundLock, setActiveRefundLock] = useState(true);
     const effectivePermissions = Array.isArray(adminPermissions) ? adminPermissions : [];
     const canRead = adminRole === 'Super Admin' || effectivePermissions.includes('departure.payment.read');
     const canReview = adminRole === 'Super Admin' || effectivePermissions.includes('departure.payment.review');
@@ -93,7 +95,7 @@ export default function AdminDepartureReviewPanel({
     useEffect(() => {
         let active = true;
         const orderId = info?.order?.id;
-        if (!orderId || !canRead) {
+        if (!orderId || !canRead || viewMode !== 'progress') {
             return () => {
                 active = false;
             };
@@ -122,7 +124,7 @@ export default function AdminDepartureReviewPanel({
         return () => {
             active = false;
         };
-    }, [info?.order?.id, canRead]);
+    }, [info?.order?.id, canRead, viewMode]);
 
     if (statusPendaftaran !== 'Approved' || !canRead) {
         return null;
@@ -154,7 +156,8 @@ export default function AdminDepartureReviewPanel({
     const manualTargetPackage = activePackages.find((item) => item.id === manualPackageId) || null;
     const manualTargetTotal = Number(manualTargetPackage?.estimated_net_amount_idr ?? manualTargetPackage?.base_price_idr) || 0;
     const manualTargetRemaining = manualTargetTotal - paidAmount;
-    const manualPackageBlocked = activeRefundLock
+    const manualPackageBlocked = !order?.id
+        || activeRefundLock
         || pendingInstallments.length > 0
         || !manualTargetPackage
         || manualTargetPackage.id === order?.package_id
@@ -433,16 +436,101 @@ export default function AdminDepartureReviewPanel({
         );
     };
 
+    if (viewMode === 'actions') {
+        return (
+            <div className="min-w-0 space-y-5">
+                        {canReview && (
+                            <section id="admin-manual-package-change" className="min-w-0 scroll-mt-5 rounded-xl border border-amber-200 bg-amber-50/60 p-3 sm:p-4 space-y-3">
+                                <div>
+                                    <h4 className="text-xs font-extrabold text-[#06315b]">Ubah Paket Manual</h4>
+                                    <p className="mt-1 text-[10px] text-slate-600">
+                                        Hanya Super Admin dan Admin Keuangan. Perubahan ini mengganti invoice aktif dan menerbitkan satu invoice sebesar seluruh sisa tagihan.
+                                    </p>
+                                    <p className="mt-1 text-[10px] text-slate-600">Daftar tujuan dibatasi pada paket aktif yang eligible untuk kampus dan jurusan pendaftar.</p>
+                                </div>
+                                <form onSubmit={submitManualPackageChange} className="grid min-w-0 gap-3 sm:grid-cols-2">
+                                    <label className="block text-xs font-semibold text-slate-700">
+                                        Paket aktif tujuan
+                                        <select
+                                            value={manualPackageId}
+                                            onChange={(event) => {
+                                                setManualPackageId(event.target.value);
+                                                setManualPackageError('');
+                                            }}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm"
+                                            required
+                                        >
+                                            <option value="">Pilih paket tujuan</option>
+                                            {activePackages.map((item) => (
+                                                <option key={item.id} value={item.id}>{item.name} — {formatRupiah(item.estimated_net_amount_idr ?? item.base_price_idr)}</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs">
+                                        <p className="font-bold text-slate-600">Preview saldo setelah perubahan</p>
+                                        <p className="mt-1 text-slate-600">Sudah diverifikasi: <strong>{formatRupiah(paidAmount)}</strong></p>
+                                        <p className="mt-1 text-slate-600">Harga paket baru: <strong>{formatRupiah(manualTargetTotal)}</strong></p>
+                                        <p className="mt-1 font-extrabold text-[#06315b]">
+                                            Sisa invoice baru: {formatRupiah(Math.max(0, manualTargetRemaining))}
+                                        </p>
+                                    </div>
+                                    {pendingInstallments.length > 0 && (
+                                        <p className="rounded-lg border border-amber-300 bg-white p-2 text-[11px] font-semibold text-amber-900 sm:col-span-2">
+                                            Masih ada {pendingInstallments.length} cicilan pending. Review atau tolak seluruhnya sebelum mengubah paket.
+                                        </p>
+                                    )}
+                                    {manualTargetPackage && manualTargetTotal < paidAmount && (
+                                        <p className="rounded-lg border border-red-200 bg-red-50 p-2 text-[11px] font-semibold text-red-800 sm:col-span-2">
+                                            Harga baru lebih rendah dari pembayaran. Kelebihan bayar harus ditangani melalui Refund D-04; invoice baru tidak akan diterbitkan.
+                                        </p>
+                                    )}
+                                    {manualTargetPackage && manualTargetTotal === paidAmount && (
+                                        <p className="rounded-lg border border-amber-300 bg-white p-2 text-[11px] font-semibold text-amber-900 sm:col-span-2">
+                                            Harga baru tepat sama dengan pembayaran. Penyelesaian harus dilakukan manual tanpa menerbitkan invoice Rp0.
+                                        </p>
+                                    )}
+                                    <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
+                                        Alasan perubahan (wajib, minimal 3 karakter)
+                                        <textarea
+                                            value={manualPackageReason}
+                                            onChange={(event) => setManualPackageReason(event.target.value)}
+                                            minLength={3}
+                                            maxLength={1000}
+                                            required
+                                            rows={2}
+                                            placeholder="Tuliskan alasan perubahan paket dan persetujuan operasional."
+                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs"
+                                        />
+                                    </label>
+                                    <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                                        <button
+                                            type="submit"
+                                            disabled={manualPackageBusy || manualPackageBlocked || manualPackageReason.trim().length < 3}
+                                            className="rounded-lg bg-[#06315b] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                                        >
+                                            {manualPackageBusy ? 'Mengubah paket...' : 'Ubah Paket & Terbitkan Invoice Sisa'}
+                                        </button>
+                                        {manualPackageError && <p role="alert" className="text-xs font-semibold text-red-700">{manualPackageError}</p>}
+                                        {manualPackageMessage && <p role="status" className="text-xs font-semibold text-emerald-700">{manualPackageMessage}</p>}
+                                    </div>
+                                </form>
+                            </section>
+                        )}
+                <div id="admin-refund-exception" className="min-w-0 scroll-mt-5">
+                    <AdminRefundManagementPanel
+                        adminRole={adminRole}
+                        pendaftarId={pendaftarId}
+                        order={order}
+                        packages={activePackages}
+                        onActiveRefundChange={onActiveRefundChange}
+                        onPackageChanged={onPackageChanged}
+                    />
+                </div>
+            </div>
+        );
+    }
     return (
         <>
-            <AdminRefundManagementPanel
-                adminRole={adminRole}
-                pendaftarId={pendaftarId}
-                order={order}
-                packages={activePackages}
-                onActiveRefundChange={setActiveRefundLock}
-                onPackageChanged={onPackageChanged}
-            />
             <section
                 aria-label="Status & Verifikasi Cicilan Paket Keberangkatan"
                 className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 space-y-4"
@@ -519,83 +607,7 @@ export default function AdminDepartureReviewPanel({
                             </div>
                         </div>
 
-                        {canReview && (
-                            <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 sm:p-4 space-y-3">
-                                <div>
-                                    <h4 className="text-xs font-extrabold text-[#06315b]">Ubah Paket Manual</h4>
-                                    <p className="mt-1 text-[10px] text-slate-600">
-                                        Hanya Super Admin dan Admin Keuangan. Perubahan ini mengganti invoice aktif dan menerbitkan satu invoice sebesar seluruh sisa tagihan.
-                                    </p>
-                                    <p className="mt-1 text-[10px] text-slate-600">Daftar tujuan dibatasi pada paket aktif yang eligible untuk kampus dan jurusan pendaftar.</p>
-                                </div>
-                                <form onSubmit={submitManualPackageChange} className="grid gap-3 sm:grid-cols-2">
-                                    <label className="block text-xs font-semibold text-slate-700">
-                                        Paket aktif tujuan
-                                        <select
-                                            value={manualPackageId}
-                                            onChange={(event) => {
-                                                setManualPackageId(event.target.value);
-                                                setManualPackageError('');
-                                            }}
-                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm"
-                                            required
-                                        >
-                                            <option value="">Pilih paket tujuan</option>
-                                            {activePackages.map((item) => (
-                                                <option key={item.id} value={item.id}>{item.name} — {formatRupiah(item.estimated_net_amount_idr ?? item.base_price_idr)}</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                    <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs">
-                                        <p className="font-bold text-slate-600">Preview saldo setelah perubahan</p>
-                                        <p className="mt-1 text-slate-600">Sudah diverifikasi: <strong>{formatRupiah(paidAmount)}</strong></p>
-                                        <p className="mt-1 text-slate-600">Harga paket baru: <strong>{formatRupiah(manualTargetTotal)}</strong></p>
-                                        <p className="mt-1 font-extrabold text-[#06315b]">
-                                            Sisa invoice baru: {formatRupiah(Math.max(0, manualTargetRemaining))}
-                                        </p>
-                                    </div>
-                                    {pendingInstallments.length > 0 && (
-                                        <p className="rounded-lg border border-amber-300 bg-white p-2 text-[11px] font-semibold text-amber-900 sm:col-span-2">
-                                            Masih ada {pendingInstallments.length} cicilan pending. Review atau tolak seluruhnya sebelum mengubah paket.
-                                        </p>
-                                    )}
-                                    {manualTargetPackage && manualTargetTotal < paidAmount && (
-                                        <p className="rounded-lg border border-red-200 bg-red-50 p-2 text-[11px] font-semibold text-red-800 sm:col-span-2">
-                                            Harga baru lebih rendah dari pembayaran. Kelebihan bayar harus ditangani melalui Refund D-04; invoice baru tidak akan diterbitkan.
-                                        </p>
-                                    )}
-                                    {manualTargetPackage && manualTargetTotal === paidAmount && (
-                                        <p className="rounded-lg border border-amber-300 bg-white p-2 text-[11px] font-semibold text-amber-900 sm:col-span-2">
-                                            Harga baru tepat sama dengan pembayaran. Penyelesaian harus dilakukan manual tanpa menerbitkan invoice Rp0.
-                                        </p>
-                                    )}
-                                    <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
-                                        Alasan perubahan (wajib, minimal 3 karakter)
-                                        <textarea
-                                            value={manualPackageReason}
-                                            onChange={(event) => setManualPackageReason(event.target.value)}
-                                            minLength={3}
-                                            maxLength={1000}
-                                            required
-                                            rows={2}
-                                            placeholder="Tuliskan alasan perubahan paket dan persetujuan operasional."
-                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs"
-                                        />
-                                    </label>
-                                    <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                                        <button
-                                            type="submit"
-                                            disabled={manualPackageBusy || manualPackageBlocked || manualPackageReason.trim().length < 3}
-                                            className="rounded-lg bg-[#06315b] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
-                                        >
-                                            {manualPackageBusy ? 'Mengubah paket...' : 'Ubah Paket & Terbitkan Invoice Sisa'}
-                                        </button>
-                                        {manualPackageError && <p role="alert" className="text-xs font-semibold text-red-700">{manualPackageError}</p>}
-                                        {manualPackageMessage && <p role="status" className="text-xs font-semibold text-emerald-700">{manualPackageMessage}</p>}
-                                    </div>
-                                </form>
-                            </section>
-                        )}
+
 
                         {canRead && (
                             <section className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 sm:p-4 space-y-3">
