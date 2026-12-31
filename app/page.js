@@ -1107,8 +1107,9 @@ export default function PortalKDJ() {
                                         )}
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">Email Aktif <span className="text-red-500">*</span></label>
+                                        <label htmlFor="registration-email" className="block text-xs font-semibold text-slate-700 mb-1.5">Email Aktif <span className="text-red-500">*</span></label>
                                         <input
+                                            id="registration-email"
                                             type="email"
                                             autoComplete="email"
                                             maxLength={254}

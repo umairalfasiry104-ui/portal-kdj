@@ -42,7 +42,7 @@ assert.ok(!h45Migration.includes('CREATE OR REPLACE FUNCTION public.kdj_admin_re
     'D-03a2 must not add H-45 validation to proof review.');
 
 assert.ok(api.includes('requireAdminSession'));
-assert.ok(api.includes("'Super Admin', 'Admin Verifikator', 'Admin Viewer'"));
+assert.ok(api.includes("const VIEW_ROLES = ['Super Admin', 'Admin Keuangan']"));
 assert.ok(api.includes("supabase.rpc('kdj_admin_list_departure_h45_followups')"));
 assert.ok(api.includes('phone_masked: maskPhone(whatsapp)'));
 assert.ok(!api.includes('callWaBotApi'), 'Monitoring API must not send WhatsApp messages');

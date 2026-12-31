@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, requireAdminSession } from '@/lib/security';
 
-const VIEW_ROLES = ['Super Admin', 'Admin Verifikator', 'Admin Viewer'];
+const VIEW_ROLES = ['Super Admin', 'Admin Keuangan'];
 
 function maskPhone(value) {
     const digits = String(value || '').replace(/\D/g, '');

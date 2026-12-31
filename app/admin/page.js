@@ -1241,13 +1241,15 @@ useEffect(() => {
           { id: 'leads-incomplete', label: 'Leads login & belum lengkap', icon: 'userSearch', count: pendaftarList.filter((item) => !isCompleteCalonMahasiswa(item, item.has_financial_record)).length }
         ] : []),
         ...(canAccessJadwalTab(adminUser?.role) ? [{ id: 'jadwal', label: 'Jadwal Konsultasi', icon: 'calendar', count: jadwalList.length }] : []),
-        ...(canAccessLeadQualificationTab(adminUser?.role) ? [{ id: 'lead-qualification', label: 'Kualifikasi Lead', icon: 'target' }] : [])
+        ...(canAccessLeadQualificationTab(adminUser?.role) ? [{ id: 'lead-qualification', label: 'Kualifikasi Lead', icon: 'target' }] : []),
+        ...(canAccessHandoverTab(adminUser?.role) ? [{ id: 'handover', label: 'Handover & Percakapan', icon: 'clipboard' }] : [])
       ]
     },
     {
       title: 'Keberangkatan',
       items: [
         ...(adminUser?.role === 'Super Admin' ? [{ id: 'departure-batches', label: 'Gelombang Keberangkatan', icon: 'plane' }] : []),
+        ...(adminUser?.role === 'Super Admin' ? [{ id: 'departure-packages', label: 'Master Paket', icon: 'tag' }] : []),
         ...(canViewDeparturePayments(adminUser?.role) ? [{ id: 'departure-followups', label: 'Monitoring Pelunasan', icon: 'wallet' }] : [])
       ]
     },
@@ -1267,6 +1269,7 @@ useEffect(() => {
       title: 'Monitoring & Tim',
       items: [
         ...(adminUser?.role === 'Super Admin' ? [{ id: 'followups', label: 'Follow Up', icon: 'send' }, { id: 'system', label: 'Monitoring Sistem', icon: 'activity' }] : []),
+        ...(adminUser?.role === 'Super Admin' ? [{ id: 'lead-retention', label: 'Retensi Data Lead', icon: 'archive' }] : []),
         ...(canAccessAdminsTab(adminUser?.role) ? [{ id: 'admins', label: 'Tim Admin', icon: 'users', count: adminList.length }] : []),
         ...(['Super Admin', 'Admin Konsultan', 'Admin Viewer'].includes(adminUser?.role) ? [{ id: 'daily-report', label: 'Laporan Harian Bot', icon: 'clipboard' }] : [])
       ]
@@ -1353,10 +1356,11 @@ useEffect(() => {
 
             <form onSubmit={handleLoginAdmin} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-[#06315b] mb-1">
+                <label htmlFor="admin-login-identifier" className="block text-xs font-bold text-[#06315b] mb-1">
                   Username atau Email Admin
                 </label>
                 <input
+                  id="admin-login-identifier"
                   type="text"
                   required
                   autoComplete="username"
@@ -1368,10 +1372,11 @@ useEffect(() => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#06315b] mb-1">
+                <label htmlFor="admin-login-password" className="block text-xs font-bold text-[#06315b] mb-1">
                   Password
                 </label>
                 <input
+                  id="admin-login-password"
                   type="password"
                   required
                   autoComplete="current-password"
@@ -2623,6 +2628,7 @@ useEffect(() => {
             {activeTab === 'followups' && adminUser.role === 'Super Admin' && <AdminFollowupsPanel />}
             {activeTab === 'lead-qualification' && canAccessLeadQualificationTab(adminUser) && <AdminLeadQualificationPanel isReadOnly={!adminHasPermission(adminUser, 'lead.qualification.manage')} />}
             {activeTab === 'lead-retention' && adminUser.role === 'Super Admin' && <AdminLeadRetentionPanel />}
+            {activeTab === 'handover' && canAccessHandoverTab(adminUser?.role) && <AdminHandoverPanel adminUser={adminUser} />}
             {activeTab === 'daily-report' && (adminUser.role === 'Super Admin' || adminUser.permissions?.includes('reports.daily.read')) && <AdminDailyReportPanel isSuperAdmin={adminUser.role === 'Super Admin'} />}
             {activeTab === 'departure-followups' && canViewDeparturePayments(adminUser.role) && <AdminDepartureFollowupPanel />}
             {activeTab === 'departure-batches' && adminUser.role === 'Super Admin' && <AdminDepartureBatchPanel />}

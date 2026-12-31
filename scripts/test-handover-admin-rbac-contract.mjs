@@ -11,6 +11,7 @@ const listRoute = read('app/api/admin/handovers/route.js');
 const transitionRoute = read('app/api/admin/handovers/[id]/transition/route.js');
 const messagesRoute = read('app/api/admin/handovers/[id]/messages/route.js');
 const panel = read('app/admin/components/AdminHandoverPanel.jsx');
+const adminPage = read('app/admin/page.js');
 
 const permissionBlock = security.slice(security.indexOf('export const ADMIN_PERMISSIONS'), security.indexOf('const ROLE_PERMISSION_MAP'));
 assert.ok(permissionBlock.includes("'handover.read'"));
@@ -58,6 +59,8 @@ assert.ok(!viewer.includes("'pendaftar.notification.retry'"));
 
 assert.ok(access.includes("export function canAccessHandoverTab(role)"));
 assert.ok(access.includes("['Super Admin', 'Admin Konsultan'].includes(role)"));
+assert.match(adminPage, /canAccessHandoverTab\(adminUser\?\.role\) \? \[\{ id: 'handover'/);
+assert.match(adminPage, /activeTab === 'handover' && canAccessHandoverTab\(adminUser\?\.role\) && <AdminHandoverPanel adminUser=\{adminUser\} \/>/);
 assert.ok(listRoute.includes("requireAdminPermission(req, 'handover.read')"));
 assert.ok(listRoute.includes('bot_chats: botChats'));
 assert.ok(transitionRoute.includes("!episode && ['TAKE_OVER', 'PAUSE_BOT'].includes(action)"));

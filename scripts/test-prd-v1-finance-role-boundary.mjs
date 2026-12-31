@@ -43,7 +43,8 @@ const financeDtoBlock = adminPendaftarRoute.match(/if \(canReadFinance\) \{([\s\
 assert.match(financeDtoBlock, /status_pendaftaran: item\.status_pendaftaran/);
 assert.doesNotMatch(financeDtoBlock, /dokumen_pendaftar|no_paspor|alamat_lengkap|no_wa_orang_tua_wali/);
 assert.match(departureReviewRoute, /hasAdminPermission\(auth\.admin, 'departure\.payment\.review'\)/);
-assert.match(departureFollowupRoute, /const VIEW_ROLES = \['Super Admin', 'Admin Verifikator', 'Admin Viewer'\]/);
+assert.match(departureFollowupRoute, /const VIEW_ROLES = \['Super Admin', 'Admin Keuangan'\]/);
+assert.doesNotMatch(departureFollowupRoute, /'Admin Verifikator'|'Admin Viewer'/);
 assert.match(departureFollowupRoute, /requireAdminSession\(req\)/);
 assert.doesNotMatch(departureFollowupRoute, /\.insert\s*\(|\.update\s*\(|\.delete\s*\(/);
 assert.match(statusPanel, /const canView = role === 'Super Admin' || effectivePermissions.includes\('pendaftar.notification.read'\)/);
