@@ -317,22 +317,7 @@ export async function POST(req) {
       );
     }
 
-    let cleanAdminNote = existing.catatan_admin || '';
-    if (catatan_admin !== undefined && catatan_admin !== null) {
-      if (typeof catatan_admin !== 'string' || catatan_admin.length > 2000) {
-        return NextResponse.json(
-          { success: false, message: 'Catatan berkas harus berupa teks maksimal 2.000 karakter.' },
-          { status: 400 }
-        );
-      }
-      cleanAdminNote = catatan_admin.trim();
-    }
-    if (hasEmergencyOverride) {
-      cleanAdminNote = [cleanAdminNote, 'Override Status Darurat: ' + override_reason.trim()].filter(Boolean).join('\n');
-    }
-    if (cleanAdminNote.length > 2000) {
-      return NextResponse.json({ success: false, message: 'Gabungan catatan dan alasan override maksimal 2.000 karakter.' }, { status: 400 });
-    }
+
 
     const docIds = [];
     const seenDocIds = new Set();
@@ -370,6 +355,23 @@ export async function POST(req) {
         { success: false, message: 'Data pendaftar tidak ditemukan.' },
         { status: 404 }
       );
+    }
+
+    let cleanAdminNote = existing.catatan_admin || '';
+    if (catatan_admin !== undefined && catatan_admin !== null) {
+      if (typeof catatan_admin !== 'string' || catatan_admin.length > 2000) {
+        return NextResponse.json(
+          { success: false, message: 'Catatan berkas harus berupa teks maksimal 2.000 karakter.' },
+          { status: 400 }
+        );
+      }
+      cleanAdminNote = catatan_admin.trim();
+    }
+    if (hasEmergencyOverride) {
+      cleanAdminNote = [cleanAdminNote, 'Override Status Darurat: ' + override_reason.trim()].filter(Boolean).join('\n');
+    }
+    if (cleanAdminNote.length > 2000) {
+      return NextResponse.json({ success: false, message: 'Gabungan catatan dan alasan override maksimal 2.000 karakter.' }, { status: 400 });
     }
 
     const { data: paymentLedger, error: paymentLedgerError } = await supabase
@@ -526,7 +528,7 @@ export async function POST(req) {
       notification_id: updatedRecord?.notification_id || null
     });
   } catch (error) {
-    console.error('[-] Error /api/admin/pendaftar POST:', error?.code, error?.message);
+    console.error('[-] Error /api/admin/pendaftar POST:', { code: error?.code ?? null });
     return NextResponse.json(
       { success: false, message: 'Gagal memperbarui data pendaftar.' },
       { status: 500 }
