@@ -199,7 +199,7 @@ assert.match(page, /Verifikasi Kode OTP/);
 assert.match(page, /emailAuthStep === 3/);
 assert.match(page, /needsPhone === true/);
 assert.match(page, /Lanjutkan ke Formulir Pendaftaran/);
-assert.match(page, /Email ini disimpan sebagai kontak utama/);
+assert.match(page, /Email berasal dari verifikasi Email OTP atau penautan Super Admin/);
 assert.doesNotMatch(page, /Login melalui Email OTP belum diaktifkan/);
 assert.match(page, /const handleSaveStep = async \(nextStep\)/);
 assert.match(page, /wizardStep === 1/);

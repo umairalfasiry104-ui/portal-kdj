@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, requireAdminSession, hasAdminPermission, callWaBotApi } from '@/lib/security';
+import { getRegistrationStatusEmailLabel } from '@/lib/registration-status-email-template.mjs';
+import { sendRegistrationStatusEmailSafely } from '@/lib/registration-status-notification.mjs';
 
 function formatRupiah(number) {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(number);
@@ -111,6 +113,30 @@ export async function POST(req) {
             } catch (notifyErr) {
                 console.error(`[-] Gagal kirim WA cicilan ke ${phone}:`, notifyErr.message);
             }
+        }
+
+        // Email hanya ditujukan ke H1 pendaftar; penerima WhatsApp di atas tetap utuh.
+        try {
+            const applicantId = order.pendaftar_id;
+            if (typeof applicantId === 'string') {
+                const { data: applicantEmailRecord, error: applicantEmailError } = await supabase
+                    .from('pendaftar')
+                    .select('email')
+                    .eq('id', applicantId)
+                    .maybeSingle();
+                if (applicantEmailError) throw applicantEmailError;
+
+                await sendRegistrationStatusEmailSafely({
+                    email: applicantEmailRecord?.email,
+                    applicantName: pendaftarName,
+                    statusLabel: getRegistrationStatusEmailLabel(notifyStatus),
+                    note: notifyNote
+                });
+            }
+        } catch (emailError) {
+            console.error('[-] Gagal mengirim email status cicilan:', {
+                code: emailError?.safeCode || emailError?.code || 'EMAIL_NOTIFICATION_FAILED'
+            });
         }
 
         return NextResponse.json({

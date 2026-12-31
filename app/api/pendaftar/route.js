@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { normalizeApplicantDocumentType } from '@/lib/applicant-document-validation.js';
 import { getMissingRejectedApplicantDocumentTypes } from '@/lib/pendaftar-completeness.js';
+import { getRegistrationStatusEmailLabel } from '@/lib/registration-status-email-template.mjs';
+import { sendRegistrationStatusEmailSafely } from '@/lib/registration-status-notification.mjs';
 import {
     getSupabaseAdmin,
     getUserSession,
@@ -480,7 +482,7 @@ if (hasPayloadPhone) {
         const supabase = getSupabaseAdmin();
         const { data: currentRecord, error: fetchErr } = await supabase
             .from('pendaftar')
-            .select('id, no_wa, status_pendaftaran, status_pembayaran, bukti_bayar_url, pilihan_kampus, pilihan_jurusan, parent_consent_at')
+            .select('id, no_wa, email, nama_lengkap, status_pendaftaran, status_pembayaran, bukti_bayar_url, pilihan_kampus, pilihan_jurusan, parent_consent_at')
             // Identitas utama berasal dari UUID sesi, bukan payload browser.
             // Filter nomor tambahan mengikat ulang record ke nomor sesi.
             .eq('id', session.sub)
@@ -501,6 +503,17 @@ if (hasPayloadPhone) {
                 { success: false, message: 'Data pendaftar tidak ditemukan.' },
                 { status: 404 }
             );
+        }
+
+        const storedEmail = typeof currentRecord.email === 'string'
+            ? currentRecord.email.trim().toLowerCase()
+            : '';
+        if (cleanEmail !== storedEmail) {
+            return NextResponse.json({
+                success: false,
+                code: 'EMAIL_CHANGE_REQUIRES_ADMIN_LINK',
+                message: 'Email tidak dapat diubah langsung melalui formulir. Untuk menautkan atau memperbarui email, hubungi Admin KDJ agar email diverifikasi atau ditautkan terlebih dahulu.'
+            }, { status: 409 });
         }
 
         const rawMajorValue = typeof pilihan_jurusan === 'string' ? pilihan_jurusan.trim() : '';
@@ -544,7 +557,6 @@ if (hasPayloadPhone) {
                 !tanggal_lahir ||
                 !cleanParentName ||
                 !cleanParentPhone ||
-                !cleanEmail ||
                 !cleanAlamat ||
                 !cleanSekolah ||
                 !parsedTahunLulus ||
@@ -653,7 +665,6 @@ if (hasPayloadPhone) {
             jenis_kelamin: cleanGender,
             no_paspor: cleanPassportStatus === 'SUDAH_ADA' ? cleanPaspor : null,
             passport_status: cleanPassportStatus,
-            email: cleanEmail || null,
             is_minor: isMinor,
             parent_consent_granted: parentConsentGranted,
             parent_consent_at: parentConsentGranted
@@ -781,6 +792,27 @@ if (hasPayloadPhone) {
                 correlationId = botRes.correlationId;
             } catch (waErr) {
                 console.error('[-] Gagal mengirim notifikasi WA saat final submit:', waErr.message);
+            }
+        }
+
+        if (
+            is_final_submit === true
+            && currentRecord.status_pendaftaran !== responseUser.status_pendaftaran
+        ) {
+            try {
+                await sendRegistrationStatusEmailSafely({
+                    email: responseUser.email,
+                    applicantName: responseUser.nama_lengkap || 'Calon Mahasiswa',
+                    statusLabel: getRegistrationStatusEmailLabel(responseUser.status_pendaftaran),
+                    campus: responseUser.pilihan_kampus,
+                    note: responseUser.status_pendaftaran === 'Revisi Diajukan'
+                        ? 'Revisi biodata dan berkas telah diterima dan menunggu pemeriksaan Admin.'
+                        : 'Berkas pendaftaran telah dikirim dan menunggu verifikasi Admin.'
+                });
+            } catch (emailError) {
+                console.error('[-] Gagal mengirim email status final submit:', {
+                    code: emailError?.safeCode || 'EMAIL_NOTIFICATION_FAILED'
+                });
             }
         }
 
