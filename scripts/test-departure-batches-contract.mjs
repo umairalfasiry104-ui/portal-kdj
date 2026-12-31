@@ -18,6 +18,7 @@ const customerPaymentUi = read('app', 'components', 'DeparturePaymentSection.jsx
 const adminPaymentReview = read('app', 'api', 'admin', 'departure-payments', 'review', 'route.js');
 const adminPage = read('app', 'admin', 'page.js');
 const access = read('app', 'admin', 'lib', 'admin-access.js');
+const security = read('lib', 'security.js');
 
 assert.match(migration, /CREATE TABLE public\.kdj_departure_batches/);
 assert.match(migration, /CREATE OR REPLACE FUNCTION public\.kdj_get_departure_h45_followup_status/);
@@ -65,7 +66,7 @@ assert.ok(h45Migration.includes('bound_confirmed_departure_date = v_batch.confir
 assert.ok(h45Migration.includes('H45_EXCEPTION_INVALIDATED_BY_DATE_CHANGE'));
 
 assert.match(api, /requireAdminSession/);
-assert.match(api, /'Super Admin', 'Admin Verifikator', 'Admin Viewer'/);
+assert.match(api, /const VIEW_ROLES = \['Super Admin', 'Admin Keuangan'\]/);
 assert.match(api, /KDJ_DEPARTURE_BATCH_FEATURE_ENABLED !== 'true'/);
 assert.match(api, /supabase\.rpc\('kdj_admin_list_departure_h45_followups'\)/);
 assert.match(api, /const \{ whatsapp, \.\.\.safeRow \} = row/);
@@ -73,10 +74,21 @@ assert.match(api, /phone_masked: maskPhone\(whatsapp\)/);
 assert.ok(!api.includes('callWaBotApi'));
 assert.ok(!/\.insert\s*\(|\.update\s*\(|\.delete\s*\(/.test(api));
 
-assert.match(access, /function canViewDeparturePayments/);
+assert.match(access, /canViewDeparturePayments\(role\)[\s\S]*?\['Super Admin', 'Admin Keuangan'\]/);
+const financePermissions = security.match(/'Admin Keuangan': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
+const verifierPermissions = security.match(/'Admin Verifikator': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
+const viewerPermissions = security.match(/'Admin Viewer': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
+assert.match(financePermissions, /departure\.payment\.read/);
+assert.match(financePermissions, /departure\.payment\.review/);
+assert.doesNotMatch(verifierPermissions, /departure\.payment\.(read|review)/);
+assert.doesNotMatch(viewerPermissions, /departure\.payment\.(read|review)/);
 assert.match(adminPage, /canViewDeparturePayments\(adminUser\?\.role\) \? \[\{ id: 'departure-followups'/);
 assert.match(adminPage, /onClick=\{\(\) => handleNavigateTab\(item\.id\)\}/);
 assert.match(adminPage, /activeTab === 'departure-followups' && canViewDeparturePayments\(adminUser\.role\) && <AdminDepartureFollowupPanel \/>/);
+assert.match(adminPage, /adminUser\?\.role === 'Super Admin' \? \[\{ id: 'departure-packages'/);
+assert.match(adminPage, /adminUser\?\.role === 'Super Admin' \? \[\{ id: 'lead-retention'/);
+assert.match(adminPage, /canAccessHandoverTab\(adminUser\?\.role\) \? \[\{ id: 'handover'/);
+assert.match(adminPage, /activeTab === 'handover' && canAccessHandoverTab\(adminUser\?\.role\) && <AdminHandoverPanel adminUser=\{adminUser\} \/>/);
 
 assert.match(batchApi, /requireAdminSession/);
 assert.match(batchApi, /auth\.admin\?\.role !== 'Super Admin'/);
