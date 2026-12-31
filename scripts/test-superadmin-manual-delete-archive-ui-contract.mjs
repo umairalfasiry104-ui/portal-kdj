@@ -114,6 +114,35 @@ assert.equal(helper.isCompleteCalonMahasiswa(complete, false), true);
 assert.equal(helper.isCompleteCalonMahasiswa(incomplete, false), false);
 assert.equal(helper.isCompleteCalonMahasiswa(incomplete, true), true);
 
+// Thirteen-stage admin filter, badges and list-layout regression checks.
+assert.equal(helper.CANONICAL_PENDAFTAR_STATUSES.length, 13);
+assert.deepEqual(helper.CANONICAL_PENDAFTAR_STATUSES.map((item) => item.stage), Array.from({ length: 13 }, (_, index) => index + 1));
+assert.deepEqual(helper.CANONICAL_PENDAFTAR_STATUSES.map((item) => item.tone), ['slate', 'slate', 'indigo', 'emerald', 'indigo', 'emerald', 'rose', 'indigo', 'amber', 'emerald', 'emerald', 'amber', 'emerald']);
+const stageThree = helper.getCanonicalPendaftarDisplayStatus({}, { registrationPayment: { status: "PROOF_SUBMITTED" } });
+assert.deepEqual({ stage: stageThree.stage, code: stageThree.code, shortLabel: stageThree.shortLabel, tone: stageThree.tone }, { stage: 3, code: "REGISTRATION_PROOF_SUBMITTED", shortLabel: "Bukti Bayar", tone: "indigo" });
+const filterStart = adminPage.indexOf("<select value={pendaftarStatusFilter}");
+const filterEnd = adminPage.indexOf("</select>", filterStart);
+const adminStatusFilter = filterStart >= 0 && filterEnd >= 0 ? adminPage.slice(filterStart, filterEnd + "</select>".length) : "";
+assert.ok(adminStatusFilter, 'Applicant and incomplete-lead lists must share the canonical status filter.');
+assert.equal((adminStatusFilter.match(/<optgroup/g) || []).length, 3);
+assert.equal(adminStatusFilter.split('value={status.code}').length - 1, 3);
+assert.ok(adminStatusFilter.includes('Pendaftaran & Bayar') && adminStatusFilter.includes('Verifikasi Berkas') && adminStatusFilter.includes('Paket & Keberangkatan'));
+assert.doesNotMatch(adminStatusFilter, /draft_berkas|Leads Baru|Submitted|Approved|Rejected/);
+assert.ok(adminPage.includes('item.canonical_status?.code === pendaftarStatusFilter'));
+assert.ok(adminPage.includes('canonicalStatus.stage}/13 {canonicalStatus.shortLabel'));
+assert.ok(adminPage.includes('title={canonicalStatus.label}'));
+assert.ok(adminPage.includes('selectedUser.canonical_status?.label'));
+assert.ok(adminPage.includes("disabled={!adminHasPermission('pendaftar.verification.read')}"));
+assert.equal((adminPage.match(/aria-label="Tutup notifikasi"/g) || []).length, 2);
+assert.match(adminPage, /sticky top-0 z-10 shrink-0 border-b border-slate-200 bg-white/);
+assert.match(adminPage, /pb-6 scroll-pb-6/);
+assert.match(adminPage, /px-3 pt-4 pb-10/);
+assert.match(adminPage, /whitespace-normal break-words text-sm font-extrabold/);
+assert.ok(adminPage.includes("h-[calc(100dvh-280px)]") && adminPage.includes("lg:h-[calc(100dvh-290px)]"));
+assert.ok(adminPage.includes('Kampus:') && adminPage.includes('item.pilihan_kampus'));
+console.log('[PASS] Canonical 13-stage filter/badges and list clipping, header, feedback and sidebar UX regression checks.');
+
+
 assert.match(portal, /<label htmlFor="registration-email"/);
 assert.match(portal, /id="registration-email"/);
 assert.match(adminPage, /<label htmlFor="admin-login-identifier"/);
