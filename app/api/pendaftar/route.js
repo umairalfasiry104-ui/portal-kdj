@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { normalizeApplicantDocumentType } from '@/lib/applicant-document-validation.js';
+import { getMissingRejectedApplicantDocumentTypes } from '@/lib/pendaftar-completeness.js';
 import {
     getSupabaseAdmin,
     getUserSession,
@@ -607,26 +608,10 @@ if (hasPayloadPhone) {
             }
 
             if (isRevisionServer) {
-                const reviewTypes = cleanPassportStatus === 'SUDAH_ADA'
-                    ? ['paspor', 'ijazah', 'transkrip', 'akta_kelahiran']
-                    : ['ijazah', 'transkrip', 'akta_kelahiran'];
-                const latestByType = new Map();
-                const latestRejectedByType = new Map();
-                for (const document of normalizedDocs) {
-                    if (!reviewTypes.includes(document.type)) continue;
-                    latestByType.set(document.type, document);
-                    if (document.status === 'rejected') latestRejectedByType.set(document.type, document);
-                }
-                const missingRejectedTypes = [...latestRejectedByType.entries()]
-                    .filter(([type, rejectedDocument]) => {
-                        const latest = latestByType.get(type);
-                        return !latest
-                            || latest.id === rejectedDocument.id
-                            || !['pending', 'approved'].includes(latest.status);
-                    })
-                    .map(([type]) => type);
+                const missingRejectedTypes = getMissingRejectedApplicantDocumentTypes(docs || [], cleanPassportStatus);
                 if (missingRejectedTypes.length > 0) {
                     const labels = {
+                        pasfoto: 'Pas Foto',
                         paspor: 'Paspor',
                         ijazah: 'Ijazah',
                         transkrip: 'Transkrip',

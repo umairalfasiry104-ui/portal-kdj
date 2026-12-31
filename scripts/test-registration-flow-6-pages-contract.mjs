@@ -125,6 +125,8 @@ assert.match(uploadRoute, /code: 'REGISTRATION_PAYMENT_REQUIRED'[\s\S]*?message:
 // H5 shows explicit unmet requirements; the package-selection RPC also checks PAID, document approval and Umum.
 assert.match(h5, /canAccessDeparturePackage/);
 assert.match(h5, /pendingRequiredDocs/);
+assert.match(page, /const requiredAcademicDocs = \[\s*'pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'/, 'Halaman 5 gate must require PAS FOTO plus the three core documents.');
+assert.match(page, /\.\.\.\(formData\.passport_status === 'SUDAH_ADA' \? \['paspor'\]/, 'Halaman 5 gate must add passport only when passport status is SUDAH_ADA.');
 assert.match(h5, /Jurusan Umum memerlukan konsultasi/);
 assert.match(h5, /<DeparturePaymentSection/);
 assert.match(departureRoute, /kdj_select_departure_package/);
@@ -132,9 +134,11 @@ assert.match(departureRoute, /REGISTRATION_PAYMENT_NOT_PAID/);
 assert.match(departureRoute, /code: 'REGISTRATION_PAYMENT_NOT_PAID',[\s\S]*?message: `Paket belum dapat dipilih karena biaya pendaftaran/);
 assert.match(departureRoute, /REQUIRED_DOCUMENTS_NOT_APPROVED/);
 assert.match(departureRoute, /code: 'REQUIRED_DOCUMENTS_NOT_APPROVED',[\s\S]*?message: 'Paket belum dapat dipilih\. Pastikan/);
+assert.match(departureRoute, /Pasfoto, Ijazah, Transkrip, dan Akta Kelahiran berstatus approved\. Paspor juga wajib approved jika status paspor SUDAH_ADA/);
 assert.match(departureRoute, /\{ status: 409 \}/);
 assert.match(departureRoute, /BLOCKED_UMUM_CONSULTATION/);
 assert.match(packageGateMigration, /status = 'PAID'/);
+assert.match(packageGateMigration, /FROM \(VALUES \('pasfoto'\), \('ijazah'\), \('transkrip'\), \('akta_kelahiran'\)\)/);
 assert.match(packageGateMigration, /status_dokumen = 'approved'/);
 
 // H6 is always visible; server controls downloads and the DEPARTED API transition.

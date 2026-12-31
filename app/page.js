@@ -925,7 +925,7 @@ export default function PortalKDJ() {
 
                         {user?.canonical_status?.label && (
                             <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                                <p className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Tahap Pendaftaran Terpadu ? {user.canonical_status.stage}/13</p>
+                                <p className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Tahap Pendaftaran Terpadu · {user.canonical_status.stage}/13</p>
                                 <p className="mt-1 text-sm font-bold text-[#06315b]">{user.canonical_status.label}</p>
                             </div>
                         )}
