@@ -27,7 +27,7 @@ export async function GET(req) {
         const supabase = getSupabaseAdmin();
         const { data: payment, error: paymentError } = await supabase
             .from('kdj_registration_payments')
-            .select('id, pendaftar_id, invoice_ref, amount_idr, currency, status, initial_submission_at, deadline_at, paid_at, verified_by, verified_at, current_proof_id')
+            .select('id, pendaftar_id, invoice_ref, amount_idr, currency, status, initial_submission_at, deadline_at, paid_at, verified_by, verified_at, current_proof_id, referral_code_snapshot')
             .eq('pendaftar_id', pendaftarId)
             .maybeSingle();
 

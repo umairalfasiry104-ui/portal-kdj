@@ -95,6 +95,8 @@ export default function AdminDashboard() {
     const [manualBookingRequest, setManualBookingRequest] = useState(null);
 
     const [selectedUser, setSelectedUser] = useState(null);
+    const [activeApplicantDetailTab, setActiveApplicantDetailTab] = useState('data-diri');
+    const [showPaymentRejectModal, setShowPaymentRejectModal] = useState(false);
     const [showPendaftarDetail, setShowPendaftarDetail] = useState(false);
     const [pendaftarSearch, setPendaftarSearch] = useState('');
     const [pendaftarStatusFilter, setPendaftarStatusFilter] = useState('all');
@@ -488,6 +490,8 @@ useEffect(() => {
 
     const handleSelectUser = async (u) => {
     setSelectedUser(u);
+    setActiveApplicantDetailTab('data-diri');
+    setShowPaymentRejectModal(false);
     setShowPendaftarDetail(true);
     setStatusBaru(u.status_pendaftaran || 'Submitted');
     setStatusPembayaranBaru(u.status_pembayaran || 'Belum Bayar');
@@ -705,8 +709,11 @@ useEffect(() => {
 
   const handleReviewRegistrationPayment = async (decision) => {
     if (!selectedUser || !paymentReview?.payment?.id || !paymentReview?.proof?.id) return;
-    if (paymentReviewReason.trim().length < 3) {
-      alert('Isi alasan verifikasi atau penolakan minimal 3 karakter.');
+    const effectiveReason = decision === 'APPROVE'
+      ? 'Pembayaran disetujui Admin'
+      : paymentReviewReason.trim();
+    if (effectiveReason.length < 3) {
+      alert('Alasan penolakan wajib diisi minimal 3 karakter.');
       return;
     }
 
@@ -719,7 +726,7 @@ useEffect(() => {
           payment_id: paymentReview.payment.id,
           proof_id: paymentReview.proof.id,
           decision,
-          reason: paymentReviewReason.trim()
+          reason: effectiveReason
         })
       });
       const result = await response.json().catch(() => null);
@@ -727,6 +734,8 @@ useEffect(() => {
         throw new Error(result?.message || 'Verifikasi pembayaran gagal.');
       }
 
+      setPaymentReviewReason('');
+      setShowPaymentRejectModal(false);
       alert(decision === 'APPROVE'
         ? 'Pembayaran berhasil diverifikasi LUNAS. Upload berkas sekarang dapat dilakukan.'
         : 'Bukti pembayaran ditolak. Calon mahasiswa harus mengunggah bukti yang diperbaiki.');
@@ -1582,7 +1591,7 @@ useEffect(() => {
                             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                 <div>
                                     <h2 className="font-extrabold text-[#06315b]">{activeTab === 'leads-incomplete' ? 'Leads login & belum lengkap' : 'Daftar Calon Mahasiswa'}</h2>
-                                    <p className="mt-0.5 text-[11px] text-slate-500">{filteredPendaftarList.length} akun dalam kategori ini \u00b7 {pendaftarList.length} akun aktif total</p>
+                                    <p className="mt-0.5 text-[11px] text-slate-500">{filteredPendaftarList.length} akun dalam kategori ini · {pendaftarList.length} akun aktif total</p>
                                 </div>
                                 <button type="button" onClick={fetchPendaftar} className="inline-flex items-center rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-bold text-[#06315b] transition hover:border-amber-300 hover:bg-amber-50">
                                     <AdminIcon name="refresh" className="mr-1.5 inline h-3.5 w-3.5" />Refresh
@@ -1658,6 +1667,30 @@ useEffect(() => {
                         </button>
                         {selectedUser ? (
                         <form onSubmit={handleUpdateAndNotify} className="min-w-0 h-[calc(100dvh-190px)] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 border-t-4 border-t-amber-400 bg-white p-4 shadow-sm sm:p-6 lg:h-[calc(100dvh-180px)] lg:p-7 space-y-5">
+                            <nav role="tablist" aria-label="Navigasi detail pendaftar" className="flex min-w-0 gap-2 overflow-x-auto whitespace-nowrap border-b border-slate-200 pb-2">
+                                {[
+                                    { id: 'data-diri', label: 'Data Diri' },
+                                    { id: 'kampus-jurusan', label: 'Kampus & Jurusan' },
+                                    { id: 'pembayaran', label: 'Pembayaran' },
+                                    { id: 'berkas', label: 'Berkas' },
+                                    { id: 'paket-progres', label: 'Paket & Progres' }
+                                ].map((tab) => (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={activeApplicantDetailTab === tab.id}
+                                        aria-controls={'applicant-detail-panel-' + tab.id}
+                                        onClick={() => setActiveApplicantDetailTab(tab.id)}
+                                        className={'shrink-0 rounded-full border px-3.5 py-2 text-[11px] font-extrabold transition ' + (activeApplicantDetailTab === tab.id
+                                            ? 'border-[#06315b] bg-[#06315b] text-white shadow-sm'
+                                            : 'border-slate-200 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50')}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                ))}
+                            </nav>
+                            <div id="applicant-detail-panel-data-diri" role="tabpanel" aria-label="Data Diri" className={activeApplicantDetailTab === 'data-diri' ? 'space-y-4' : 'hidden'}>
                             <div className="border-b border-slate-100 pb-3">
                             <h3 className="font-extrabold text-base text-[#06315b]">
                                 {selectedUser.nama_leads || selectedUser.nama_lengkap || 'Calon Mahasiswa'}
@@ -1708,51 +1741,87 @@ useEffect(() => {
 
                             {/* DATA LENGKAP PENDAFTAR - READ ONLY */}
                             {['Super Admin', 'Admin Verifikator', 'Admin Viewer'].includes(adminUser?.role) && (
-                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-                                <div className="border-b border-slate-200 pb-2">
-                                <h4 className="text-xs font-extrabold text-[#06315b] uppercase">
-                                    Data Lengkap Pendaftar
-                                </h4>
-                                <p className="text-[10px] text-slate-500 mt-1">
-                                    Biodata yang diisi melalui Dashboard Pendaftar.
-                                </p>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                {[
-                                    { label: 'Nama Lengkap (Sesuai Paspor)', value: selectedUser.nama_lengkap },
-                                    { label: 'Jenis Kelamin', value: selectedUser.jenis_kelamin },
-                                    { label: 'Tempat Lahir', value: selectedUser.tempat_lahir },
-                                    { label: 'Tanggal Lahir', value: selectedUser.tanggal_lahir },
-                                    { label: 'Nama Orang Tua/Wali', value: selectedUser.nama_orang_tua_wali },
-                                    { label: 'Nomor WhatsApp Orang Tua/Wali', value: selectedUser.no_wa_orang_tua_wali },
-                                    { label: 'Email', value: selectedUser.email },
-                                    { label: 'Status Paspor', value: selectedUser.passport_status },
-                                    { label: 'Nomor Paspor', value: selectedUser.no_paspor },
-                                    { label: 'Di bawah 18 tahun', value: selectedUser.is_minor ? 'Ya' : 'Tidak' },
-                                    { label: 'Persetujuan Orang Tua/Wali', value: selectedUser.is_minor ? (selectedUser.parent_consent_granted ? 'Sudah disetujui' : 'Belum disetujui') : 'Tidak diperlukan' },
-                                    { label: 'Waktu Persetujuan Wali', value: selectedUser.parent_consent_at },
-                                    { label: 'Nomor WhatsApp', value: selectedUser.no_wa },
-                                    { label: 'Asal Sekolah / Pesantren', value: selectedUser.asal_sekolah },
-                                    { label: 'Tahun Kelulusan', value: selectedUser.tahun_lulus },
-                                    { label: 'Pilihan Universitas', value: selectedUser.pilihan_kampus },
-                                    { label: 'Pilihan Jurusan', value: selectedUser.pilihan_jurusan },
-                                    { label: 'Alamat Lengkap Domisili', value: selectedUser.alamat_lengkap, fullWidth: true }
-                                ].map((field) => (
-                                    <div key={field.label} className={`min-w-0 ${field.fullWidth ? 'sm:col-span-2' : ''}`}>
-                                    <p className="text-[10px] font-bold text-slate-500 uppercase mb-1">
-                                        {field.label}
-                                    </p>
-                                    <p className="text-xs font-semibold text-slate-800 whitespace-pre-wrap break-words">
-                                        {field.value !== null && field.value !== undefined && String(field.value).trim() !== '' ? String(field.value) : '-'}
-                                    </p>
+                                <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                                    <div className="border-b border-slate-200 pb-2">
+                                        <h4 className="text-xs font-extrabold uppercase text-[#06315b]">Identitas, Kontak & Orang Tua/Wali</h4>
+                                        <p className="mt-1 text-[10px] text-slate-500">Data diri, status minor, dan persetujuan orang tua/wali.</p>
                                     </div>
-                                ))}
-                                </div>
-                            </div>
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        {[
+                                            { label: 'Nama Lengkap (Sesuai Paspor)', value: selectedUser.nama_lengkap },
+                                            { label: 'Jenis Kelamin', value: selectedUser.jenis_kelamin },
+                                            { label: 'Tempat Lahir', value: selectedUser.tempat_lahir },
+                                            { label: 'Tanggal Lahir', value: selectedUser.tanggal_lahir },
+                                            { label: 'Nomor WhatsApp', value: selectedUser.no_wa },
+                                            { label: 'Email', value: selectedUser.email },
+                                            { label: 'Nama Orang Tua/Wali', value: selectedUser.nama_orang_tua_wali },
+                                            { label: 'Nomor WhatsApp Orang Tua/Wali', value: selectedUser.no_wa_orang_tua_wali },
+                                            { label: 'Di bawah 18 tahun', value: selectedUser.is_minor ? 'Ya' : 'Tidak' },
+                                            { label: 'Persetujuan Orang Tua/Wali', value: selectedUser.is_minor ? (selectedUser.parent_consent_granted ? 'Sudah disetujui' : 'Belum disetujui') : 'Tidak diperlukan' },
+                                            { label: 'Waktu Persetujuan Wali', value: selectedUser.parent_consent_at },
+                                            { label: 'Status Paspor', value: selectedUser.passport_status },
+                                            { label: 'Nomor Paspor', value: selectedUser.no_paspor },
+                                            { label: 'Alamat Lengkap Domisili', value: selectedUser.alamat_lengkap, fullWidth: true }
+                                        ].map((field) => (
+                                            <div key={field.label} className={'min-w-0 ' + (field.fullWidth ? 'sm:col-span-2' : '')}>
+                                                <p className="mb-1 text-[10px] font-bold uppercase text-slate-500">{field.label}</p>
+                                                <p className="whitespace-pre-wrap break-words text-xs font-semibold text-slate-800">
+                                                    {field.value !== null && field.value !== undefined && String(field.value).trim() !== '' ? String(field.value) : '-'}
+                                                </p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </section>
                             )}
+                            </div>
 
-                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && (
+                            <div id="applicant-detail-panel-kampus-jurusan" role="tabpanel" aria-label="Kampus & Jurusan" className={activeApplicantDetailTab === 'kampus-jurusan' ? 'space-y-4' : 'hidden'}>
+                                {['Super Admin', 'Admin Verifikator', 'Admin Viewer'].includes(adminUser?.role) && (
+                                    <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                                        <div className="border-b border-slate-200 pb-2">
+                                            <h4 className="text-xs font-extrabold uppercase text-[#06315b]">Kampus & Jurusan</h4>
+                                            <p className="mt-1 text-[10px] text-slate-500">Asal pendidikan dan pilihan studi calon mahasiswa.</p>
+                                        </div>
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                            {[
+                                                { label: 'Asal Sekolah / Pesantren', value: selectedUser.asal_sekolah },
+                                                { label: 'Tahun Kelulusan', value: selectedUser.tahun_lulus },
+                                                { label: 'Pilihan Universitas', value: selectedUser.pilihan_kampus },
+                                                { label: 'Pilihan Jurusan', value: selectedUser.pilihan_jurusan }
+                                            ].map((field) => (
+                                                <div key={field.label} className="min-w-0">
+                                                    <p className="mb-1 text-[10px] font-bold uppercase text-slate-500">{field.label}</p>
+                                                    <p className="break-words text-xs font-semibold text-slate-800">{field.value !== null && field.value !== undefined && String(field.value).trim() !== '' ? String(field.value) : '-'}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        {adminHasPermission('pendaftar.registration_payment.review') && (
+                                            <div className="rounded-lg border border-slate-200 bg-white p-3">
+                                                <p className="text-[10px] font-bold uppercase text-slate-500">Kode Referral</p>
+                                                <p className="mt-1 break-all text-xs font-semibold text-slate-800">{paymentReview?.payment?.referral_code_snapshot || '-'}</p>
+                                            </div>
+                                        )}
+                                    </section>
+                                )}
+                                {canAccessJadwalTab(adminUser?.role) && (
+                                    <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                                        <h4 className="text-xs font-extrabold uppercase text-[#06315b]">Jadwal Konsultasi</h4>
+                                        {(() => {
+                                            const normalizePhone = (value) => String(value || '').replace(/\D/g, '').replace(/^62/, '0');
+                                            const schedules = jadwalList.filter((schedule) => normalizePhone(schedule.no_wa) === normalizePhone(selectedUser.no_wa));
+                                            return schedules.length ? schedules.map((schedule) => (
+                                                <div key={schedule.id} className="rounded-lg bg-slate-50 p-3 text-xs">
+                                                    <p className="font-bold text-slate-800">{formatJakartaDateTime(schedule.jadwal_pilihan)}</p>
+                                                    <p className="mt-1 text-[10px] text-slate-500">{schedule.metode || 'Metode belum ditentukan'} · {schedule.status || 'Status belum tersedia'}</p>
+                                                </div>
+                                            )) : <p className="text-[11px] text-slate-500">Belum ada jadwal konsultasi yang tertaut.</p>;
+                                        })()}
+                                    </section>
+                                )}
+                            </div>
+
+                            <div id="applicant-detail-panel-berkas" role="tabpanel" aria-label="Berkas" className={activeApplicantDetailTab === 'berkas' ? 'space-y-4' : 'hidden'}>
+                            {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && selectedUser.passport_status === 'BELUM_ADA' && (
                                 <section className="rounded-xl border border-sky-200 bg-sky-50/60 p-4 space-y-2">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div>
@@ -1778,6 +1847,9 @@ useEffect(() => {
                                 </section>
                             )}
 
+                            </div>
+
+                            <div id="applicant-detail-panel-pembayaran" role="tabpanel" aria-label="Pembayaran" className={activeApplicantDetailTab === 'pembayaran' ? 'space-y-4' : 'hidden'}>
                             {/* PAYMENT REVIEW: NEW LEDGER + LEGACY COMPATIBILITY */}
                             {adminHasPermission('pendaftar.finance.read') && adminHasPermission('pendaftar.registration_payment.review') && (
                                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
@@ -1834,36 +1906,25 @@ useEffect(() => {
                                             )}
 
                                             {paymentReview.payment.status === 'PROOF_SUBMITTED' && paymentReview.proof?.status === 'SUBMITTED' && (
-                                                <div className="space-y-2">
-                                                    <textarea
-                                                        rows={2}
-                                                        value={paymentReviewReason}
-                                                        onChange={(event) => setPaymentReviewReason(event.target.value)}
-                                                        maxLength={1000}
-                                                        placeholder="Alasan verifikasi atau penolakan (wajib, min. 3 karakter)"
-                                                        className="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs"
-                                                    />
-                                                    <div className="grid grid-cols-2 gap-2">
-                                                        <button
-                                                            type="button"
-                                                            disabled={paymentReviewLoading || paymentReviewReason.trim().length < 3}
-                                                            onClick={() => handleReviewRegistrationPayment('APPROVE')}
-                                                            className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
-                                                        >
-                                                            Setujui & Tandai Lunas
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            disabled={paymentReviewLoading || paymentReviewReason.trim().length < 3}
-                                                            onClick={() => handleReviewRegistrationPayment('REJECT')}
-                                                            className="rounded-lg bg-red-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
-                                                        >
-                                                            Tolak & Minta Revisi
-                                                        </button>
-                                                    </div>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <button
+                                                        type="button"
+                                                        disabled={paymentReviewLoading}
+                                                        onClick={() => handleReviewRegistrationPayment('APPROVE')}
+                                                        className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                                                    >
+                                                        Setujui & Tandai Lunas
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={paymentReviewLoading}
+                                                        onClick={() => { setPaymentReviewReason(''); setShowPaymentRejectModal(true); }}
+                                                        className="rounded-lg bg-red-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                                                    >
+                                                        Tolak & Minta Revisi
+                                                    </button>
                                                 </div>
                                             )}
-
                                             {adminHasPermission('pendaftar.registration_payment.reopen') && ['PENDING_PAYMENT', 'REVISION_REQUIRED', 'EXPIRED'].includes(paymentReview.payment.effective_status || paymentReview.payment.status) && (
                                                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2">
                                                     <p className="text-xs font-bold text-amber-900">Buka Kembali / Perpanjang Tagihan</p>
@@ -1939,6 +2000,33 @@ useEffect(() => {
                                 adminPermissions={adminUser?.permissions || []}
                             />
 
+                            {showPaymentRejectModal && (
+                                <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4" role="presentation">
+                                    <div role="dialog" aria-modal="true" aria-labelledby="payment-review-reject-title" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+                                        <h4 id="payment-review-reject-title" className="text-sm font-black text-slate-900">Tolak & Minta Revisi</h4>
+                                        <p className="mt-2 text-xs leading-relaxed text-slate-600">Tuliskan alasan singkat agar pendaftar dapat memperbaiki bukti transfer.</p>
+                                        <label htmlFor="payment-review-reject-reason" className="mt-4 block text-xs font-bold text-slate-700">Alasan revisi (minimal 3 karakter)</label>
+                                        <textarea
+                                            id="payment-review-reject-reason"
+                                            rows={3}
+                                            value={paymentReviewReason}
+                                            onChange={(event) => setPaymentReviewReason(event.target.value)}
+                                            minLength={3}
+                                            maxLength={1000}
+                                            required
+                                            placeholder="Jelaskan bagian bukti transfer yang perlu diperbaiki..."
+                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-xs"
+                                        />
+                                        <div className="mt-4 flex justify-end gap-2">
+                                            <button type="button" onClick={() => { setShowPaymentRejectModal(false); setPaymentReviewReason(''); }} disabled={paymentReviewLoading} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">Batal</button>
+                                            <button type="button" onClick={() => handleReviewRegistrationPayment('REJECT')} disabled={paymentReviewLoading || paymentReviewReason.trim().length < 3} className="rounded-lg bg-red-700 px-3 py-2 text-xs font-extrabold text-white disabled:opacity-50">{paymentReviewLoading ? 'Memproses...' : 'Kirim Penolakan'}</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                            </div>
+
+                            <div id="applicant-detail-panel-paket-progres" role="tabpanel" aria-label="Paket & Progres" className={activeApplicantDetailTab === 'paket-progres' ? 'space-y-4' : 'hidden'}>
                             {/* PROGRES MAHASISWA DAN DOKUMEN PERJALANAN */}
                             {['Super Admin', 'Admin Verifikator'].includes(adminUser?.role) && String(selectedUser.status_pendaftaran || '').toLowerCase() === 'approved' && (
                                 <section className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-4">
@@ -2113,6 +2201,9 @@ useEffect(() => {
                             />
                             )}
 
+                            </div>
+
+                            <div className={activeApplicantDetailTab === 'pembayaran' ? 'space-y-4' : 'hidden'}>
                             {adminHasPermission('dokumen.financial.read') && (
                                 <AdminFinancialDocumentsPanel
                                     key={selectedUser.id}
@@ -2123,8 +2214,9 @@ useEffect(() => {
                                     loading={financialDocumentLoading}
                                 />
                             )}
+                            </div>
 
-
+                            <div className={activeApplicantDetailTab === 'berkas' ? 'space-y-4' : 'hidden'}>
                             {/* PEMERIKSAAN DOKUMEN PERSYARATAN */}
                             {['Super Admin', 'Admin Verifikator', 'Admin Viewer'].includes(adminUser?.role) && (
                             <div className="space-y-2.5">
@@ -2228,6 +2320,7 @@ useEffect(() => {
                                     Mode Read-Only: Akun Admin Viewer tidak memiliki izin mengubah data atau status.
                                 </div>
                             )}
+                            </div>
                         </form>
                         ) : (
                         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center text-slate-400 text-sm">

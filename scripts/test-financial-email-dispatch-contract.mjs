@@ -95,15 +95,18 @@ assert.match(email, /attachments: \[\{/);
 assert.match(email, /finally\s*\{/);
 assert.match(email, /transporter\.close\(\)/);
 
-assert.match(ui, /Kirim Dokumen via Email \(SMTP\)/);
-assert.match(ui, /Siap Kirim/);
-assert.match(ui, /Belum Punya Email/);
-assert.match(ui, /Belum Ter-render/);
-assert.match(ui, /Terkirim/);
-assert.match(ui, /Dikecualikan/);
-assert.match(ui, /Cek Pratinjau \(Dry Run\)/);
-assert.match(ui, /Kirim 1 Dokumen Uji/);
-assert.match(ui, /Kirim Batch Email \(maks 5\)/);
+assert.ok(ui.includes('Pengiriman Invoice &amp; Kuitansi via Email'));
+assert.ok(ui.includes('Siap Kirim'));
+assert.ok(ui.includes('Belum Ada Email'));
+assert.ok(ui.includes('Siap Disiapkan'));
+assert.ok(ui.includes('Terkirim'));
+assert.ok(ui.includes('Dilewati'));
+assert.ok(ui.includes('Pratinjau Pengiriman'));
+assert.ok(ui.includes('Kirim 1 Uji Coba'));
+assert.ok(ui.includes('Kirim Batch (maks 5)'));
+assert.ok(ui.includes('Siapkan PDF (maks 5)'));
+assert.ok(ui.includes('Detail Teknis &amp; Aturan'));
+assert.ok(ui.includes('<details className="rounded-xl border border-slate-200 bg-slate-50 p-3">'));
 assert.match(ui, /aria-modal="true"/);
 assert.match(ui, /Tautkan Email/);
 
