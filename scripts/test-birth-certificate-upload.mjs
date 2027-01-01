@@ -20,7 +20,9 @@ assert.doesNotMatch(page, /ijazah_original_confirmed|Anda wajib menyatakan bahwa
 assert.match(page, /formData\.passport_status === 'SUDAH_ADA'[\s\S]*?id: 'paspor'/, 'Passport tile is conditional on SUDAH_ADA.');
 assert.match(page, /formData\.passport_status === 'SUDAH_ADA'\) requiredDocs\.push\('paspor'\)/, 'Client requires passport document only when SUDAH_ADA.');
 assert.match(page, /handleSaveStep\('initial_payment'\)/, 'Applicant must create the first invoice before academic upload.');
-assert.match(page, /Konfirmasi Selesai & Buat Tagihan/);
+assert.match(page, /H2DeparturePackageSelection/);
+assert.match(page, /handleSaveStep\('save_h2'\)/);
+assert.match(page, /Simpan Pilihan Paket & Buat Tagihan/);
 assert.match(page, /Kirim Berkas untuk Verifikasi/);
 assert.match(page, /wizardStep === 4[\s\S]*?Isi Berkas Pendaftaran/);
 assert.match(page, /wizardStep === 3[\s\S]*?Pembayaran Pendaftaran/);

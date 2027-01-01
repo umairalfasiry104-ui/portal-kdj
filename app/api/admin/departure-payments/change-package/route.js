@@ -61,7 +61,7 @@ export async function POST(req) {
 
     const orderId = String(body.order_id || '');
     const packageId = typeof body.package_id === 'string' ? body.package_id.trim() : '';
-    const expectedPackageId = typeof body.expected_package_id === 'string' ? body.expected_package_id.trim() : '';
+    const expectedPackageId = body.expected_package_id === null ? null : typeof body.expected_package_id === 'string' ? body.expected_package_id.trim() : '';
     const expectedTotal = Number(body.expected_total_amount_idr);
     const reason = typeof body.reason === 'string'
         ? body.reason.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim()
@@ -69,7 +69,7 @@ export async function POST(req) {
 
     if (!UUID_PATTERN.test(orderId)
         || !packageId
-        || !expectedPackageId
+        || (expectedPackageId !== null && (!expectedPackageId || expectedPackageId.length > 64))
         || !Number.isSafeInteger(expectedTotal)
         || expectedTotal <= 0
         || reason.length < 3
@@ -77,7 +77,7 @@ export async function POST(req) {
         return NextResponse.json({
             success: false,
             code: 'INVALID_PACKAGE_CHANGE_PAYLOAD',
-            message: 'Order, paket tujuan, snapshot paket saat ini, total saat ini, dan alasan minimal 3 karakter wajib valid.'
+            message: 'Order, paket tujuan, snapshot paket saat ini (NULL hanya untuk Jurusan Umum), total saat ini, dan alasan minimal 3 karakter wajib valid.'
         }, { status: 400 });
     }
 

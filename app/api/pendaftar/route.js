@@ -276,7 +276,15 @@ if (
     );
 }
 
+const departureSelection = body.departure_package_selection;
+if (departureSelection !== undefined && departureSelection !== null && (typeof departureSelection !== 'object' || Array.isArray(departureSelection) || !['REGULAR', 'JURUSAN_UMUM'].includes(departureSelection.selection_kind) || (departureSelection.selection_kind === 'REGULAR' && (typeof departureSelection.package_id !== 'string' || !departureSelection.package_id.trim())) || (departureSelection.selection_kind === 'JURUSAN_UMUM' && departureSelection.package_id != null))) {
+    return NextResponse.json({ success: false, code: 'INVALID_H2_PACKAGE_SELECTION', message: 'Pilihan paket H2 tidak valid.' }, { status: 422 });
+}
+
 const is_initial_submit = body.is_initial_submit === true;
+if (is_initial_submit && !departureSelection) {
+    return NextResponse.json({ success: false, code: 'H2_PACKAGE_SELECTION_REQUIRED', message: 'Paket Keberangkatan wajib dipilih pada Halaman 2 sebelum tagihan dibuat.' }, { status: 422 });
+}
 const referralCode = typeof body.referral_code === 'string' ? body.referral_code.trim().toUpperCase() : '';
 if (body.referral_code !== undefined && body.referral_code !== null && typeof body.referral_code !== 'string') {
     return NextResponse.json(
@@ -700,6 +708,26 @@ if (hasPayloadPhone) {
 
         let responseUser = updatedUser;
         let payment = null;
+        if (departureSelection) {
+            const { data: selectionData, error: selectionError } = await supabase.rpc('kdj_student_save_h2_package_selection', {
+                p_pendaftar_id: currentRecord.id,
+                p_selection_kind: departureSelection.selection_kind,
+                p_package_id: departureSelection.package_id || null,
+                p_referral_code: referralCode || null
+            });
+            if (selectionError || selectionData?.success !== true) {
+                const selectionMessage = String(selectionError?.message || selectionData?.blocked_reason || '');
+                const referralCodeError = ['REFERRAL_CODE_INVALID', 'REFERRAL_CODE_INACTIVE', 'REFERRAL_CODE_EXPIRED', 'REFERRAL_CODE_QUOTA_EXHAUSTED'].find((code) => selectionMessage.includes(code));
+                if (referralCodeError) {
+                    const messages = { REFERRAL_CODE_INVALID: 'Kode promo tidak ditemukan.', REFERRAL_CODE_INACTIVE: 'Kode promo sedang tidak aktif.', REFERRAL_CODE_EXPIRED: 'Kode promo belum berlaku atau sudah kedaluwarsa.', REFERRAL_CODE_QUOTA_EXHAUSTED: 'Kuota kode promo sudah habis.' };
+                    return NextResponse.json({ success: false, code: referralCodeError, message: messages[referralCodeError] }, { status: 409 });
+                }
+                console.error('[-] H2 package selection RPC failed:', selectionError?.code || selectionData?.blocked_reason || 'INVALID_SELECTION');
+                return NextResponse.json({ success: false, code: selectionError?.message || selectionData?.blocked_reason || 'H2_PACKAGE_SELECTION_FAILED', message: 'Pilihan paket H2 belum dapat disimpan. Periksa kembali pilihan kampus, jurusan, dan status paket.' }, { status: 409 });
+            }
+            const { error: invoiceCheckError } = await supabase.rpc('kdj_admin_maybe_issue_departure_package_invoice', { p_pendaftar_id: currentRecord.id });
+            if (invoiceCheckError) throw invoiceCheckError;
+        }
         if (is_initial_submit) {
             if (isRevisionServer || isLockedStatus) {
                 return NextResponse.json(

@@ -148,6 +148,13 @@ export async function GET(req) {
             };
         });
 
+        const { data: packageSelection, error: packageSelectionError } = await supabase
+            .from('kdj_departure_package_selections')
+            .select('*')
+            .eq('pendaftar_id', pendaftarId)
+            .maybeSingle();
+        if (packageSelectionError) throw packageSelectionError;
+
         // 2. Ambil pesanan pendaftar jika ada
         const { data: order, error: orderErr } = await supabase
             .from('kdj_departure_orders')
@@ -232,6 +239,7 @@ export async function GET(req) {
                 pilihan_jurusan: applicant.pilihan_jurusan
             } : null,
             packages: pricedPackages,
+            selection: packageSelection ? { ...packageSelection, locked: packageInvoiceState.package_change_locked || installments.length > 0 || Number(order?.paid_amount_idr) > 0 } : null,
             order: order ? {
                 ...order,
                 referral_code_snapshot: Number(order.discount_amount_idr) > 0
@@ -274,99 +282,12 @@ export async function POST(req) {
     const contentType = req.headers.get('content-type') || '';
     const supabase = getSupabaseAdmin();
 
-    // 1. Aksi JSON: Pilih / Ganti Paket
+    // Paket hanya dapat dipilih atau diganti melalui H2. H5 menerima pembayaran/cicilan saja.
     if (contentType.includes('application/json')) {
-        try {
-            const body = await req.json();
-            const { package_id } = body;
-
-            if (!package_id || typeof package_id !== 'string') {
-                return NextResponse.json({ success: false, message: 'Paket yang dipilih tidak valid.' }, { status: 400 });
-            }
-
-            if (body.confirm_issue_invoice !== true) {
-                return NextResponse.json({
-                    success: false,
-                    code: 'PACKAGE_INVOICE_CONFIRMATION_REQUIRED',
-                    message: 'Konfirmasi bahwa setelah invoice paket terbit, perubahan paket hanya dapat dilakukan melalui Admin Keuangan atau Super Admin.'
-                }, { status: 409 });
-            }
-
-            const { data, error } = await supabase.rpc('kdj_select_departure_package', {
-                p_pendaftar_id: pendaftarId,
-                p_package_id: package_id
-            });
-
-            if (error) {
-                console.error('[-] Error kdj_select_departure_package RPC:', error);
-                if (error.code === '22023') {
-                    const databaseMessage = String(error.message || '');
-                    let registrationFeeAmount = 2000000;
-                    if (databaseMessage.includes('REGISTRATION_PAYMENT_NOT_PAID')) {
-                        const { data: paymentSnapshot, error: paymentSnapshotError } = await supabase
-                            .from('kdj_registration_payments')
-                            .select('amount_idr, base_amount_idr, discount_amount_idr')
-                            .eq('pendaftar_id', pendaftarId)
-                            .maybeSingle();
-                        if (paymentSnapshotError) throw paymentSnapshotError;
-
-                        const baseAmount = Number(paymentSnapshot?.base_amount_idr);
-                        const discountAmount = Number(paymentSnapshot?.discount_amount_idr);
-                        if (Number.isSafeInteger(baseAmount) && baseAmount > 0
-                            && Number.isSafeInteger(discountAmount) && discountAmount >= 0
-                            && discountAmount < baseAmount) {
-                            registrationFeeAmount = baseAmount - discountAmount;
-                        } else {
-                            const amountSnapshot = Number(paymentSnapshot?.amount_idr);
-                            if (Number.isSafeInteger(amountSnapshot) && amountSnapshot > 0) {
-                                registrationFeeAmount = amountSnapshot;
-                            }
-                        }
-                    }
-                    const packageGateErrors = [
-                        {
-                            code: 'PACKAGE_LOCKED_INVOICE_ISSUED',
-                            message: 'Invoice paket sudah terbit. Perubahan paket hanya dapat diajukan melalui Admin Keuangan atau Super Admin.'
-                        },
-                        {
-                            code: 'REGISTRATION_PAYMENT_NOT_PAID',
-                            message: `Paket belum dapat dipilih karena biaya pendaftaran ${formatIdr(registrationFeeAmount)} belum diverifikasi LUNAS oleh Admin Keuangan.`
-                        },
-                        {
-                            code: 'REQUIRED_DOCUMENTS_NOT_APPROVED',
-                            message: 'Paket belum dapat dipilih. Pastikan Pasfoto, Ijazah, Transkrip, dan Akta Kelahiran berstatus approved. Paspor juga wajib approved jika status paspor SUDAH_ADA.'
-                        },
-                        {
-                            code: 'PASSPORT_STATUS_UNRESOLVED',
-                            message: 'Status paspor belum valid. Lengkapi status paspor sebelum memilih paket.'
-                        },
-                        {
-                            code: 'PACKAGE_NOT_ELIGIBLE_FOR_CAMPUS_MAJOR',
-                            message: 'Paket khusus untuk pilihan kampus/jurusan Anda sedang disiapkan oleh Admin.'
-                        },
-                        {
-                            code: 'BLOCKED_UMUM_CONSULTATION',
-                            message: 'Jurusan Umum memerlukan konsultasi dengan Admin sebelum paket keberangkatan dapat dipilih.'
-                        }
-                    ];
-                    const matchedGateError = packageGateErrors.find((item) => databaseMessage.includes(item.code));
-                    return NextResponse.json(
-                        {
-                            success: false,
-                            code: matchedGateError?.code || 'PACKAGE_SELECTION_BLOCKED',
-                            message: matchedGateError?.message || databaseMessage || 'Paket belum dapat dipilih karena persyaratan pendaftaran belum terpenuhi.'
-                        },
-                        { status: 409 }
-                    );
-                }
-                throw error;
-            }
-
-            return NextResponse.json({ success: true, order: data?.order });
-        } catch (error) {
-            console.error('[-] Error select departure package:', error.message);
-            return NextResponse.json({ success: false, message: error.message || 'Gagal memilih paket.' }, { status: 500 });
-        }
+        return NextResponse.json({
+            success: false, code: 'PACKAGE_SELECTION_MOVED_TO_H2',
+            message: 'Pemilihan dan perubahan paket dilakukan pada Halaman 2.'
+        }, { status: 409 });
     }
 
     // 2. Aksi FormData: Unggah Bukti Bayar Cicilan
