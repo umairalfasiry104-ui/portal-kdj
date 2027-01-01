@@ -57,6 +57,56 @@ assert.match(paymentSnapshotPatch, /REFERRAL_CODE_QUOTA_EXHAUSTED/);
 assert.match(paymentSnapshotPatch, /registration_discount_amount_snapshot_idr/);
 assert.match(paymentSnapshotPatch, /quota_used = quota_used \+ 1/);
 
+const dollar = String.fromCharCode(36);
+function getPatch(name) {
+  const open = 'DO ' + dollar + name + dollar;
+  const close = dollar + name + dollar + ';';
+  const start = migration.indexOf(open);
+  const end = migration.indexOf(close, start);
+  assert.ok(start >= 0 && end > start, 'Missing normalized patch block: ' + name);
+  return migration.slice(start, end + close.length);
+}
+function getAnchor(patch, variable, tag) {
+  const open = '  ' + variable + ' text := ' + dollar + tag + dollar;
+  const close = dollar + tag + dollar + ';';
+  const start = patch.indexOf(open);
+  const end = patch.indexOf(close, start + open.length);
+  assert.ok(start >= 0 && end > start, 'Missing anchor ' + variable);
+  return patch.slice(start + open.length, end);
+}
+const anchorPatchSpecs = [
+  ['patch_registration_referral_scope', ['v_old', 'v_new']],
+  ['patch_registration_markaz_major', ['v_old', 'v_new', 'v_live']],
+  ['patch_registration_payment_h2_referral', ['v_old_decl', 'v_new_decl', 'v_old', 'v_new']],
+  ['patch_general_package_change', ['v_old_validation', 'v_new_validation', 'v_old_order', 'v_new_order']],
+  ['patch_package_invoice_null_idempotency', ['v_old', 'v_new']],
+  ['patch_general_to_regular_order_snapshot', ['v_old', 'v_new', 'v_old_return', 'v_new_return']]
+];
+for (const [name, variables] of anchorPatchSpecs) {
+  const patch = getPatch(name);
+  const fnNorm = "  v_definition := pg_catalog.replace(pg_catalog.replace(v_definition, E'\\r\\n', E'\\n'), E'\\r', E'\\n');";
+  assert.ok(patch.includes(fnNorm), 'Missing CRLF normalization for function definition: ' + name);
+  for (const variable of variables) {
+    const expected = "  " + variable + " := pg_catalog.replace(pg_catalog.replace(" + variable + ", E'\\r\\n', E'\\n'), E'\\r', E'\\n');";
+    assert.ok(patch.includes(expected), 'Missing CRLF normalization for ' + variable + ' in ' + name);
+  }
+}
+const markazPatch = getPatch('patch_registration_markaz_major');
+assert.ok(markazPatch.includes("NULLIF(pg_catalog.btrim(v_pendaftar.pilihan_jurusan), '') IS NULL\n       AND v_pendaftar.pilihan_kampus <> 'Markaz Lughah (WISE University)'"), 'Live Markaz-order no-op anchor must be accepted.');
+assert.ok(markazPatch.includes("AND pg_catalog.strpos(v_definition, v_live) = 0 THEN"), 'Live Markaz-order fallback must be idempotent.');
+const paymentPatch = getPatch('patch_registration_payment_h2_referral');
+assert.ok(paymentPatch.includes("v_invoice_ref text;\n$decl_old$ || E'    \\n' || $decl_old$    v_inserted boolean := false;"), 'Exact live payment declaration, including four-space blank line, must anchor.');
+assert.ok(paymentPatch.includes("v_inserted boolean := false;\n    v_h2_selection public.kdj_departure_package_selections%ROWTYPE;"), 'H2 selection declaration must follow v_inserted.');
+assert.ok(paymentPatch.includes('v_h2_selection public.kdj_departure_package_selections%ROWTYPE;'), 'H2 selection declaration must be injected.');
+const packagePatch = getPatch('patch_general_package_change');
+assert.ok((packagePatch.match(/PACKAGE_CHANGE_ORDER_NOT_ACTIVE/g) || []).length >= 2, 'Both package-change order anchors must retain the ACTIVE guard.');
+const snapshotPatch = getPatch('patch_general_to_regular_order_snapshot');
+const snapshotNew = getAnchor(snapshotPatch, 'v_new', 'new');
+assert.equal((snapshotNew.match(/base_amount_idr = v_base_amount_idr/g) || []).length, 1, 'Do not duplicate live base amount assignment.');
+assert.equal((snapshotNew.match(/discount_amount_idr = v_discount_amount_idr/g) || []).length, 1, 'Do not duplicate live discount assignment.');
+assert.ok(snapshotNew.includes("package_kind = 'REGULAR'") && snapshotNew.includes('package_name_snapshot = v_package.name'), 'Regular kind and package-name snapshot are required.');
+assert.ok(snapshotPatch.includes('RETURNING * INTO v_order;\n\n    UPDATE public.kdj_departure_package_selections'), 'Return anchor must remain exact and precede H2 selection synchronization.');
+
 assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.kdj_departure_package_selections/);
 assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.kdj_departure_package_price_events/);
 assert.match(migration, /selection_kind text NOT NULL CHECK \(selection_kind IN \('REGULAR', 'JURUSAN_UMUM'\)\)/);

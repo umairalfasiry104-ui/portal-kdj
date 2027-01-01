@@ -315,6 +315,9 @@ DECLARE
         END IF;$new$;
 BEGIN
   SELECT pg_catalog.pg_get_functiondef(v_oid) INTO v_definition;
+  v_definition := pg_catalog.replace(pg_catalog.replace(v_definition, E'\r\n', E'\n'), E'\r', E'\n');
+  v_old := pg_catalog.replace(pg_catalog.replace(v_old, E'\r\n', E'\n'), E'\r', E'\n');
+  v_new := pg_catalog.replace(pg_catalog.replace(v_new, E'\r\n', E'\n'), E'\r', E'\n');
   IF v_definition IS NULL OR pg_catalog.strpos(v_definition, v_old) = 0 THEN
     IF pg_catalog.strpos(COALESCE(v_definition, ''), v_new) = 0 THEN
       RAISE EXCEPTION 'H2 migration: registration referral source anchor changed';
@@ -823,12 +826,21 @@ DECLARE
   v_old text := $old$OR NULLIF(pg_catalog.btrim(v_pendaftar.pilihan_jurusan), '') IS NULL THEN$old$;
   v_new text := $new$OR (v_pendaftar.pilihan_kampus <> 'Markaz Lughah (WISE University)'
        AND NULLIF(pg_catalog.btrim(v_pendaftar.pilihan_jurusan), '') IS NULL) THEN$new$;
+  v_live text := $live$OR (
+       NULLIF(pg_catalog.btrim(v_pendaftar.pilihan_jurusan), '') IS NULL
+       AND v_pendaftar.pilihan_kampus <> 'Markaz Lughah (WISE University)'
+       ) THEN$live$;
 BEGIN
   SELECT pg_catalog.pg_get_functiondef(v_oid) INTO v_definition;
+  v_definition := pg_catalog.replace(pg_catalog.replace(v_definition, E'\r\n', E'\n'), E'\r', E'\n');
+  v_old := pg_catalog.replace(pg_catalog.replace(v_old, E'\r\n', E'\n'), E'\r', E'\n');
+  v_new := pg_catalog.replace(pg_catalog.replace(v_new, E'\r\n', E'\n'), E'\r', E'\n');
+  v_live := pg_catalog.replace(pg_catalog.replace(v_live, E'\r\n', E'\n'), E'\r', E'\n');
   IF pg_catalog.strpos(v_definition, v_old) > 0 THEN
     v_definition := pg_catalog.replace(v_definition, v_old, v_new);
     EXECUTE v_definition;
-  ELSIF pg_catalog.strpos(v_definition, v_new) = 0 THEN
+  ELSIF pg_catalog.strpos(v_definition, v_new) = 0
+     AND pg_catalog.strpos(v_definition, v_live) = 0 THEN
     RAISE EXCEPTION 'H2 migration: Markaz major validation anchor changed';
   END IF;
 END;
@@ -840,8 +852,28 @@ DO $patch_registration_payment_h2_referral$
 DECLARE
   v_oid oid := 'public.kdj_start_registration_payment(uuid,text)'::regprocedure;
   v_definition text;
-  v_old_decl text := $decl_old$    v_normalized_referral_code text;$decl_old$;
-  v_new_decl text := $decl_new$    v_normalized_referral_code text;
+  v_old_decl text := $decl_old$CREATE OR REPLACE FUNCTION public.kdj_start_registration_payment(p_pendaftar_id uuid, p_referral_code text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+    v_pendaftar public.pendaftar%ROWTYPE;
+    v_payment public.kdj_registration_payments%ROWTYPE;
+    v_invoice_ref text;
+$decl_old$ || E'    \n' || $decl_old$    v_inserted boolean := false;$decl_old$;
+  v_new_decl text := $decl_new$CREATE OR REPLACE FUNCTION public.kdj_start_registration_payment(p_pendaftar_id uuid, p_referral_code text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+    v_pendaftar public.pendaftar%ROWTYPE;
+    v_payment public.kdj_registration_payments%ROWTYPE;
+    v_invoice_ref text;
+$decl_new$ || E'    \n' || $decl_new$    v_inserted boolean := false;
     v_h2_selection public.kdj_departure_package_selections%ROWTYPE;$decl_new$;
   v_old text := $validation_old$    IF NULLIF(pg_catalog.btrim(p_referral_code), '') IS NOT NULL THEN
         v_normalized_referral_code := pg_catalog.upper(pg_catalog.btrim(p_referral_code));
@@ -964,6 +996,11 @@ DECLARE
     END IF;$validation_new$;
 BEGIN
   SELECT pg_catalog.pg_get_functiondef(v_oid) INTO v_definition;
+  v_definition := pg_catalog.replace(pg_catalog.replace(v_definition, E'\r\n', E'\n'), E'\r', E'\n');
+  v_old_decl := pg_catalog.replace(pg_catalog.replace(v_old_decl, E'\r\n', E'\n'), E'\r', E'\n');
+  v_new_decl := pg_catalog.replace(pg_catalog.replace(v_new_decl, E'\r\n', E'\n'), E'\r', E'\n');
+  v_old := pg_catalog.replace(pg_catalog.replace(v_old, E'\r\n', E'\n'), E'\r', E'\n');
+  v_new := pg_catalog.replace(pg_catalog.replace(v_new, E'\r\n', E'\n'), E'\r', E'\n');
   IF v_definition IS NULL OR pg_catalog.strpos(v_definition, v_old_decl) <> 1
      OR pg_catalog.strpos(v_definition, v_old) = 0 THEN
     IF pg_catalog.strpos(COALESCE(v_definition, ''), v_new) = 0
@@ -995,11 +1032,17 @@ DECLARE
   v_old_order text := $old_order$    IF NOT FOUND THEN
         RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'DEPARTURE_ORDER_NOT_FOUND';
     END IF;
+    IF v_order.order_lifecycle_status <> 'ACTIVE' THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'PACKAGE_CHANGE_ORDER_NOT_ACTIVE';
+    END IF;
 
     IF v_order.package_id IS DISTINCT FROM p_expected_package_id
        OR v_order.total_amount_idr IS DISTINCT FROM p_expected_total_amount_idr THEN$old_order$;
   v_new_order text := $new_order$    IF NOT FOUND THEN
         RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'DEPARTURE_ORDER_NOT_FOUND';
+    END IF;
+    IF v_order.order_lifecycle_status <> 'ACTIVE' THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'PACKAGE_CHANGE_ORDER_NOT_ACTIVE';
     END IF;
     IF p_expected_package_id IS NULL AND v_order.package_kind IS DISTINCT FROM 'JURUSAN_UMUM' THEN
         RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'INVALID_PACKAGE_CHANGE_PARAMETERS';
@@ -1009,6 +1052,11 @@ DECLARE
        OR v_order.total_amount_idr IS DISTINCT FROM p_expected_total_amount_idr THEN$new_order$;
 BEGIN
   SELECT pg_catalog.pg_get_functiondef(v_oid) INTO v_definition;
+  v_definition := pg_catalog.replace(pg_catalog.replace(v_definition, E'\r\n', E'\n'), E'\r', E'\n');
+  v_old_validation := pg_catalog.replace(pg_catalog.replace(v_old_validation, E'\r\n', E'\n'), E'\r', E'\n');
+  v_new_validation := pg_catalog.replace(pg_catalog.replace(v_new_validation, E'\r\n', E'\n'), E'\r', E'\n');
+  v_old_order := pg_catalog.replace(pg_catalog.replace(v_old_order, E'\r\n', E'\n'), E'\r', E'\n');
+  v_new_order := pg_catalog.replace(pg_catalog.replace(v_new_order, E'\r\n', E'\n'), E'\r', E'\n');
   IF v_definition IS NULL THEN
     RAISE EXCEPTION 'H2 migration: package-change function missing';
   END IF;
@@ -1034,6 +1082,9 @@ DECLARE
   v_new text := $new$AND d.document_snapshot #>> '{package,package_id}' IS NOT DISTINCT FROM v_order.package_id$new$;
 BEGIN
   SELECT pg_catalog.pg_get_functiondef(v_oid) INTO v_definition;
+  v_definition := pg_catalog.replace(pg_catalog.replace(v_definition, E'\r\n', E'\n'), E'\r', E'\n');
+  v_old := pg_catalog.replace(pg_catalog.replace(v_old, E'\r\n', E'\n'), E'\r', E'\n');
+  v_new := pg_catalog.replace(pg_catalog.replace(v_new, E'\r\n', E'\n'), E'\r', E'\n');
   IF v_definition IS NULL THEN RAISE EXCEPTION 'H2 migration: departure financial document trigger missing'; END IF;
   IF pg_catalog.strpos(v_definition, v_old) > 0 THEN
     v_definition := pg_catalog.replace(v_definition, v_old, v_new);
@@ -1053,14 +1104,16 @@ DECLARE
   v_old text := $old$    UPDATE public.kdj_departure_orders
     SET package_id = v_package.id,
         package_name = v_package.name,
+        base_amount_idr = v_base_amount_idr,
+        discount_amount_idr = v_discount_amount_idr,
         total_amount_idr = v_new_total_idr,$old$;
   v_new text := $new$    UPDATE public.kdj_departure_orders
     SET package_id = v_package.id,
         package_kind = 'REGULAR',
         package_name = v_package.name,
         package_name_snapshot = v_package.name,
-        base_amount_idr = v_package.base_price_idr,
-        discount_amount_idr = v_package.base_price_idr - v_new_total_idr,
+        base_amount_idr = v_base_amount_idr,
+        discount_amount_idr = v_discount_amount_idr,
         total_amount_idr = v_new_total_idr,$new$;
   v_old_return text := $old$    RETURNING * INTO v_order;
 
@@ -1084,6 +1137,11 @@ DECLARE
     INSERT INTO public.kdj_departure_payment_events ($new$;
 BEGIN
   SELECT pg_catalog.pg_get_functiondef(v_oid) INTO v_definition;
+  v_definition := pg_catalog.replace(pg_catalog.replace(v_definition, E'\r\n', E'\n'), E'\r', E'\n');
+  v_old := pg_catalog.replace(pg_catalog.replace(v_old, E'\r\n', E'\n'), E'\r', E'\n');
+  v_new := pg_catalog.replace(pg_catalog.replace(v_new, E'\r\n', E'\n'), E'\r', E'\n');
+  v_old_return := pg_catalog.replace(pg_catalog.replace(v_old_return, E'\r\n', E'\n'), E'\r', E'\n');
+  v_new_return := pg_catalog.replace(pg_catalog.replace(v_new_return, E'\r\n', E'\n'), E'\r', E'\n');
   IF v_definition IS NULL THEN RAISE EXCEPTION 'H2 migration: package-change snapshot function missing'; END IF;
   IF pg_catalog.strpos(v_definition, v_old) > 0
      AND pg_catalog.strpos(v_definition, v_old_return) > 0 THEN
