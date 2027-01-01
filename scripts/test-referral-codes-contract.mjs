@@ -101,9 +101,11 @@ assert.match(departureRoute, /referral_platinum_extra_discount_snapshot_idr/);
 assert.match(departureRoute, /estimated_base_amount_idr/);
 assert.match(departureRoute, /estimated_discount_amount_idr/);
 assert.match(departureRoute, /estimated_net_amount_idr/);
-assert.match(departureSection, /estimated_base_amount_idr/);
-assert.match(departureSection, /Diskon Platinum/);
-assert.match(departureSection, /estimated_net_amount_idr/);
+assert.match(departureSection, /Ringkasan Paket Terpilih/);
+assert.match(departureSection, /base_amount_idr|custom_price_idr/);
+assert.match(departureSection, /departure_discount_amount_idr/);
+assert.match(departureSection, /total_amount_idr/);
+assert.match(departureSection, /Ganti Paket/);
 
 assert.match(panel, /registration_discount_amount_idr/);
 assert.match(panel, /platinum_extra_discount_amount_idr/);

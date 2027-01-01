@@ -513,6 +513,16 @@ export async function POST(req) {
       throw updateError;
     }
 
+    if (docUpdates.length > 0 || finalStatusRegistration === 'Approved') {
+      const { error: packageInvoiceError } = await supabase.rpc('kdj_admin_maybe_issue_departure_package_invoice', {
+        p_pendaftar_id: pendaftar_id
+      });
+      if (packageInvoiceError) {
+        console.error('[-] Auto-issue departure package invoice after Admin document save failed:', packageInvoiceError.code || 'DB_ERROR');
+        throw packageInvoiceError;
+      }
+    }
+
     const registrationStatusChanged = finalStatusRegistration !== existing.status_pendaftaran;
     const paymentStatusChanged = finalStatusPayment !== existing.status_pembayaran;
     if (registrationStatusChanged || paymentStatusChanged) {

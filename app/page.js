@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { validateApplicantDocumentMetadata } from '@/lib/applicant-document-validation.js';
 import DeparturePaymentSection from './components/DeparturePaymentSection';
+import H2DeparturePackageSelection from './components/H2DeparturePackageSelection';
+import DeparturePackageSummary from './components/DeparturePackageSummary';
 import FinancialDocumentsList from './components/FinancialDocumentsList';
 
 // Komponen Logo Header Navbar (Auto-crop ruang kosong putih agar tampil besar & proporsional)
@@ -122,6 +124,8 @@ export default function PortalKDJ() {
     const [referralCode, setReferralCode] = useState('');
     const [referralValidation, setReferralValidation] = useState(null);
     const [checkingReferralCode, setCheckingReferralCode] = useState(false);
+    const [departureSelection, setDepartureSelection] = useState(null);
+    const handleDepartureSelectionChange = useCallback((selection) => setDepartureSelection(selection), []);
 
     const [formData, setFormData] = useState({
         nama_lengkap: '',
@@ -538,6 +542,11 @@ export default function PortalKDJ() {
             || Boolean(user?.bukti_bayar_url)
             || ['Menunggu Verifikasi', 'Ditolak'].includes(user?.status_pembayaran);
         const isInitialSubmit = (isInitialPaymentSubmit || isFinalSubmit) && !hasExistingPaymentWorkflow;
+        if (isInitialPaymentSubmit && !departureSelection) {
+            alert('Pilih Program, Jurusan (kecuali Markaz Lughah), dan Paket Keberangkatan pada Halaman 2 sebelum membuat tagihan.');
+            setWizardStep(2);
+            return;
+        }
         const isFinalSubmitStatusLocked = ['submitted', 'menunggu verifikasi', 'revisi diajukan', 'approved', 'final_submit']
             .includes(String(user?.status_pendaftaran || '').toLowerCase());
         if (isFinalSubmit && isFinalSubmitStatusLocked && !isUnlockedManually) {
@@ -559,15 +568,10 @@ export default function PortalKDJ() {
         }
         const isMinorApplicant = isMinorByBirthDate(formData.tanggal_lahir, countdownNow);
 
-        if (isInitialSubmit && referralCode.trim()) {
-            const normalizedCode = referralCode.trim().toUpperCase();
-            if (referralValidation?.valid !== true || referralValidation.code !== normalizedCode) {
-                alert('Periksa kode promo terlebih dahulu. Kode yang tidak valid tidak dapat digunakan untuk membuat invoice.');
-                return;
-            }
-        }
+        // Referral snapshots are validated and locked by the H2 RPC; never reject a saved snapshot because its live validity window later expired.
 
-        if (isInitialPaymentSubmit || isFinalSubmit) {
+
+        if (isInitialPaymentSubmit || isFinalSubmit || nextStep === 'save_h2') {
             const requiredFields = [
                 'nama_lengkap', 'email', 'nama_orang_tua_wali', 'no_wa_orang_tua_wali',
                 'tempat_lahir', 'tanggal_lahir', 'alamat_lengkap', 'asal_sekolah',
@@ -621,7 +625,11 @@ export default function PortalKDJ() {
                     is_initial_submit: isInitialSubmit,
                     is_final_submit: isFinalSubmit,
                     is_revision: isRevision,
-                    referral_code: isInitialSubmit ? referralCode.trim().toUpperCase() : null
+                    referral_code: isInitialSubmit ? referralCode.trim().toUpperCase() : null,
+                    departure_package_selection: departureSelection ? {
+                        selection_kind: departureSelection.selection_kind,
+                        package_id: departureSelection.package_id || null
+                    } : undefined
                 })
             });
             const result = await response.json().catch(() => null);
@@ -654,6 +662,9 @@ export default function PortalKDJ() {
                 // referral have been validated; academic files stay locked until PAID.
                 await fetchUploadedDocs(user.no_wa);
                 setWizardStep(3);
+            } else if (nextStep === 'save_h2') {
+                await fetchUploadedDocs(user.no_wa);
+                setWizardStep(hasPaidRegistration ? (user?.status_pendaftaran === 'Approved' ? 5 : 4) : 3);
             } else if (nextStep) {
                 setWizardStep(nextStep);
             } else if (isFinalSubmit) {
@@ -833,8 +844,6 @@ export default function PortalKDJ() {
             ...(formData.passport_status === 'SUDAH_ADA' ? ['paspor'] : [])
         ];
         const pendingRequiredDocs = requiredAcademicDocs.filter((docType) => uploadedDocs[docType]?.status_dokumen !== 'approved');
-        const isUmumConsultationPending = String(formData.pilihan_jurusan || '').trim().toLowerCase() === 'umum';
-        const canAccessDeparturePackage = isApproved && hasPaidRegistration && pendingRequiredDocs.length === 0 && !isUmumConsultationPending;
 
         return (
             <div className="min-h-screen bg-slate-100 text-slate-800 pb-14">
@@ -1236,7 +1245,7 @@ export default function PortalKDJ() {
                                                 </select>
                                                 {formData.pilihan_jurusan === 'Umum' ? (
                                                     <p className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
-                                                        Pilihan Umum otomatis menahan pemilihan paket keberangkatan sampai Admin Konsultan menyelesaikan konsultasi dan menetapkan program.
+                                                        Jurusan Umum dapat memilih paket khusus di H2. Harga ditetapkan per pendaftar oleh Super Admin atau Admin Keuangan pada sub-tab Pembayaran; tidak ada harga master.
                                                     </p>
                                                 ) : (
                                                     <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
@@ -1248,7 +1257,7 @@ export default function PortalKDJ() {
                                     </div>
                                 </div>
 
-                                {isInitialSubmit && (
+                                {!hasExistingPaymentWorkflow && (
                                     <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3" aria-label="Kode Promo atau Referral">
                                         <div>
                                             <label htmlFor="registration-referral-code" className="text-sm font-extrabold text-[#06315b]">Kode Promo / Referral (Opsional)</label>
@@ -1290,18 +1299,24 @@ export default function PortalKDJ() {
                                         )}
                                     </section>
                                 )}
+                                {hasExistingPaymentWorkflow && (
+                                    <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                                        <p className="text-sm font-extrabold text-[#06315b]">Snapshot Referral Terkunci</p>
+                                        <p className="mt-1 text-xs text-slate-600">Aturan referral pada tagihan pendaftaran yang sudah aktif tidak dapat diganti. Snapshot H2 tetap digunakan walaupun periode promo kemudian berakhir.</p>
+                                    </section>
+                                )}
+
+                                <H2DeparturePackageSelection onSelectionChange={handleDepartureSelectionChange} referralValidation={referralValidation} campus={formData.pilihan_kampus} major={formData.pilihan_jurusan} />
 
                                 <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
                                     <button type="button" onClick={() => setWizardStep(1)} className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg transition">
                                         &lt; Kembali
                                     </button>
-                                    {isAcademicLocked || !isInitialSubmit ? (
-                                        <button type="button" onClick={() => setWizardStep(user?.status_pendaftaran === 'Approved' ? 5 : hasPaidRegistration ? 4 : 3)} className="px-6 py-2.5 bg-[#06315b] text-amber-400 text-sm font-bold rounded-lg transition shadow">
-                                            Lanjut ke Halaman Berikutnya &rarr;
-                                        </button>
+                                    {isAcademicLocked ? (
+                                        <button type="button" onClick={() => setWizardStep(user?.status_pendaftaran === 'Approved' ? 5 : hasPaidRegistration ? 4 : 3)} className="px-6 py-2.5 bg-[#06315b] text-amber-400 text-sm font-bold rounded-lg transition shadow">Lanjut ke Halaman Berikutnya &rarr;</button>
                                     ) : (
-                                        <button type="button" onClick={() => handleSaveStep('initial_payment')} disabled={loading} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] text-amber-400 text-sm font-bold rounded-lg transition shadow">
-                                            {loading ? 'Membuat tagihan...' : 'Konfirmasi Selesai & Buat Tagihan'}
+                                        <button type="button" onClick={() => { if (isInitialSubmit) void handleSaveStep('initial_payment'); else void handleSaveStep('save_h2'); }} disabled={loading || !departureSelection} className="px-6 py-2.5 bg-[#06315b] hover:bg-[#042444] disabled:opacity-50 text-amber-400 text-sm font-bold rounded-lg transition shadow">
+                                            {loading ? 'Menyimpan...' : isInitialSubmit ? 'Simpan Pilihan Paket & Buat Tagihan' : 'Simpan Pilihan Paket'}
                                         </button>
                                     )}
                                 </div>
@@ -1311,6 +1326,7 @@ export default function PortalKDJ() {
                         {/* STEP 3: PEMBAYARAN PENDAFTARAN */}
                         {wizardStep === 3 && (
                             <div className="space-y-6">
+                                <DeparturePackageSummary />
                                 <div className="border-l-4 border-[#06315b] pl-3">
                                     <h2 className="text-base font-bold text-[#06315b]">3. Pembayaran Pendaftaran</h2>
                                     <p className="text-xs text-slate-500">Selesaikan pembayaran tagihan pendaftaran dan unggah bukti transfer Anda di bawah ini.</p>
@@ -1597,25 +1613,13 @@ export default function PortalKDJ() {
                         {wizardStep === 5 && (
                             <div className="space-y-6">
                                 <div className="border-l-4 border-[#06315b] pl-3">
-                                    <h2 className="text-base font-extrabold text-[#06315b]">5. Pemilihan Paket Keberangkatan & Pembayaran Paket</h2>
-                                    <p className="mt-1 text-xs text-slate-600">Pemilihan paket dan pembayaran/cicilan berada dalam satu halaman. Halaman ini tetap dapat dibuka untuk melihat syarat yang belum terpenuhi.</p>
+                                    <h2 className="text-base font-extrabold text-[#06315b]">5. Ringkasan Paket Terpilih & Pembayaran Paket</h2>
+                                    <p className="mt-1 text-xs text-slate-600">Ringkasan paket yang dipilih di Halaman 2, serta pembayaran/cicilan paket. Perubahan paket dilakukan kembali melalui Halaman 2 selama belum ada invoice atau cicilan aktif.</p>
                                 </div>
-                                {!canAccessDeparturePackage ? (
-                                    <section role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-3 text-xs text-amber-950">
-                                        <p className="font-extrabold">Pemilihan paket dan pembayaran paket belum terbuka.</p>
-                                        <ul className="list-disc pl-5 space-y-1">
-                                            <li className={hasPaidRegistration ? 'text-emerald-800' : 'font-semibold'}>{hasPaidRegistration ? 'Pembayaran pendaftaran: PAID.' : 'Pembayaran pendaftaran harus PAID.'}</li>
-                                            <li className={isApproved ? 'text-emerald-800' : 'font-semibold'}>{isApproved ? 'Verifikasi berkas akademik: Approved.' : 'Seluruh berkas wajib harus diverifikasi dan status pendaftaran menjadi Approved.'}</li>
-                                            {pendingRequiredDocs.map((docType) => (
-                                                <li key={docType}>Berkas {docType.replace('_', ' ')} belum berstatus approved.</li>
-                                            ))}
-                                            {isUmumConsultationPending && <li>Jurusan Umum memerlukan konsultasi Admin dan penetapan jurusan sebelum paket dapat dipilih.</li>}
-                                        </ul>
-                                        <p>Setelah semua syarat terpenuhi, pilihan paket, invoice paket, dan pembayaran/cicilan akan tersedia di halaman ini.</p>
-                                    </section>
-                                ) : (
-                                    <DeparturePaymentSection onPaymentSuccess={() => { if (user?.no_wa) fetchUploadedDocs(user.no_wa); }} />
-                                )}
+                                <DeparturePaymentSection
+                                    onChangePackage={() => setWizardStep(2)}
+                                    onPaymentSuccess={() => { if (user?.no_wa) fetchUploadedDocs(user.no_wa); }}
+                                />
                             </div>
                         )}
 

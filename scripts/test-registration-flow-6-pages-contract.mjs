@@ -13,6 +13,10 @@ const progressRoute = read('app', 'api', 'student-progress', 'route.js');
 const downloadRoute = read('app', 'api', 'student-progress', '[documentId]', 'download', 'route.js');
 const referralMigration = read('supabase', 'migrations', '20261228120000_kdj_referral_codes_engine_v1.sql');
 const packageGateMigration = read('supabase', 'migrations', '20261228100000_kdj_registration_package_gate_v1.sql');
+const h2PackageMigration = read('supabase', 'migrations', '20270101060000_kdj_h2_package_selection_custom_price_v1.sql');
+const h2SelectionApi = read('app', 'api', 'departure-package-selection', 'route.js');
+const h2SelectionComponent = read('app', 'components', 'H2DeparturePackageSelection.jsx');
+const h3PackageSummary = read('app', 'components', 'DeparturePackageSummary.jsx');
 const prd = read('docs', 'operations', 'PRD_V1.0_REGISTRATION_FLOW_6_PAGE_2026-12-31.md');
 const changeControl = read('docs', 'change-control', 'CR-CIR_KDJ_REGISTRATION_FLOW_6_PAGE_v1.0_2026-12-31.md');
 const traceability = read('docs', 'operations', 'PRD_V1.0_TRACEABILITY_GAP_REGISTER.md');
@@ -28,7 +32,7 @@ for (let n = 1; n <= 6; n += 1) assert.ok(page.includes('wizardStep === ' + n), 
 const pageOrder = [1, 2, 3, 4, 5, 6].map((n) => page.indexOf('wizardStep === ' + n));
 assert.deepEqual([...pageOrder].sort((a, b) => a - b), pageOrder, 'Rendered pages must follow the official 1-6 order.');
 
-// H1 is a draft save only. Invoice creation is initiated by the explicit H2 confirmation.
+// H1 is a draft save only. H2 captures the package and initiates the registration invoice on first submission.
 const h1Start = page.indexOf('wizardStep === 1');
 const h2Start = page.indexOf('wizardStep === 2', h1Start);
 const h3Start = page.indexOf('wizardStep === 3', h2Start);
@@ -45,7 +49,7 @@ assert.match(h1, /handleSaveStep\(2\)/);
 assert.doesNotMatch(h1, /handleSaveStep\('initial_payment'\)/);
 assert.match(h2, /id="registration-referral-code"/);
 assert.match(h2, /handleCheckReferralCode/);
-assert.match(h2, /Konfirmasi Selesai & Buat Tagihan/);
+assert.match(h2, /Simpan Pilihan Paket & Buat Tagihan/);
 assert.match(h2, /handleSaveStep\('initial_payment'\)/);
 assert.match(h2, /snapshot tagihan/);
 assert.doesNotMatch(h2, /FinancialDocumentsList/, 'H2 must not duplicate the shared financial document list already shown in the profile sidebar.');
@@ -60,7 +64,7 @@ const existingPaymentCheck = referralMigration.indexOf('IF FOUND THEN');
 const referralValidation = referralMigration.indexOf('IF NULLIF(pg_catalog.btrim(p_referral_code)');
 assert.ok(existingPaymentCheck >= 0 && referralValidation > existingPaymentCheck, 'Existing payment must return before referral quota validation.');
 
-// H3 is the payment page and displays server snapshots, all statuses, a 24-hour deadline and BSI destination.
+// H3 retains registration payment status and displays server snapshots, all statuses, a 24-hour deadline and BSI destination.
 assert.match(page, /PENDING_PAYMENT/);
 assert.match(page, /PROOF_SUBMITTED/);
 assert.match(page, /REVISION_REQUIRED/);
@@ -122,24 +126,33 @@ assert.ok(uploadGateIndex >= 0 && uploadStorageIndex > uploadGateIndex, 'Academi
 assert.match(uploadRoute, /REGISTRATION_PAYMENT_REQUIRED/);
 assert.match(uploadRoute, /code: 'REGISTRATION_PAYMENT_REQUIRED'[\s\S]*?message: 'Berkas akademik hanya dapat diunggah setelah pembayaran pendaftaran dikonfirmasi lunas\.'[\s\S]*?\{ status: 403 \}/);
 
-// H5 shows explicit unmet requirements; the package-selection RPC also checks PAID, document approval and Umum.
-assert.match(h5, /canAccessDeparturePackage/);
-assert.match(h5, /pendingRequiredDocs/);
-assert.match(page, /const requiredAcademicDocs = \[\s*'pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'/, 'Halaman 5 gate must require PAS FOTO plus the three core documents.');
-assert.match(page, /\.\.\.\(formData\.passport_status === 'SUDAH_ADA' \? \['paspor'\]/, 'Halaman 5 gate must add passport only when passport status is SUDAH_ADA.');
-assert.match(h5, /Jurusan Umum memerlukan konsultasi/);
+// H2 captures the required package choice; H5 is a payment/installment summary only.
+assert.match(h2, /<H2DeparturePackageSelection/);
+assert.match(h2SelectionComponent, /Markaz Lughah/);
+assert.match(h2SelectionComponent, /Tanya Admin/);
+assert.match(h2SelectionComponent, /Paket Keberangkatan \(Wajib Dipilih di H2\)/);
+assert.match(h2SelectionApi, /kdj_departure_package_eligibility/);
+assert.match(h2SelectionApi, /selection_current/);
+assert.match(h2SelectionApi, /major_required: campus !== 'Markaz Lughah \(WISE University\)'/);
+assert.match(page, /const requiredAcademicDocs = \[\s*'pasfoto', 'ijazah', 'transkrip', 'akta_kelahiran'/, 'The invoice gate must require PAS FOTO plus the three core documents.');
+assert.match(page, /\.\.\.\(formData\.passport_status === 'SUDAH_ADA' \? \['paspor'\]/, 'The invoice gate must add passport only when passport status is SUDAH_ADA.');
+assert.match(h2PackageMigration, /kdj_admin_maybe_issue_departure_package_invoice/);
+assert.match(h2PackageMigration, /CUSTOM_PRICE_REQUIRED/);
+assert.match(h2PackageMigration, /NEW\.status = 'PAID'/);
+assert.match(h2PackageMigration, /REQUIRED_DOCUMENTS_NOT_APPROVED/);
+assert.match(h2PackageMigration, /status_dokumen/);
+assert.match(h2PackageMigration, /passport_status = 'SUDAH_ADA'/);
+assert.match(h2PackageMigration, /p_selection_kind = 'JURUSAN_UMUM'/);
+assert.match(h2PackageMigration, /kdj_student_save_h2_package_selection/);
+assert.doesNotMatch(h5, /canAccessDeparturePackage|pendingRequiredDocs|Jurusan Umum memerlukan konsultasi/);
 assert.match(h5, /<DeparturePaymentSection/);
-assert.match(departureRoute, /kdj_select_departure_package/);
-assert.match(departureRoute, /REGISTRATION_PAYMENT_NOT_PAID/);
-assert.match(departureRoute, /code: 'REGISTRATION_PAYMENT_NOT_PAID',[\s\S]*?message: `Paket belum dapat dipilih karena biaya pendaftaran/);
-assert.match(departureRoute, /REQUIRED_DOCUMENTS_NOT_APPROVED/);
-assert.match(departureRoute, /code: 'REQUIRED_DOCUMENTS_NOT_APPROVED',[\s\S]*?message: 'Paket belum dapat dipilih\. Pastikan/);
-assert.match(departureRoute, /Pasfoto, Ijazah, Transkrip, dan Akta Kelahiran berstatus approved\. Paspor juga wajib approved jika status paspor SUDAH_ADA/);
-assert.match(departureRoute, /\{ status: 409 \}/);
-assert.match(departureRoute, /BLOCKED_UMUM_CONSULTATION/);
+assert.match(departureSection, /Ringkasan Paket Terpilih/);
+assert.match(departureRoute, /PACKAGE_SELECTION_MOVED_TO_H2/);
+assert.doesNotMatch(departureRoute, /kdj_select_departure_package|BLOCKED_UMUM_CONSULTATION/);
 assert.match(packageGateMigration, /status = 'PAID'/);
-assert.match(packageGateMigration, /FROM \(VALUES \('pasfoto'\), \('ijazah'\), \('transkrip'\), \('akta_kelahiran'\)\)/);
 assert.match(packageGateMigration, /status_dokumen = 'approved'/);
+assert.match(h3PackageSummary, /Ringkasan Paket Terpilih/);
+assert.match(departureSection, /Lengkapi Pilihan Paket di Halaman 2/);
 
 // H6 is always visible; server controls downloads and the DEPARTED API transition.
 assert.match(h6, /LOA, Suketmah, Visa, Tiket/);

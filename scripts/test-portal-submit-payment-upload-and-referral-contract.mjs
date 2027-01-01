@@ -67,7 +67,7 @@ const lockFormula = page.slice(lockStart, lockEnd);
 assert.match(lockFormula, /\['submitted', 'menunggu verifikasi', 'revisi diajukan', 'final_submit'\]\.includes\(normStatus\)/);
 assert.match(lockFormula, /const isAcademicLocked = \(isApproved \|\| isWaitingVerification\) && !isUnlockedManually/);
 assert.doesNotMatch(lockFormula, /buktiBayarUrl/);
-assert.match(page, /handleSaveStep\('initial_payment'\)[\s\S]*?Konfirmasi Selesai & Buat Tagihan/);
+assert.match(page, /handleSaveStep\('save_h2'\)[\s\S]*?Simpan Pilihan Paket/);
 assert.match(page, /Kirim Berkas untuk Verifikasi/);
 
 // Payment proof availability is independent of academic lock and requires an eligible, unexpired ledger state.
@@ -88,10 +88,11 @@ assert.ok(step2Start >= 0 && step3Start > step2Start && step4Start > step3Start 
 const step2 = page.slice(step2Start, step3Start);
 const step3 = page.slice(step3Start, step4Start);
 const step4 = page.slice(step4Start, step5Start);
-assert.match(step2, /isInitialSubmit && \([\s\S]*?Kode Promo \/ Referral \(Opsional\)/);
+assert.match(step2, /!hasExistingPaymentWorkflow && \([\s\S]*?Kode Promo \/ Referral \(Opsional\)/);
 assert.match(step2, /id="registration-referral-code"/);
 assert.match(step2, /onClick=\{handleCheckReferralCode\}/);
-assert.match(step2, /Konfirmasi Selesai & Buat Tagihan/);
+assert.match(step2, /H2DeparturePackageSelection/);
+assert.match(step2, /Simpan Pilihan Paket & Buat Tagihan/);
 assert.match(step3, /Pembayaran Pendaftaran/);
 assert.match(step3, /Batas Pembayaran 24 Jam/);
 assert.match(step3, /7169735128/);
@@ -99,7 +100,7 @@ assert.match(step3, /PROOF_SUBMITTED/);
 assert.match(step4, /Halaman 4 tetap tersedia, tetapi terkunci/);
 assert.match(step4, /!isAcademicLocked && hasPaidRegistration/);
 assert.match(step4, /Upload tersedia setelah pembayaran pendaftaran lunas/);
-assert.match(handler, /referralValidation\?\.valid !== true/);
+assert.doesNotMatch(handler, /referralValidation\?\.valid !== true/);
 assert.match(page, /fetch\('\/api\/referral-codes\/validate'/);
 // PR #28 no-attestation contract must remain intact.
 assert.doesNotMatch(page, /SKL tidak diterima|IJAZAH ASLI/i);
@@ -110,5 +111,5 @@ console.log('[PASS] Upload session/ownership, MIME, 1-byte?5-MB validation, and 
 console.log('[PASS] Academic uploads require confirmed PAID; proof uploads retain eligible ledger states, deadline, and fail-closed RPC.');
 console.log('[PASS] Initial invoice creation precedes document upload; final academic submit is guarded by PAID.');
 console.log('[PASS] Academic lock is independent of proof URL; proof upload permission is independent of academic lock.');
-console.log('[PASS] Step 3 referral input, validation, optional-empty behavior, estimate, and clear action are wired.');
+console.log('[PASS] H2 referral input, validation, optional-empty behavior, estimate, and clear action are wired.');
 console.log('[PASS] Ijazah/SKL no-attestation contract remains unchanged.');

@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState } from 'react';
 const EMPTY_FORM = {
     code: '', label: '', period_month: '',
     valid_from: '', valid_until: '',
-    registration_discount_amount_idr: '500000',
-    platinum_extra_discount_amount_idr: '2000000',
+    target_scope: 'BOTH',
+    registration_discount_type: 'FIXED', registration_discount_value: '500000',
+    departure_discount_type: 'FIXED', departure_discount_value: '2000000',
+    departure_discount_apply_to: 'PLATINUM_ONLY',
     quota_limit: '', is_active: true, reason: ''
 };
 
@@ -87,8 +89,12 @@ export default function AdminReferralCodesPanel() {
             period_month: item.period_month || '',
             valid_from: item.valid_from || '',
             valid_until: item.valid_until || '',
-            registration_discount_amount_idr: String(item.registration_discount_amount_idr ?? 500000),
-            platinum_extra_discount_amount_idr: String(item.platinum_extra_discount_amount_idr ?? 2000000),
+            target_scope: item.target_scope || 'BOTH',
+            registration_discount_type: item.registration_discount_type || 'FIXED',
+            registration_discount_value: String(item.registration_discount_value ?? item.registration_discount_amount_idr ?? 500000),
+            departure_discount_type: item.departure_discount_type || 'FIXED',
+            departure_discount_value: String(item.departure_discount_value ?? item.platinum_extra_discount_amount_idr ?? 2000000),
+            departure_discount_apply_to: item.departure_discount_apply_to || 'PLATINUM_ONLY',
             quota_limit: item.quota_limit === null ? '' : String(item.quota_limit),
             is_active: item.is_active === true,
             reason: ''
@@ -214,19 +220,28 @@ export default function AdminReferralCodesPanel() {
                             </label>
                         </div>
                         <label className="block text-sm font-semibold text-slate-700">
-                            Potongan pendaftaran (Rp)
-                            <input required type="number" min="0" max="1999999" step="1" value={form.registration_discount_amount_idr}
-                                onChange={(event) => setForm((prev) => ({ ...prev, registration_discount_amount_idr: event.target.value }))}
-                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#06315b]" />
-                            <span className="mt-1 block text-[11px] font-normal text-slate-500">Default: Rp500.000. Harus kurang dari biaya pendaftaran Rp2.000.000.</span>
+                            Target penggunaan referral
+                            <select value={form.target_scope} onChange={(event) => setForm((prev) => ({ ...prev, target_scope: event.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal">
+                                <option value="REGISTRATION_ONLY">Pendaftaran saja</option><option value="DEPARTURE_ONLY">Paket keberangkatan saja</option><option value="BOTH">Pendaftaran & paket keberangkatan</option>
+                            </select>
                         </label>
-                        <label className="block text-sm font-semibold text-slate-700">
-                            Potongan ekstra paket Platinum (Rp)
-                            <input required type="number" min="0" step="1" value={form.platinum_extra_discount_amount_idr}
-                                onChange={(event) => setForm((prev) => ({ ...prev, platinum_extra_discount_amount_idr: event.target.value }))}
-                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#06315b]" />
-                            <span className="mt-1 block text-[11px] font-normal text-slate-500">Default: Rp2.000.000. Hanya berlaku untuk paket yang ditandai Platinum.</span>
-                        </label>
+                        <div className="rounded-xl border border-slate-200 p-3 space-y-2">
+                            <p className="text-xs font-extrabold text-[#06315b]">Diskon pendaftaran</p>
+                            <div className="grid grid-cols-[120px_1fr] gap-2">
+                                <select value={form.registration_discount_type} onChange={(event) => setForm((prev) => ({ ...prev, registration_discount_type: event.target.value }))} className="rounded-lg border border-slate-300 px-2 py-2 text-xs"><option value="FIXED">Nominal tetap</option><option value="PERCENT">Persentase</option></select>
+                                <input required type="number" min="0" max={form.registration_discount_type === 'PERCENT' ? '100' : undefined} step={form.registration_discount_type === 'PERCENT' ? '0.01' : '1'} value={form.registration_discount_value} onChange={(event) => setForm((prev) => ({ ...prev, registration_discount_value: event.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+                            </div>
+                            <p className="text-[11px] text-slate-500">Nilai persentase maksimum 100%. Tagihan pendaftaran tetap minimal Rp1.</p>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 p-3 space-y-2">
+                            <p className="text-xs font-extrabold text-[#06315b]">Diskon paket keberangkatan</p>
+                            <div className="grid grid-cols-[120px_1fr] gap-2">
+                                <select value={form.departure_discount_type} onChange={(event) => setForm((prev) => ({ ...prev, departure_discount_type: event.target.value }))} className="rounded-lg border border-slate-300 px-2 py-2 text-xs"><option value="FIXED">Nominal tetap</option><option value="PERCENT">Persentase</option></select>
+                                <input required type="number" min="0" max={form.departure_discount_type === 'PERCENT' ? '100' : undefined} step={form.departure_discount_type === 'PERCENT' ? '0.01' : '1'} value={form.departure_discount_value} onChange={(event) => setForm((prev) => ({ ...prev, departure_discount_value: event.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+                            </div>
+                            <select value={form.departure_discount_apply_to} onChange={(event) => setForm((prev) => ({ ...prev, departure_discount_apply_to: event.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"><option value="ALL">Semua paket</option><option value="PLATINUM_ONLY">Platinum saja</option></select>
+                            <p className="text-[11px] text-slate-500">Legacy Platinum otomatis tetap dibatasi ke paket Platinum saja.</p>
+                        </div>
                         <label className="block text-sm font-semibold text-slate-700">
                             Kuota pemakaian (opsional)
                             <input type="number" min="1" step="1" value={form.quota_limit}
@@ -290,8 +305,8 @@ export default function AdminReferralCodesPanel() {
                                         </div>
                                     </div>
                                     <div className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
-                                        <div><p className="text-slate-500">Potongan pendaftaran</p><p className="mt-0.5 font-bold text-slate-900">{formatRupiah(item.registration_discount_amount_idr)}</p></div>
-                                        <div><p className="text-slate-500">Potongan ekstra Platinum</p><p className="mt-0.5 font-bold text-slate-900">{formatRupiah(item.platinum_extra_discount_amount_idr)}</p></div>
+                                        <div><p className="text-slate-500">Target diskon</p><p className="mt-0.5 font-bold text-slate-900">{item.target_scope || 'BOTH'}</p><p className="text-[10px] text-slate-500">Pendaftaran: {item.registration_discount_type || 'FIXED'} {item.registration_discount_value ?? item.registration_discount_amount_idr}</p></div>
+                                        <div><p className="text-slate-500">Diskon paket</p><p className="mt-0.5 font-bold text-slate-900">{item.departure_discount_type || 'FIXED'} {item.departure_discount_value ?? item.platinum_extra_discount_amount_idr}</p><p className="text-[10px] text-slate-500">{item.departure_discount_apply_to || 'PLATINUM_ONLY'}</p></div>
                                         <div><p className="text-slate-500">Pemakaian kuota</p><p className="mt-0.5 font-bold text-slate-900">{Number(item.quota_used) || 0} / {item.quota_limit === null ? '∞' : item.quota_limit}</p></div>
                                     </div>
                                     <p className="mt-3 text-[11px] text-slate-500">Berlaku {formatDate(item.valid_from)} s.d. {formatDate(item.valid_until)} (WIB)</p>

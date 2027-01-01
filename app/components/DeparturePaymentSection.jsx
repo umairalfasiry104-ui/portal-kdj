@@ -16,9 +16,8 @@ function formatDate(value) {
     }).format(date);
 }
 
-export default function DeparturePaymentSection({ onPaymentSuccess }) {
-    const [packages, setPackages] = useState([]);
-    const [packageMessage, setPackageMessage] = useState('');
+export default function DeparturePaymentSection({ onPaymentSuccess, onChangePackage }) {
+    const [selection, setSelection] = useState(null);
     const [order, setOrder] = useState(null);
     const [installments, setInstallments] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -30,10 +29,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
     const [refundLoading, setRefundLoading] = useState(true);
     const [refundStatusUnavailable, setRefundStatusUnavailable] = useState(false);
 
-    // Form Cicilan
-    const [selectedPkgId, setSelectedPkgId] = useState('');
-    const [pendingPackageId, setPendingPackageId] = useState('');
-    const [confirmInvoiceIssueChecked, setConfirmInvoiceIssueChecked] = useState(false);
+    // H5 hanya menampilkan ringkasan; pilihan dan perubahan paket dilakukan di H2.
     const [installmentAmount, setInstallmentAmount] = useState('');
     const [receiptFile, setReceiptFile] = useState(null);
 
@@ -44,16 +40,10 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
             const res = await fetch('/api/departure-payments');
             const data = await res.json().catch(() => null);
             if (data?.success) {
-                setPackages(data.packages || []);
-                setPackageMessage(data.package_message || '');
+                setSelection(data.selection || null);
                 setOrder(data.order || null);
                 setInstallments(data.installments || []);
                 setH45Status(data.h45 || null);
-                if (data.order?.package_id) {
-                    setSelectedPkgId(data.order.package_id);
-                } else if (data.packages?.length > 0) {
-                    setSelectedPkgId(data.packages[1]?.id || data.packages[0]?.id);
-                }
             }
         } catch (err) {
             console.error('Failed to load departure payment:', err);
@@ -76,16 +66,10 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                 if (!res.ok || !data?.success) {
                     throw new Error(data?.message || 'Gagal memuat data paket keberangkatan.');
                 }
-                setPackages(data.packages || []);
-                setPackageMessage(data.package_message || '');
+                setSelection(data.selection || null);
                 setOrder(data.order || null);
                 setInstallments(data.installments || []);
                 setH45Status(data.h45 || null);
-                if (data.order?.package_id) {
-                    setSelectedPkgId(data.order.package_id);
-                } else if (data.packages?.length > 0) {
-                    setSelectedPkgId(data.packages[1]?.id || data.packages[0]?.id);
-                }
             })
             .catch((err) => {
                 if (active) {
@@ -128,52 +112,9 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
     const activeRefundLock = Boolean(activeRefund);
     const refundMutationBlocked = activeRefundLock || refundLoading || refundStatusUnavailable;
     const packageChangeLocked = Boolean(
-        refundMutationBlocked || order?.package_change_locked || order?.is_locked || Number(order?.paid_amount_idr) > 0
+        refundMutationBlocked || selection?.locked || order?.package_change_locked || order?.is_locked
+        || Number(order?.paid_amount_idr) > 0 || installments.length > 0
     );
-
-    const requestPackageSelection = (pkgId) => {
-        if (packageChangeLocked || submitting || pkgId === order?.package_id) return;
-        setPendingPackageId(pkgId);
-        setConfirmInvoiceIssueChecked(false);
-        setError('');
-    };
-
-    const handleSelectPackage = async () => {
-        if (!pendingPackageId || !confirmInvoiceIssueChecked || packageChangeLocked) return;
-        setSubmitting(true);
-        setError('');
-        setSuccessMsg('');
-        try {
-            const res = await fetch('/api/departure-payments', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    package_id: pendingPackageId,
-                    confirm_issue_invoice: true
-                })
-            });
-            const data = await res.json().catch(() => null);
-            if (!res.ok || !data?.success) {
-                if (data?.code === 'PACKAGE_LOCKED_INVOICE_ISSUED') {
-                    throw new Error('Invoice paket sudah terbit. Perubahan paket hanya dapat diajukan melalui Admin Keuangan atau Super Admin.');
-                }
-                throw new Error(data?.message || 'Gagal memilih paket.');
-            }
-            setOrder({
-                ...data.order,
-                package_invoice_issued: true,
-                package_change_locked: true,
-                package_change_lock_reason: 'PACKAGE_LOCKED_INVOICE_ISSUED'
-            });
-            setSelectedPkgId(data.order.package_id);
-            window.dispatchEvent(new Event('kdj:financial-documents-updated'));
-            setSuccessMsg(`Berhasil memilih ${data.order.package_name}. Silakan lakukan transfer pembayaran.`);
-        } catch (err) {
-            setError(err.message || 'Gagal memilih paket.');
-        } finally {
-            setSubmitting(false);
-        }
-    };
 
     const handleSubmitInstallment = async (e) => {
         e.preventDefault();
@@ -249,7 +190,7 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
             <div>
                 <div className="flex items-center justify-between flex-wrap gap-2">
                     <h2 className="text-base sm:text-lg font-black text-[#06315b]">
-                        Pilihan Paket Keberangkatan & Pembayaran Bertahap
+                        Ringkasan Paket Terpilih & Pembayaran Bertahap
                     </h2>
                     {order && (
                         <span className={`px-3 py-1 rounded-full text-xs font-black uppercase ${
@@ -260,13 +201,13 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                     )}
                 </div>
                 <p className="mt-1 text-xs text-slate-600">
-                    Pilih paket keberangkatan resmi ke Yordania. Sebelum atau tepat pada H-45, pembayaran dapat diajukan dengan nominal bebas. Setelah melewati H-45, pembayaran wajib berupa pelunasan penuh kecuali terdapat exception aktif yang disetujui Admin Keuangan atau Super Admin.
+                    Paket dipilih pada Halaman 2. Invoice dan pembayaran paket akan tersedia setelah pembayaran pendaftaran lunas dan seluruh berkas wajib Approved. Sebelum atau tepat pada H-45, pembayaran dapat diajukan dengan nominal bebas. Setelah melewati H-45, pembayaran wajib berupa pelunasan penuh kecuali terdapat exception aktif yang disetujui Admin Keuangan atau Super Admin.
                 </p>
                 <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] font-semibold leading-relaxed text-amber-950">
                     Kebijakan pembayaran: biaya pendaftaran dan cicilan paket pada dasarnya non-refundable (hangus jika batal sepihak). Refund hanya diproses untuk pengecualian tertentu, misalnya kesalahan tim KDJ, melalui Admin.
                 </p>
                 <p className="mt-2 text-xs font-semibold text-amber-800">
-                    Pemilihan paket hanya dapat dilakukan setelah total akhir tagihan pendaftaran (tarif dasar Rp2.000.000 dikurangi potongan referral sesuai snapshot tagihan) berstatus PAID dan seluruh dokumen wajib berstatus approved. Jurusan Umum memerlukan konsultasi Admin.
+                    Pemilihan dan perubahan paket dilakukan pada Halaman 2 selama belum ada invoice atau cicilan aktif. Invoice paket terbit otomatis setelah pembayaran pendaftaran PAID, seluruh berkas wajib Approved, dan harga khusus Jurusan Umum sudah ditetapkan Admin.
                 </p>
                 {activeRefundLock && (
                     <div role="alert" className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-800">
@@ -360,110 +301,31 @@ export default function DeparturePaymentSection({ onPaymentSuccess }) {
                 </div>
             )}
 
-            {pendingPackageId && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4">
-                    <section
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="confirm-package-invoice-title"
-                        className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl"
-                    >
-                        <h3 id="confirm-package-invoice-title" className="text-sm font-black text-[#06315b]">
-                            Konfirmasi penerbitan invoice paket
-                        </h3>
-                        <p className="mt-2 text-xs leading-relaxed text-slate-700">
-                            Setelah invoice paket terbit, ganti paket hanya melalui Admin Keuangan / Super Admin.
-                            Pemilihan ini akan menerbitkan invoice paket berdasarkan harga dan pilihan paket saat ini.
-                        </p>
-                        <label className="mt-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-950">
-                            <input
-                                type="checkbox"
-                                checked={confirmInvoiceIssueChecked}
-                                onChange={(event) => setConfirmInvoiceIssueChecked(event.target.checked)}
-                                className="mt-0.5"
-                            />
-                            <span>Saya memahami dan menyetujui bahwa setelah invoice diterbitkan, perubahan paket hanya dapat diajukan melalui Admin Keuangan atau Super Admin.</span>
-                        </label>
-                        <div className="mt-4 flex flex-wrap justify-end gap-2">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setPendingPackageId('');
-                                    setConfirmInvoiceIssueChecked(false);
-                                }}
-                                disabled={submitting}
-                                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700"
-                            >
-                                Batal
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => void handleSelectPackage()}
-                                disabled={!confirmInvoiceIssueChecked || submitting}
-                                className="rounded-lg bg-[#06315b] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
-                            >
-                                {submitting ? 'Menerbitkan invoice...' : 'Setujui & Terbitkan Invoice'}
-                            </button>
-                        </div>
-                    </section>
+            {/* Ringkasan paket H5: pemilihan berada di Halaman 2. */}
+            <section className="rounded-xl border border-blue-200 bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <p className="text-[11px] font-bold uppercase text-slate-500">Paket Terpilih</p>
+                        <p className="mt-1 text-sm font-extrabold text-[#06315b]">{selection?.package_name_snapshot || selection?.package_name || order?.package_name_snapshot || order?.package_name || 'Belum ada pilihan paket'}</p>
+                    </div>
+                    <button type="button" onClick={() => onChangePackage?.()} disabled={packageChangeLocked} className="rounded-lg border border-[#06315b] px-3 py-2 text-xs font-bold text-[#06315b] disabled:cursor-not-allowed disabled:opacity-50">Ganti Paket</button>
                 </div>
-            )}
-
-            {/* 1. KARTU PILIHAN PAKET */}
-            <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-3">
-                    1. Pilih Paket Keberangkatan {packageChangeLocked && <span className="text-emerald-700 text-[11px] font-normal">(Terkunci setelah invoice terbit atau pembayaran masuk)</span>}
-                </label>
-                {packages.length === 0 && (
-                    <div role="status" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900">
-                        {packageMessage || 'Paket khusus untuk pilihan kampus/jurusan Anda sedang disiapkan oleh Admin.'}
-                        {order && <p className="mt-2 text-xs font-normal text-slate-700">Order yang sudah dipilih tetap dapat dibayar dan diverifikasi seperti biasa.</p>}
+                {!selection && !order && (
+                    <div className="space-y-2">
+                        <p className="text-xs text-amber-900">Pendaftar lama belum memiliki pilihan paket H2. Lengkapi pilihan Program, Jurusan, dan Paket Keberangkatan di Halaman 2.</p>
+                        <button type="button" onClick={() => onChangePackage?.()} className="rounded-lg bg-[#06315b] px-4 py-2.5 text-xs font-bold text-white">Lengkapi Pilihan Paket di Halaman 2</button>
                     </div>
                 )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {packages.map((pkg) => {
-                        const isSelected = (order?.package_id || selectedPkgId) === pkg.id;
-                        return (
-                            <div
-                                key={pkg.id}
-                                onClick={() => !packageChangeLocked && !submitting && requestPackageSelection(pkg.id)}
-                                className={`rounded-xl border-2 p-4 transition relative flex flex-col justify-between ${
-                                    isSelected
-                                        ? 'border-[#06315b] bg-blue-50/50 shadow-md ring-2 ring-[#06315b]/20'
-                                        : 'border-slate-200 bg-white hover:border-slate-300'
-                                } ${packageChangeLocked ? 'cursor-default opacity-90' : 'cursor-pointer'}`}
-                            >
-                                {isSelected && (
-                                    <div className="absolute top-2 right-2 px-2 py-0.5 bg-[#06315b] text-white text-[10px] font-bold rounded">
-                                        Dipilih
-                                    </div>
-                                )}
-                                <div>
-                                    <h3 className="text-sm font-extrabold text-[#06315b]">{pkg.name}</h3>
-                                    {Number(pkg.estimated_discount_amount_idr) > 0 ? (
-                                        <div className="mt-1 space-y-0.5">
-                                            <p className="text-xs font-semibold text-slate-500 line-through">{formatRupiah(pkg.estimated_base_amount_idr ?? pkg.base_price_idr)}</p>
-                                            <p className="text-[11px] font-semibold text-emerald-700">
-                                                Diskon Platinum {pkg.referral_code_snapshot ? '(' + pkg.referral_code_snapshot + ')' : ''}: −{formatRupiah(pkg.estimated_discount_amount_idr)}
-                                            </p>
-                                            <p className="text-base font-black text-amber-700">{formatRupiah(pkg.estimated_net_amount_idr)}</p>
-                                        </div>
-                                    ) : (
-                                        <p className="mt-1 text-base font-black text-amber-700">{formatRupiah(pkg.estimated_net_amount_idr ?? pkg.base_price_idr)}</p>
-                                    )}
-                                    <p className="mt-2 text-[11px] text-slate-600 leading-relaxed">{pkg.description}</p>
-                                </div>
-                                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                                    <span className="font-semibold text-slate-500">Tiket & Visa:</span>
-                                    <span className={`font-bold ${pkg.includes_ticket_visa ? 'text-emerald-700' : 'text-slate-400'}`}>
-                                        {pkg.includes_ticket_visa ? 'Termasuk ✓' : 'Belum termasuk'}
-                                    </span>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
+                {(selection || order) && (
+                    <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+                        <div><p className="text-slate-500">Harga dasar</p><p className="mt-0.5 font-bold text-slate-900">{(selection?.custom_price_idr || selection?.base_amount_idr || order?.base_amount_idr) ? formatRupiah(selection?.custom_price_idr || selection?.base_amount_idr || order?.base_amount_idr) : selection?.selection_kind === 'JURUSAN_UMUM' ? 'Tanya Admin' : '—'}</p></div>
+                        <div><p className="text-slate-500">Potongan referral paket</p><p className="mt-0.5 font-bold text-emerald-700">{formatRupiah(selection?.departure_discount_amount_idr ?? order?.discount_amount_idr ?? 0)}</p></div>
+                        <div><p className="text-slate-500">Total bersih</p><p className="mt-0.5 font-black text-[#06315b]">{(selection?.net_amount_idr || order?.total_amount_idr) ? formatRupiah(selection?.net_amount_idr || order?.total_amount_idr) : 'Menunggu harga Admin'}</p></div>
+                    </div>
+                )}
+                {packageChangeLocked && <p className="rounded-lg border border-blue-200 bg-blue-50 p-2 text-[11px] font-semibold text-blue-900">Pilihan H2 terkunci karena invoice/cicilan paket sudah aktif. Perubahan lanjutan dilakukan melalui tab Perubahan Paket & Refund.</p>}
+                {!packageChangeLocked && selection && <p className="text-[11px] text-slate-500">Pilihan masih dapat diubah melalui Halaman 2 sebelum invoice atau cicilan paket aktif.</p>}
+            </section>
 
             {/* 2. RINGKASAN SALDO & PROGRESS */}
             {order && (

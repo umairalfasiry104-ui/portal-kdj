@@ -24,7 +24,7 @@ export async function POST(req) {
             valid: false, code: 'RATE_LIMITED', message: 'Terlalu banyak percobaan. Silakan coba kembali beberapa saat lagi.'
         }, { status: 429, headers: { 'Cache-Control': 'no-store', 'Retry-After': String(limit.retryAfterSec || 60) } });
         const { data: referral, error } = await supabase.from('referral_codes')
-            .select('code, registration_discount_amount_idr, platinum_extra_discount_amount_idr, valid_from, valid_until, is_active, quota_limit, quota_used')
+            .select('code, registration_discount_amount_idr, platinum_extra_discount_amount_idr, target_scope, registration_discount_type, registration_discount_value, departure_discount_type, departure_discount_value, departure_discount_apply_to, valid_from, valid_until, is_active, quota_limit, quota_used')
             .eq('code', code).maybeSingle();
         if (error) throw error;
         if (!referral) return invalid('REFERRAL_CODE_INVALID', 'Kode promo tidak ditemukan.');
@@ -35,8 +35,14 @@ export async function POST(req) {
         return NextResponse.json({
             valid: true,
             code: referral.code,
-            registration_discount_amount_idr: Number(referral.registration_discount_amount_idr),
-            platinum_extra_discount_amount_idr: Number(referral.platinum_extra_discount_amount_idr)
+            registration_discount_amount_idr: ['REGISTRATION_ONLY', 'BOTH'].includes(referral.target_scope) ? Math.min(1999999, Math.round(referral.registration_discount_type === 'PERCENT' ? 2000000 * Number(referral.registration_discount_value) / 100 : Number(referral.registration_discount_value))) : 0,
+            platinum_extra_discount_amount_idr: Number(referral.platinum_extra_discount_amount_idr) || 0,
+            target_scope: referral.target_scope,
+            registration_discount_type: referral.registration_discount_type,
+            registration_discount_value: Number(referral.registration_discount_value),
+            departure_discount_type: referral.departure_discount_type,
+            departure_discount_value: Number(referral.departure_discount_value),
+            departure_discount_apply_to: referral.departure_discount_apply_to
         }, { headers: { 'Cache-Control': 'no-store' } });
     } catch (error) {
         console.error('[-] POST /api/referral-codes/validate:', error?.code || 'DB_ERROR');

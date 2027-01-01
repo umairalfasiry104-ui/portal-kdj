@@ -6,6 +6,7 @@ import AdminSystemPanel from './components/AdminSystemPanel';
 import AdminMonthlyKnowledgePanel from './components/AdminMonthlyKnowledgePanel';
 import AdminReferralCodesPanel from './components/AdminReferralCodesPanel';
 import AdminDeparturePackageMasterPanel from './components/AdminDeparturePackageMasterPanel';
+import AdminGeneralPackagePricePanel from './components/AdminGeneralPackagePricePanel';
 import AdminFollowupsPanel from './components/AdminFollowupsPanel';
 import AdminLeadQualificationPanel from './components/AdminLeadQualificationPanel';
 import AdminLeadRetentionPanel from './components/AdminLeadRetentionPanel';
@@ -1966,6 +1967,9 @@ const canReadApplicants = canAccessPendaftarTab(adminUser?.role)
                             {adminHasPermission('pendaftar.finance.read') && adminHasPermission('pendaftar.registration_payment.review') && (
                                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                                     <label className="block text-xs font-extrabold text-[#06315b] uppercase">Verifikasi Pembayaran Pendaftaran</label>
+                                    {['Super Admin', 'Admin Keuangan'].includes(adminUser?.role) && (
+                                        <AdminGeneralPackagePricePanel key={selectedUser.id} pendaftarId={selectedUser.id} />
+                                    )}
 
                                     {paymentReviewLoading && (
                                         <p className="text-xs text-slate-500">Memuat data pembayaran...</p>

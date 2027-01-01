@@ -67,9 +67,10 @@ assert.match(paymentRoute, /packageSelectionBlocked/);
 assert.ok(paymentRoute.includes('Paket khusus untuk pilihan kampus/jurusan Anda sedang disiapkan oleh Admin.'));
 assert.match(paymentRoute, /from\('kdj_departure_orders'\)[\s\S]*?\.eq\('pendaftar_id', pendaftarId\)/);
 
-assert.match(studentSection, /packages\.length === 0/);
-assert.match(studentSection, /packageMessage/);
-assert.match(studentSection, /Order yang sudah dipilih tetap dapat dibayar dan diverifikasi seperti biasa/);
+assert.match(studentSection, /Ringkasan Paket Terpilih/);
+assert.match(studentSection, /Lengkapi Pilihan Paket di Halaman 2/);
+assert.match(studentSection, /onChangePackage/);
+assert.match(studentSection, /setSelection\(data\.selection \|\| null\)/);
 
 assert.match(adminReview, /item\.eligibility/);
 assert.match(adminReview, /estimated_net_amount_idr/);
