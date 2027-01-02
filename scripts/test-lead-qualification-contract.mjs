@@ -4,6 +4,18 @@ import { getQualificationSnapshot, groupQualificationEvents } from '../lib/lead-
 const migration=fs.readFileSync(new URL('../supabase/migrations/20261109133525_kdj_lead_qualification_fu_final_20261109.sql',import.meta.url),'utf8');
 const route=fs.readFileSync(new URL('../app/api/admin/lead-qualification/route.js',import.meta.url),'utf8');
 const ui=fs.readFileSync(new URL('../app/admin/components/AdminLeadQualificationPanel.jsx',import.meta.url),'utf8');
+const adminPage = fs.readFileSync(new URL('../app/admin/page.js', import.meta.url), 'utf8');
+const security = fs.readFileSync(new URL('../lib/security.js', import.meta.url), 'utf8');
+const consultantPermissionBlock = security.match(/'Admin Konsultan': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
+const viewerPermissionBlock = security.match(/'Admin Viewer': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
+assert.ok(consultantPermissionBlock, 'Permission Admin Konsultan tidak ditemukan.');
+assert.ok(viewerPermissionBlock, 'Permission Admin Viewer tidak ditemukan.');
+assert.match(adminPage, /<AdminLeadQualificationPanel\b[^>]*\bisReadOnly=\{\s*!\s*adminHasPermission\(\s*'lead\.qualification\.manage'\s*\)\s*\}/);
+assert.doesNotMatch(adminPage, /adminHasPermission\s*\(\s*adminUser\s*,\s*['"]lead\.qualification\.manage['"]\s*\)/);
+assert.match(consultantPermissionBlock, /lead\.qualification\.read/);
+assert.match(consultantPermissionBlock, /lead\.qualification\.manage/);
+assert.match(viewerPermissionBlock, /lead\.qualification\.read/);
+assert.doesNotMatch(viewerPermissionBlock, /lead\.qualification\.manage/);
 assert.match(migration,/sequence_status='AWAITING_IDLE'/);
 assert.match(migration,/interval '30 minutes'/);
 assert.match(migration,/confirmed_category<>'DINGIN'/);

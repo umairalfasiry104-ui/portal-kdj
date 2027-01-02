@@ -2859,7 +2859,7 @@ const canReadApplicants = canAccessPendaftarTab(adminUser?.role)
             {activeTab === 'monthly-knowledge' && adminUser.role === 'Super Admin' && <AdminMonthlyKnowledgePanel />}
             {activeTab === 'referral-codes' && adminUser.role === 'Super Admin' && <AdminReferralCodesPanel />}
             {activeTab === 'followups' && adminUser.role === 'Super Admin' && <AdminFollowupsPanel />}
-            {activeTab === 'lead-qualification' && canReadLeadQualification && <AdminLeadQualificationPanel isReadOnly={!adminHasPermission(adminUser, 'lead.qualification.manage')} />}
+            {activeTab === 'lead-qualification' && canReadLeadQualification && <AdminLeadQualificationPanel isReadOnly={!adminHasPermission('lead.qualification.manage')} />}
             {activeTab === 'lead-retention' && adminUser.role === 'Super Admin' && <AdminLeadRetentionPanel />}
             {activeTab === 'handover' && canReadHandover && <AdminHandoverPanel adminUser={adminUser} />}
             {activeTab === 'daily-report' && canReadDailyReport && <AdminDailyReportPanel isSuperAdmin={adminUser.role === 'Super Admin'} />}
