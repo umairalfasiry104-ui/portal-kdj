@@ -9,6 +9,15 @@ function rupiah(value) {
   }).format(Number(value) || 0);
 }
 
+function formatHistoryDate(value) {
+  if (!value) return 'Waktu tidak tersedia';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Waktu tidak valid';
+  return new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short'
+  }).format(date) + ' WIB';
+}
+
 export default function AdminGeneralPackagePricePanel({ pendaftarId }) {
   const [state, setState] = useState(null);
   const [amount, setAmount] = useState('');
@@ -75,7 +84,7 @@ export default function AdminGeneralPackagePricePanel({ pendaftarId }) {
       setMessage(result.invoice_result?.issued
         ? 'Harga tersimpan. Prasyarat lengkap dan invoice paket berhasil diterbitkan.'
         : 'Harga khusus tersimpan dan tercatat pada audit per pendaftar.');
-      window.dispatchEvent(new Event('kdj:financial-documents-updated'));
+      window.dispatchEvent(new CustomEvent('kdj:financial-documents-updated', { detail: { pendaftarId } }));
     } catch (saveError) {
       setError(saveError.message || 'Gagal menyimpan harga paket khusus.');
     } finally {
@@ -143,6 +152,23 @@ export default function AdminGeneralPackagePricePanel({ pendaftarId }) {
           )}
         </>
       )}
+      <section className="rounded-lg border border-slate-200 bg-white p-3" aria-label="Riwayat Perubahan Harga">
+        <h5 className="text-xs font-extrabold text-[#06315b]">Riwayat Perubahan Harga</h5>
+        {Array.isArray(state?.price_history) && state.price_history.length > 0 ? (
+          <ol className="mt-2 space-y-2">
+            {state.price_history.map((event) => (
+              <li key={event.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-slate-100 pt-2 text-[11px]">
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-700">{formatHistoryDate(event.created_at)}</p>
+                  <p className="mt-0.5 text-slate-500">{event.previous_custom_price_idr == null ? 'Harga sebelumnya belum ditetapkan' : rupiah(event.previous_custom_price_idr)} <span aria-hidden="true">&rarr;</span> {rupiah(event.new_custom_price_idr)}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="mt-2 text-[11px] text-slate-500">Belum ada perubahan harga yang tercatat.</p>
+        )}
+      </section>
       {error && <p role="alert" className="text-xs font-semibold text-red-700">{error}</p>}
       {message && <p role="status" className="text-xs font-semibold text-emerald-700">{message}</p>}
     </section>

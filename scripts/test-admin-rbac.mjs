@@ -17,12 +17,13 @@ const financeBlock = mapSource.match(/'Admin Keuangan': Object\.freeze\(\[([\s\S
 const consultantBlock = mapSource.match(/'Admin Konsultan': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
 assert.ok(financeBlock, 'Permission Admin Keuangan tidak ditemukan.');
 assert.match(financeBlock, /pendaftar\.finance\.read/);
+assert.match(financeBlock, /pendaftar\.biodata\.read/);
 assert.doesNotMatch(financeBlock, /pendaftar\.finance\.write/);
 assert.match(financeBlock, /pendaftar\.finance\.h45_exception\.approve/);
 assert.match(financeBlock, /pendaftar\.registration_payment\.review/);
 assert.match(financeBlock, /pendaftar\.registration_payment\.reopen/);
 assert.match(financeBlock, /dokumen\.payment_proof\.read/);
-assert.doesNotMatch(financeBlock, /pendaftar\.verification\.write|dokumen\.academic\.review|booking\./i);
+assert.doesNotMatch(financeBlock, /pendaftar\.verification\.read|pendaftar\.verification\.write|dokumen\.academic\.review|dokumen\.academic\.read|booking\./i);
 assert.ok(verifierBlock, 'Permission Admin Verifikator tidak ditemukan.');
 assert.match(verifierBlock, /pendaftar\.verification\.read/);
 assert.doesNotMatch(verifierBlock, /pendaftar\.finance|pendaftar\.registration_payment|dokumen\.payment_proof/, 'Verifikator tidak boleh melihat atau memproses data pembayaran.');
@@ -38,6 +39,14 @@ assert.match(pendaftarRoute, /hasPaymentChange && role !== 'Super Admin'/);
 assert.match(pendaftarRoute, /Verifikasi dan perubahan pembayaran hanya dapat dilakukan oleh Super Admin/);
 assert.doesNotMatch(pendaftarRoute, /finalCatatanPembayaran/);
 assert.match(pendaftarRoute, /p_doc_updates: docUpdates/);
+const biodataDtoBlock = pendaftarRoute.match(/if \(canReadBiodata\) \{([\s\S]*?)\n  \}/)?.[1] || '';
+for (const field of ['tempat_lahir', 'tanggal_lahir', 'nama_orang_tua_wali', 'no_wa_orang_tua_wali', 'email', 'passport_status', 'is_minor', 'parent_consent_granted', 'parent_consent_at', 'parent_consent_version', 'jenis_kelamin', 'no_paspor', 'alamat_lengkap', 'asal_sekolah', 'tahun_lulus', 'status_pendaftaran']) {
+  assert.ok(biodataDtoBlock.includes(field + ':'), 'Read-only biodata DTO must include ' + field);
+}
+assert.doesNotMatch(biodataDtoBlock, /dokumen_pendaftar|catatan_admin/);
+assert.match(pendaftarRoute, /if \(canReadVerification\) \{[\s\S]*?dokumen_pendaftar: academicDocs[\s\S]*?catatan_admin/);
+assert.match(pendaftarRoute, /if \(canReadBiodata\) \{[\s\S]*?canonicalStatus = getCanonicalPendaftarDisplayStatus[\s\S]*?dto\.canonical_status = \{/);
+assert.match(pendaftarRoute, /code: canonicalStatus\.code,[\s\S]*?stage: canonicalStatus\.stage,[\s\S]*?label: canonicalStatus\.label/);
 
 const paymentReviewRoute = read('app/api/admin/pendaftar/payment-review/route.js');
 const paymentReopenRoute = read('app/api/admin/pendaftar/payment-review/reopen/route.js');
@@ -72,10 +81,16 @@ assert.match(passwordManager, /document\.body\.style\.overflow = 'hidden'/, 'Pas
 assert.match(passwordManager, /max-h-\[calc\(100dvh-2rem\)\]/, 'Password modal must fit short viewports and keep content scrollable.');
 assert.ok(adminPage.includes("const adminHasPermission = (permission) => adminUser?.role === 'Super Admin' || (Array.isArray(adminUser?.permissions) && adminUser.permissions.includes(permission));"));
 assert.ok(adminPage.includes("adminHasPermission('pendaftar.finance.read')"));
+assert.ok(adminPage.includes("const canReadFullBiodata = adminHasPermission('pendaftar.verification.read') || adminHasPermission('pendaftar.biodata.read');"));
+assert.ok(adminPage.includes('canReadFullBiodata && ('));
+assert.ok(adminPage.includes("disabled={!canReadFullBiodata}"));
 assert.ok(adminPage.includes("adminHasPermission('pendaftar.registration_payment.review')"));
 assert.ok(adminPage.includes("adminHasPermission('departure.payment.read')"));
 assert.ok(adminPage.includes("adminHasPermission('dokumen.financial.read')"));
 assert.ok(adminPage.includes("adminPermissions={adminUser?.permissions || []}"));
+assert.match(adminPage, /id=\"applicant-detail-panel-kampus-jurusan\"[\s\S]*?adminHasPermission\('pendaftar\.verification\.read'\)/);
+assert.match(adminPage, /id=\"applicant-detail-panel-berkas\"[\s\S]*?adminHasPermission\('dokumen\.academic\.review'\)/);
+assert.match(adminPage, /adminUser\?\.role === 'Super Admin' && \(\s*<div className=\"flex flex-wrap items-center gap-2\"/);
 
 assert.match(adminPage, /const sidebarNavGroups = \[/, 'Sidebar harus memakai konfigurasi menu terkelompok.');
 assert.match(adminPage, /canAccessPendaftarTab\(adminUser\?\.role\)/);
@@ -108,7 +123,7 @@ assert.match(viewerBlock, /reports\.daily\.read/);
 assert.doesNotMatch(viewerBlock, /lead\.qualification\.manage|booking\.(manage|create|outbox)|handover\.|\.write|\.review|\.resend|\.retry|\.approve/);
 assert.match(financeBlock, /dokumen\.financial\.read/);
 assert.match(financeBlock, /dokumen\.financial\.resend/);
-assert.doesNotMatch(financeBlock, /pendaftar\.verification\.write|dokumen\.academic\.review|booking\./i);
+assert.doesNotMatch(financeBlock, /pendaftar\.verification\.read|pendaftar\.verification\.write|dokumen\.academic\.review|dokumen\.academic\.read|booking\./i);
 
 const leadQualificationRoute = read('app/api/admin/lead-qualification/route.js');
 assert.match(leadQualificationRoute, /authorize\(req, 'lead\.qualification\.read'\)/);

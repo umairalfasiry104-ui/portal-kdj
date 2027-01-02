@@ -56,7 +56,7 @@ function forbidden(message) {
   );
 }
 
-function toAdminPendaftarDto(item, { canReadVerification, canReadFinance, academicDocs, signedBukti, biodataComplete, hasFinancialRecord }) {
+function toAdminPendaftarDto(item, { canReadVerification, canReadBiodata, canReadFinance, academicDocs, signedBukti, biodataComplete, hasFinancialRecord }) {
   const result = {
     id: item.id,
     no_wa: item.no_wa,
@@ -70,7 +70,7 @@ function toAdminPendaftarDto(item, { canReadVerification, canReadFinance, academ
     is_complete_calon_mahasiswa: isCompleteCalonMahasiswa({ biodata_complete: biodataComplete === true, has_financial_record: hasFinancialRecord === true }, hasFinancialRecord === true)
   };
 
-  if (canReadVerification) {
+  if (canReadBiodata) {
     Object.assign(result, {
       tempat_lahir: item.tempat_lahir ?? null,
       tanggal_lahir: item.tanggal_lahir ?? null,
@@ -87,7 +87,12 @@ function toAdminPendaftarDto(item, { canReadVerification, canReadFinance, academ
       alamat_lengkap: item.alamat_lengkap ?? null,
       asal_sekolah: item.asal_sekolah ?? null,
       tahun_lulus: item.tahun_lulus ?? null,
-      status_pendaftaran: item.status_pendaftaran ?? null,
+      status_pendaftaran: item.status_pendaftaran ?? null
+    });
+  }
+
+  if (canReadVerification) {
+    Object.assign(result, {
       dokumen_pendaftar: academicDocs,
       catatan_admin: item.catatan_admin ?? ''
     });
@@ -115,9 +120,10 @@ export async function GET(req) {
     const role = authCheck.admin.role;
     const isViewer = role === 'Admin Viewer';
     const canReadVerification = hasAdminPermission(authCheck.admin, 'pendaftar.verification.read');
+    const canReadBiodata = canReadVerification || hasAdminPermission(authCheck.admin, 'pendaftar.biodata.read');
     const canReadFinance = hasAdminPermission(authCheck.admin, 'pendaftar.finance.read');
 
-    if (!canReadVerification && !canReadFinance) {
+    if (!canReadVerification && !canReadBiodata && !canReadFinance) {
       return forbidden('Peran Admin Anda tidak memiliki izin untuk melihat data pendaftar.');
     }
 
@@ -206,15 +212,16 @@ export async function GET(req) {
         || Boolean(item.bukti_bayar_url);
       const dto = toAdminPendaftarDto(item, {
         canReadVerification,
+        canReadBiodata,
         canReadFinance,
         academicDocs,
         signedBukti,
         biodataComplete,
         hasFinancialRecord
       });
-      if (canReadVerification) {
+      if (canReadBiodata) {
         const departureOrder = departureOrderById.get(item.id) || null;
-        dto.canonical_status = getCanonicalPendaftarDisplayStatus(item, {
+        const canonicalStatus = getCanonicalPendaftarDisplayStatus(item, {
           documents: (item.dokumen_pendaftar || []).map((doc) => ({
             ...doc,
             jenis_dokumen: normalizeApplicantDocumentType(doc.jenis_dokumen)
@@ -225,6 +232,13 @@ export async function GET(req) {
           studentProgress: studentProgressById.get(item.id) || null,
           departureDocuments: departureDocumentsById.get(item.id) || []
         });
+        dto.canonical_status = {
+          code: canonicalStatus.code,
+          stage: canonicalStatus.stage,
+          label: canonicalStatus.label,
+          shortLabel: canonicalStatus.shortLabel,
+          tone: canonicalStatus.tone
+        };
       }
       return dto;
     }));

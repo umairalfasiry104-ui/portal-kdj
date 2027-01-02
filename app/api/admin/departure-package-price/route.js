@@ -20,14 +20,20 @@ async function authorize(req) {
 }
 
 async function loadPriceState(supabase, pendaftarId) {
-  const [selectionResult, orderResult] = await Promise.all([
+  const [selectionResult, orderResult, priceHistoryResult] = await Promise.all([
     supabase.from('kdj_departure_package_selections').select('*')
       .eq('pendaftar_id', pendaftarId).maybeSingle(),
     supabase.from('kdj_departure_orders').select('id, package_kind, package_id, package_name, total_amount_idr, base_amount_idr, discount_amount_idr, paid_amount_idr, is_locked, order_lifecycle_status')
-      .eq('pendaftar_id', pendaftarId).eq('order_lifecycle_status', 'ACTIVE').maybeSingle()
+      .eq('pendaftar_id', pendaftarId).eq('order_lifecycle_status', 'ACTIVE').maybeSingle(),
+    supabase.from('kdj_departure_package_price_events')
+      .select('id, previous_custom_price_idr, new_custom_price_idr, created_at')
+      .eq('pendaftar_id', pendaftarId)
+      .order('created_at', { ascending: false })
+      .limit(50)
   ]);
   if (selectionResult.error) throw selectionResult.error;
   if (orderResult.error) throw orderResult.error;
+  if (priceHistoryResult.error) throw priceHistoryResult.error;
   const selection = selectionResult.data || null;
   const order = orderResult.data || null;
   let locked = Boolean(order && (order.is_locked || Number(order.paid_amount_idr) > 0));
@@ -60,7 +66,8 @@ async function loadPriceState(supabase, pendaftarId) {
     referral_target_scope_snapshot: selection?.referral_target_scope_snapshot || null,
     referral_discount_type_snapshot: selection?.referral_discount_type_snapshot || null,
     referral_discount_value_snapshot: selection?.referral_discount_value_snapshot ?? null,
-    referral_discount_apply_to_snapshot: selection?.referral_discount_apply_to_snapshot || null
+    referral_discount_apply_to_snapshot: selection?.referral_discount_apply_to_snapshot || null,
+    price_history: priceHistoryResult.data || []
   };
 }
 

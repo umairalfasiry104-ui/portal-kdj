@@ -154,7 +154,8 @@ const financePermissions = security.match(/'Admin Keuangan': Object\.freeze\(\[(
 assert.match(viewerPermissions, /dokumen\.academic\.read/);
 assert.doesNotMatch(viewerPermissions, /departure\.documents\.(read|manage)/);
 assert.doesNotMatch(consultantPermissions, /dokumen\.academic\.read/);
-assert.doesNotMatch(financePermissions, /dokumen\.academic\.read/);
+assert.match(financePermissions, /pendaftar\.biodata\.read/);
+assert.doesNotMatch(financePermissions, /pendaftar\.verification\.read|pendaftar\.verification\.write|dokumen\.academic\.read|dokumen\.academic\.review/);
 assert.doesNotMatch(consultantPermissions, /departure\.documents\.(read|manage)/);
 assert.doesNotMatch(financePermissions, /departure\.documents\.(read|manage)/);
 const verifierPermissions = security.match(/'Admin Verifikator': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';

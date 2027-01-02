@@ -1324,7 +1324,8 @@ useEffect(() => {
       }
       setFinancialDocumentInfo(Array.isArray(documentsResult.documents) ? documentsResult.documents : []);
     };
-const canReadApplicants = canAccessPendaftarTab(adminUser?.role)
+const canReadFullBiodata = adminHasPermission('pendaftar.verification.read') || adminHasPermission('pendaftar.biodata.read');
+    const canReadApplicants = canAccessPendaftarTab(adminUser?.role)
         && (adminHasPermission('pendaftar.verification.read') || adminHasPermission('pendaftar.finance.read'));
     const canReadJadwal = canAccessJadwalTab(adminUser?.role) && adminHasPermission('booking.read');
     const canReadLeadQualification = canAccessLeadQualificationTab(adminUser?.role) && adminHasPermission('lead.qualification.read');
@@ -1694,7 +1695,7 @@ const canReadApplicants = canAccessPendaftarTab(adminUser?.role)
                                     <AdminIcon name="users" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                                     <input type="search" value={pendaftarSearch} onChange={(event) => setPendaftarSearch(event.target.value)} placeholder="Cari nama, WhatsApp, email, kampus..." className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-xs outline-none transition focus:border-amber-400 focus:bg-white focus:ring-2 focus:ring-amber-100" />
                                 </label>
-                                <select value={pendaftarStatusFilter} onChange={(event) => setPendaftarStatusFilter(event.target.value)} aria-label="Filter status pendaftaran" title="Filter tahap kanonis 1 sampai 13" disabled={!adminHasPermission('pendaftar.verification.read')} className="w-full min-w-0 truncate rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none transition focus:border-amber-400 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400">
+                                <select value={pendaftarStatusFilter} onChange={(event) => setPendaftarStatusFilter(event.target.value)} aria-label="Filter status pendaftaran" title="Filter tahap kanonis 1 sampai 13" disabled={!canReadFullBiodata} className="w-full min-w-0 truncate rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none transition focus:border-amber-400 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400">
                                     <option value="all">Semua status</option>
                                     <optgroup label="Pendaftaran & Bayar">
                                         {CANONICAL_PENDAFTAR_STATUSES.filter((status) => status.stage >= 1 && status.stage <= 4).map((status) => (
@@ -1712,8 +1713,8 @@ const canReadApplicants = canAccessPendaftarTab(adminUser?.role)
                                         ))}
                                     </optgroup>
                                 </select>
-                                {!adminHasPermission('pendaftar.verification.read') && (
-                                    <p className="text-[10px] text-slate-400">Filter tahap kanonis memerlukan akses verifikasi berkas.</p>
+                                {!canReadFullBiodata && (
+                                    <p className="text-[10px] text-slate-400">Filter tahap kanonis memerlukan akses baca Data Diri.</p>
                                 )}
                             </div>
                         </div>
@@ -1752,7 +1753,7 @@ const canReadApplicants = canAccessPendaftarTab(adminUser?.role)
                                             </span>
                                         </div>
                                         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] text-slate-400">
-                                            <span className="whitespace-nowrap">Berkas Portal: {getPortalDocumentProgress(item.dokumen_pendaftar, item.passport_status)}</span>
+                                            <span className="whitespace-nowrap">Berkas Portal: {adminHasPermission('pendaftar.verification.read') ? getPortalDocumentProgress(item.dokumen_pendaftar, item.passport_status) : 'Akses khusus verifikator'}</span>
                                             <span className="whitespace-nowrap">Bayar: <strong className="text-slate-600">{item.status_pembayaran || 'Belum Bayar'}</strong></span>
                                         </div>
                                     </button>
@@ -1853,7 +1854,7 @@ const canReadApplicants = canAccessPendaftarTab(adminUser?.role)
                             </div>
 
                             {/* DATA LENGKAP PENDAFTAR - READ ONLY */}
-                            {adminHasPermission('pendaftar.verification.read') && (
+                            {canReadFullBiodata && (
                                 <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
                                     <div className="border-b border-slate-200 pb-2">
                                         <h4 className="text-xs font-extrabold uppercase text-[#06315b]">Identitas, Kontak & Orang Tua/Wali</h4>
@@ -1874,7 +1875,9 @@ const canReadApplicants = canAccessPendaftarTab(adminUser?.role)
                                             { label: 'Waktu Persetujuan Wali', value: selectedUser.parent_consent_at },
                                             { label: 'Status Paspor', value: selectedUser.passport_status },
                                             { label: 'Nomor Paspor', value: selectedUser.no_paspor },
-                                            { label: 'Alamat Lengkap Domisili', value: selectedUser.alamat_lengkap, fullWidth: true }
+                                            { label: 'Alamat Lengkap Domisili', value: selectedUser.alamat_lengkap, fullWidth: true },
+                                            { label: 'Asal Sekolah / Pesantren', value: selectedUser.asal_sekolah },
+                                            { label: 'Tahun Kelulusan', value: selectedUser.tahun_lulus }
                                         ].map((field) => (
                                             <div key={field.label} className={'min-w-0 ' + (field.fullWidth ? 'sm:col-span-2' : '')}>
                                                 <p className="mb-1 text-[10px] font-bold uppercase text-slate-500">{field.label}</p>

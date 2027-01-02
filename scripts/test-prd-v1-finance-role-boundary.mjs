@@ -22,6 +22,8 @@ const finance = permissionMap.match(/'Admin Keuangan': Object\.freeze\(\[([\s\S]
 const verifier = permissionMap.match(/'Admin Verifikator': Object\.freeze\(\[([\s\S]*?)\]\)/)?.[1] || '';
 assert.ok(finance, 'Admin Keuangan permission map is required.');
 assert.match(finance, /pendaftar\.finance\.read/);
+assert.match(finance, /pendaftar\.biodata\.read/);
+assert.doesNotMatch(finance, /pendaftar\.verification\.read|pendaftar\.verification\.write|dokumen\.academic\.review/);
 assert.match(finance, /pendaftar\.finance\.h45_exception\.approve/);
 assert.doesNotMatch(finance, /pendaftar\.finance\.write/);
 assert.match(finance, /pendaftar\.registration_payment\.review/);
@@ -39,9 +41,19 @@ assert.match(access, /canReviewDeparturePayments[\s\S]*?\['Super Admin', 'Admin 
 
 assert.match(departureReadRoute, /hasAdminPermission\(adminAuth\.admin, 'departure\.payment\.read'\)/);
 assert.match(departureReadRoute, /status: 403/);
-const financeDtoBlock = adminPendaftarRoute.match(/if \(canReadFinance\) \{([\s\S]*?)\n  \}/)?.[1] || '';
-assert.match(financeDtoBlock, /status_pendaftaran: item\.status_pendaftaran/);
-assert.doesNotMatch(financeDtoBlock, /dokumen_pendaftar|no_paspor|alamat_lengkap|no_wa_orang_tua_wali/);
+assert.match(access, /canAccessArchive\(role\)[\s\S]*?role === 'Super Admin'/);
+const biodataDtoBlock = adminPendaftarRoute.match(/if \(canReadBiodata\) \{([\s\S]*?)\n  \}/)?.[1] || '';
+for (const field of ['tempat_lahir', 'tanggal_lahir', 'nama_orang_tua_wali', 'no_wa_orang_tua_wali', 'email', 'passport_status', 'is_minor', 'parent_consent_granted', 'parent_consent_at', 'parent_consent_version', 'jenis_kelamin', 'no_paspor', 'alamat_lengkap', 'asal_sekolah', 'tahun_lulus', 'status_pendaftaran']) {
+    assert.ok(biodataDtoBlock.includes(field + ':'), 'Finance biodata DTO must include ' + field);
+}
+assert.doesNotMatch(biodataDtoBlock, /dokumen_pendaftar|catatan_admin/);
+const verifierDtoBlock = adminPendaftarRoute.match(/if \(canReadVerification\) \{([\s\S]*?)\n  \}/)?.[1] || '';
+assert.match(verifierDtoBlock, /dokumen_pendaftar: academicDocs/);
+assert.match(verifierDtoBlock, /catatan_admin: item\.catatan_admin/);
+assert.match(adminPendaftarRoute, /const canReadBiodata = canReadVerification \|\| hasAdminPermission\(authCheck\.admin, 'pendaftar\.biodata\.read'\)/);
+assert.match(adminPendaftarRoute, /dto\.canonical_status = \{[\s\S]*?code: canonicalStatus\.code[\s\S]*?stage: canonicalStatus\.stage[\s\S]*?label: canonicalStatus\.label/);
+assert.doesNotMatch(adminPendaftarRoute.match(/dto\.canonical_status = \{([\s\S]*?)\n        \};/)?.[1] || '', /documents|file_path|object_path|dokumen_pendaftar/);
+assert.match(adminPendaftarRoute, /hasPaymentChange && role !== 'Super Admin'/);
 assert.match(departureReviewRoute, /hasAdminPermission\(auth\.admin, 'departure\.payment\.review'\)/);
 assert.match(departureFollowupRoute, /const VIEW_ROLES = \['Super Admin', 'Admin Keuangan'\]/);
 assert.doesNotMatch(departureFollowupRoute, /'Admin Verifikator'|'Admin Viewer'/);
