@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 function formatRupiah(value) {
     return new Intl.NumberFormat('id-ID', {
@@ -207,7 +207,7 @@ export default function AdminFinancialDocumentsPanel({
         }
     };
 
-    const refresh = async () => {
+    const refresh = useCallback(async () => {
         if (!pendaftarId) return;
         const response = await fetch(
             '/api/financial-documents?pendaftar_id=' + encodeURIComponent(pendaftarId),
@@ -218,7 +218,19 @@ export default function AdminFinancialDocumentsPanel({
             throw new Error(result?.message || 'Gagal memuat ulang dokumen keuangan.');
         }
         setRefreshedItems(result.documents || []);
-    };
+    }, [pendaftarId]);
+
+    useEffect(() => {
+        const handleFinancialDocumentsUpdated = (event) => {
+            const updatedPendaftarId = event?.detail?.pendaftarId;
+            if (updatedPendaftarId && String(updatedPendaftarId) !== String(pendaftarId)) return;
+            refresh().catch((refreshError) => {
+                setError(refreshError?.message || 'Gagal memuat ulang dokumen keuangan.');
+            });
+        };
+        window.addEventListener('kdj:financial-documents-updated', handleFinancialDocumentsUpdated);
+        return () => window.removeEventListener('kdj:financial-documents-updated', handleFinancialDocumentsUpdated);
+    }, [pendaftarId, refresh]);
 
     const runDeliveryAction = async (document, delivery, action) => {
         let reason = '';

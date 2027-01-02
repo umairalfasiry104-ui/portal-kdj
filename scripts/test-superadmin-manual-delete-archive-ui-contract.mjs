@@ -135,7 +135,12 @@ assert.ok(adminPage.includes('item.canonical_status?.code === pendaftarStatusFil
 assert.ok(adminPage.includes('canonicalStatus.stage}/13 {canonicalStatus.shortLabel'));
 assert.ok(adminPage.includes('title={canonicalStatus.label}'));
 assert.ok(adminPage.includes('selectedUser.canonical_status?.label'));
-assert.ok(adminPage.includes("disabled={!adminHasPermission('pendaftar.verification.read')}"));
+assert.ok(adminPage.includes("const canReadFullBiodata = adminHasPermission('pendaftar.verification.read') || adminHasPermission('pendaftar.biodata.read');"));
+assert.ok(adminPage.includes("disabled={!canReadFullBiodata}"));
+assert.ok(adminPage.includes('canReadFullBiodata && ('));
+assert.match(adminPage, /adminUser\?\.role === 'Super Admin' && \(\s*<div className=\"flex flex-wrap items-center gap-2\"/);
+assert.match(adminPage, /id=\"applicant-detail-panel-kampus-jurusan\"[\s\S]*?adminHasPermission\('pendaftar\.verification\.read'\)/);
+assert.match(adminPage, /id=\"applicant-detail-panel-berkas\"[\s\S]*?adminHasPermission\('dokumen\.academic\.review'\)/);
 assert.equal((adminPage.match(/aria-label="Tutup notifikasi"/g) || []).length, 2);
 assert.match(adminPage, /sticky top-0 z-10 shrink-0 border-b border-slate-200 bg-white/);
 assert.match(adminPage, /pb-6 scroll-pb-6/);
